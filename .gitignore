@@ -1,0 +1,9 @@
+**.idea/
+**.vscode/
+**target/
+**Cargo.lock
+**/*.rs.bk
+**.DS_Store
+**docs/
+**/fuzz/corpus/
+**/fuzz/artifacts/
