@@ -28,6 +28,7 @@ use brina_proto::{
   context::{DecodeCx, SizeCx, WriteCx},
   error::{DecodeError, EncodeError},
   marker::{BytesMarker, ListMarker, NullMarker, ScalarMarker},
+  selector::Place,
 };
 
 type Id = ScalarMarker<[u8; 16], Fixed128>;
@@ -64,6 +65,10 @@ impl From<Identifier> for u32 {
   fn from(_: Identifier) -> Self {
     0
   }
+}
+
+impl Place for Identifier {
+  const PLACES: u32 = 1;
 }
 
 fn user_one_match(body: &[u8], context: &Context) -> Result<User, DecodeError> {
