@@ -11,9 +11,8 @@
 #![no_main]
 
 mod counting;
-#[path = "../../brina-proto/tests/sample/mod.rs"]
-mod sample;
 
+use brina_family::sample::{Sample, SampleRef};
 use brina_proto::{
   brina::{Context, decode, to_vec},
   context::{Common, DuplicateFieldPolicy},
@@ -21,7 +20,6 @@ use brina_proto::{
   limits::Limits,
 };
 use libfuzzer_sys::fuzz_target;
-use sample::{Sample, SampleRef};
 
 /// The memory that the containers of one read may take.
 const MEMORY: usize = 16 << 10;

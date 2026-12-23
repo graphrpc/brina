@@ -8,6 +8,7 @@ publish = false
 cargo-fuzz = true
 
 [dependencies]
+brina-family = { path = "../family" }
 brina-proto = { path = "../brina-proto" }
 libfuzzer-sys = "0.4"
 
