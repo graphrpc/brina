@@ -597,3 +597,28 @@ pub enum NoBitBehindTheLastPlace {}
 /// }
 /// ```
 pub enum ASetOfNoPlaces {}
+
+/// A field whose record is left where it stands. The loop would read its value as the records behind it.
+///
+/// ```
+/// use brina_proto::{
+///   context::DecodeCx,
+///   error::DecodeError,
+///   brina::{Brina, Reader, field::{Form, read_fields}},
+/// };
+/// fn read(r: &mut Reader<'_>, cx: &mut DecodeCx<'_, Brina>) -> Result<(), DecodeError> {
+///   read_fields::<1, _>(r, cx, |_| Some((0_u32, Form::Value)), |_, record| record.skip())
+/// }
+/// ```
+///
+/// ```compile_fail,E0308
+/// use brina_proto::{
+///   context::DecodeCx,
+///   error::DecodeError,
+///   brina::{Brina, Reader, field::{Form, read_fields}},
+/// };
+/// fn read(r: &mut Reader<'_>, cx: &mut DecodeCx<'_, Brina>) -> Result<(), DecodeError> {
+///   read_fields::<1, _>(r, cx, |_| Some((0_u32, Form::Value)), |_, _| Ok(()))
+/// }
+/// ```
+pub enum ARecordThatNobodyReads {}
