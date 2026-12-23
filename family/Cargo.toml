@@ -13,5 +13,9 @@ publish = false
 brina-proto = { path = "../brina-proto" }
 vitrina.workspace = true
 
+[[bench]]
+name = "counts"
+harness = false
+
 [lints]
 workspace = true
