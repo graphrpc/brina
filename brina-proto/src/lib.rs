@@ -23,4 +23,5 @@ extern crate std;
 
 pub mod brina;
 pub mod error;
+pub mod limits;
 pub mod window;
