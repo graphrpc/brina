@@ -282,3 +282,36 @@ pub enum AViewThatIsReadInAnotherWidth {}
 /// assert_eq!(len, 6);
 /// ```
 pub enum AViewThatIsWrittenInAnotherWidth {}
+
+/// An integer under an encoding that another one has. `u8` is one byte in a list.
+///
+/// ```
+/// use brina_proto::{codec::Encode, brina::{Brina, encoding::Fixed8}, marker::ScalarMarker};
+/// fn written<T: Encode<Brina, ScalarMarker<u8, Fixed8>>>() {}
+/// written::<u8>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{codec::Encode, brina::{Brina, encoding::Fixed32}, marker::ScalarMarker};
+/// fn written<T: Encode<Brina, ScalarMarker<u8, Fixed32>>>() {}
+/// written::<u8>();
+/// ```
+pub enum AByteInFourBytes {}
+
+/// The parts of a view. A zero stands for a null there, and a `NonZeroU32` has no zero.
+///
+/// ```
+/// use brina_proto::numbers::Numbers;
+/// fn parts(view: &Numbers<'_, Option<u32>>) {
+///   let _ = view.parts();
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use core::num::NonZeroU32;
+/// use brina_proto::numbers::Numbers;
+/// fn parts(view: &Numbers<'_, Option<NonZeroU32>>) {
+///   let _ = view.parts();
+/// }
+/// ```
+pub enum ThePartsOfAViewWithoutAZero {}
