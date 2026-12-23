@@ -169,6 +169,9 @@ pub enum APlainNumberOfAUsersOwn {}
 ///   fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
 ///     r.array().map(|bytes| Self(u32::from_le_bytes(bytes)))
 ///   }
+///   fn merge(self, r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+///     <Self as Decode<'de, Brina, Element>>::decode(r, cx)
+///   }
 /// }
 /// let context = Context::default();
 /// let list = <Numbers<'_, Mine> as Decode<'_, Brina, ListMarker<Element>>>::decode(
@@ -199,6 +202,9 @@ pub enum APlainNumberOfAUsersOwn {}
 /// impl<'de> Decode<'de, Brina, Element> for Mine {
 ///   fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
 ///     r.array().map(|bytes| Self(u32::from_le_bytes(bytes)))
+///   }
+///   fn merge(self, r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+///     <Self as Decode<'de, Brina, Element>>::decode(r, cx)
 ///   }
 /// }
 /// let context = Context::default();

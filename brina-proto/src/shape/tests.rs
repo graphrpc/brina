@@ -304,7 +304,7 @@ where
     &mut DecodeCx::new(&context),
   )
   .map_err(refusal);
-  let part = <T::Partial as PartialDecode<'_, Brina, Single<T>>>::merge(
+  let part = <T::Partial as PartialDecode<'_, Brina, Single<T>>>::partial_merge(
     first.into_partial(),
     &mut Brina::reader(&bytes),
     &<T as Selectable>::Selector::ALL,
@@ -383,13 +383,13 @@ fn what_a_second_record_is_charged() {
 }
 
 #[test]
-fn what_is_a_leaf() {
-  fn leaf<T: Shape<Brina>>() -> bool {
-    <T as Shape<Brina>>::LEAF
+fn what_adds_up() {
+  fn adds<T: Shape<Brina>>() -> bool {
+    <T as Shape<Brina>>::MERGES
   }
-  assert!(leaf::<u32>() && leaf::<bool>() && leaf::<f64>() && leaf::<char>());
-  assert!(leaf::<String>() && leaf::<Cow<'static, str>>() && leaf::<Rc<str>>());
-  assert!(leaf::<Option<u32>>() && leaf::<Box<String>>() && leaf::<Option<Rc<u32>>>());
-  assert!(!leaf::<Vec<u32>>() && !leaf::<Option<Box<Vec<u32>>>>());
-  assert!(!leaf::<BTreeSet<u32>>() && !leaf::<BTreeMap<u32, u32>>());
+  assert!(!adds::<u32>() && !adds::<bool>() && !adds::<f64>() && !adds::<char>());
+  assert!(!adds::<String>() && !adds::<Cow<'static, str>>() && !adds::<Rc<str>>());
+  assert!(!adds::<Option<u32>>() && !adds::<Box<String>>() && !adds::<Option<Rc<u32>>>());
+  assert!(adds::<Vec<u32>>() && adds::<Option<Box<Vec<u32>>>>());
+  assert!(adds::<BTreeSet<u32>>() && adds::<BTreeMap<u32, u32>>());
 }
