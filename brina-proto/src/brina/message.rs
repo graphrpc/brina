@@ -8,12 +8,19 @@ use core::mem::MaybeUninit;
 
 use buffo::ChunkMut;
 
-use super::{Brina, Context, Out, Reader};
+use super::{Brina, Context, Out, Reader, WireType};
 use crate::{
   context::{DecodeCx, SizeCx, WriteCx},
   error::{DecodeError, EncodeError, NoRoom},
+  marker::{ObjectMarker, Wire},
+  shape::Message,
   window::Tail,
 };
+
+/// A message inside another one is its length, and then its records.
+impl<T: Message> Wire<Brina> for ObjectMarker<T> {
+  const WIRE_TYPE: Option<WireType> = Some(WireType::LengthDelimited);
+}
 
 /// A message in one of its shapes, as an entry point writes it: its records, with no length in front.
 pub trait Body {
