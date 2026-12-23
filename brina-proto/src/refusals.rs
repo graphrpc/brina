@@ -315,3 +315,18 @@ pub enum AByteInFourBytes {}
 /// }
 /// ```
 pub enum ThePartsOfAViewWithoutAZero {}
+
+/// An opaque value without its label. Without one an array of bytes is a list of numbers.
+///
+/// ```
+/// use brina_proto::{brina::Brina, shape::Encodable};
+/// fn encodable<T: Encodable<Brina>>() {}
+/// encodable::<u128>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{brina::Brina, shape::Encodable};
+/// fn encodable<T: Encodable<Brina>>() {}
+/// encodable::<[u8; 16]>();
+/// ```
+pub enum AnArrayWithoutItsLabel {}
