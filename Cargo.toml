@@ -1,5 +1,6 @@
 [workspace]
 members = [
+  "brina-grammar",
   "brina-proto",
 ]
 resolver = "3"
