@@ -36,11 +36,11 @@ macro_rules! message_selector {
       $vis $name [$($s)?] $index $bytes { $($fields)* }
     }
     $crate::message_selector! {
-      @wire $name [$($s)?] $index { $($fields)* }
+      @wire $name [$($s)?] $index $bytes { $($fields)* }
     }
   };
   (
-    @wire $name:ident [$($s:ident)?] $index:ident {
+    @wire $name:ident [$($s:ident)?] $index:ident $bytes:literal {
       $($field:ident $want:ident $set:ident: $part:ty = $variant:ident $place:literal),* $(,)?
     }
   ) => {
@@ -49,7 +49,7 @@ macro_rules! message_selector {
     {
       #[inline]
       fn encoded_len(&self) -> ::core::primitive::usize {
-        $crate::brina::selector::message_len(self)
+        $crate::brina::selector::message_len::<$bytes, Self>(self)
       }
 
       #[inline]
@@ -57,29 +57,28 @@ macro_rules! message_selector {
         &self,
         out: &mut $crate::brina::Out<'_>,
       ) -> ::core::result::Result<(), $crate::error::EncodeError> {
-        $crate::brina::selector::write_message(self, out)
+        $crate::brina::selector::write_message::<$bytes, Self>(self, out)
       }
 
       #[inline]
       fn says_nothing(&self) -> ::core::primitive::bool {
-        $crate::brina::selector::message_says_nothing(self)
+        $crate::brina::selector::message_says_nothing::<$bytes, Self>(self)
       }
 
       #[inline]
       fn read(
+        &mut self,
         r: &mut $crate::brina::Reader<'_>,
         unknown: &mut $crate::brina::selector::Unknown,
         cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina>,
-      ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
-        $crate::brina::selector::read_message(r, unknown, cx)
+      ) -> ::core::result::Result<(), $crate::error::DecodeError> {
+        $crate::brina::selector::read_message::<$bytes, Self>(self, r, unknown, cx)
       }
     }
 
-    impl<$($s: $crate::brina::selector::WireSelector)?> $crate::brina::selector::Fields
+    impl<$($s: $crate::brina::selector::WireSelector)?> $crate::brina::selector::Fields<$bytes>
       for $name<$($s)?>
     {
-      const NOTHING: Self = Self::NONE;
-
       #[inline]
       fn places(&self) -> impl ::core::iter::Iterator<Item = ::core::primitive::u32> {
         self.__places.iter()
@@ -94,6 +93,18 @@ macro_rules! message_selector {
         ::core::result::Result::Ok(())
       }
 
+      #[inline]
+      fn knows(place: ::core::primitive::u32) -> ::core::primitive::bool {
+        let _ = place;
+        false $(|| place == $place)*
+      }
+
+      fn clear(&mut self) {
+        self.__places = $crate::selector::Places::NOTHING;
+        $(self.$field = <<$part as $crate::selector::Selector>::Held
+          as $crate::selector::Held<$part>>::WHOLE;)*
+      }
+
       fn insert_place(&mut self, place: ::core::primitive::u32) -> ::core::primitive::bool {
         $(if place == $place {
           self.insert($index::$variant);
@@ -103,7 +114,8 @@ macro_rules! message_selector {
         false
       }
 
-      // A part in which nothing is known is held as it is: the field stays wanted.
+      // The part is read where it stays. One in which nothing is known is held as it is, and the field
+      // stays wanted.
       fn read_part(
         &mut self,
         place: ::core::primitive::u32,
@@ -112,10 +124,13 @@ macro_rules! message_selector {
         cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina>,
       ) -> ::core::result::Result<::core::primitive::bool, $crate::error::DecodeError> {
         $(if place == $place {
-          let part = <$part as $crate::brina::selector::WireSelector>::read_own(r, unknown, cx)?;
-          self.__places = self.__named().with($place);
-          self.$field = <<$part as $crate::selector::Selector>::Held
-            as $crate::selector::Held<$part>>::hold(part);
+          <$part as $crate::brina::selector::WireSelector>::read_own(
+            &mut self.$field,
+            r,
+            unknown,
+            cx,
+          )?;
+          self.__places = self.__places.with($place);
           return ::core::result::Result::Ok(true);
         })*
         let _ = (place, r, unknown, cx);
