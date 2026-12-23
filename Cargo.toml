@@ -1,6 +1,7 @@
 [workspace]
 members = [
   "brina-proto",
+  "family",
 ]
 resolver = "3"
 
