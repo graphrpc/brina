@@ -61,11 +61,221 @@ pub trait DecodeBody<'de>: Sized {
     cx: &mut DecodeCx<'_, Brina>,
   ) -> Result<Self, DecodeError> {
     let _ = cx;
-    Err(DecodeError::new(
-      DecodeErrorKind::DuplicateField,
-      r.offset(),
-    ))
+    Err(two_bodies(r))
   }
+}
+
+/// A part of a message, as an entry point writes it. `S` is the message's selector.
+pub trait PartialBody<S>: Body {
+  /// How many bytes [`partial_encode_body`](Self::partial_encode_body) writes.
+  fn partial_body_len(&self, sel: &S, cx: &mut SizeCx<'_, Brina>) -> usize;
+
+  /// Writes the records of what `sel` wants. It can be everything, and it can be nothing.
+  ///
+  /// # Errors
+  ///
+  /// Those of the writer and of the codecs.
+  fn partial_encode_body(
+    &self,
+    sel: &S,
+    out: &mut Out<'_>,
+    cx: &mut WriteCx<'_, Brina>,
+  ) -> Result<(), EncodeError>;
+}
+
+/// A message through a selector. It is a [`Body`], so every entry point takes it:
+/// `to_vec(&Projection::new(&user, &sel), &context)`.
+#[derive(Debug)]
+pub struct Projection<'m, T: ?Sized, S> {
+  message: &'m T,
+  selector: &'m S,
+}
+
+impl<'m, T: ?Sized, S> Projection<'m, T, S> {
+  /// What `selector` wants of `message`.
+  #[inline]
+  pub const fn new(message: &'m T, selector: &'m S) -> Self {
+    Self { message, selector }
+  }
+}
+
+impl<T: PartialBody<S> + ?Sized, S> Body for Projection<'_, T, S> {
+  #[inline]
+  fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+    self.message.partial_body_len(self.selector, cx)
+  }
+
+  #[inline]
+  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+    self.message.partial_encode_body(self.selector, out, cx)
+  }
+}
+
+/// A part of a message that an entry point can read. `S` is the message's selector.
+pub trait PartialDecodeBody<'de, S>: Sized {
+  /// Reads all records, and keeps what `sel` wants. Nothing is missing in a part: a field that did not
+  /// come is one that is not there. A field that is not wanted is passed over, and nothing in it is
+  /// looked at but its frame.
+  ///
+  /// # Errors
+  ///
+  /// As for [`DecodeBody::decode_body`].
+  fn partial_decode_body(
+    r: &mut Reader<'de>,
+    sel: &S,
+    cx: &mut DecodeCx<'_, Brina>,
+  ) -> Result<Self, DecodeError>;
+
+  /// As [`DecodeBody::merge_body`], through the selector that this part was read through.
+  ///
+  /// # Errors
+  ///
+  /// As for [`DecodeBody::merge_body`].
+  fn partial_merge_body(
+    self,
+    r: &mut Reader<'de>,
+    sel: &S,
+    cx: &mut DecodeCx<'_, Brina>,
+  ) -> Result<Self, DecodeError> {
+    let _ = (sel, cx);
+    Err(two_bodies(r))
+  }
+}
+
+/// A shape that keeps the body that it was read from has come twice.
+#[cold]
+fn two_bodies(r: &Reader<'_>) -> DecodeError {
+  DecodeError::new(DecodeErrorKind::DuplicateField, r.offset())
+}
+
+/// Writes the value codecs of a shape under the marker of its message, from its body codecs: the length
+/// in front, and one level deeper when it is read.
+///
+/// ```ignore
+/// brina_proto::object_codec! {
+///   write [] User as User;
+///   read ['de] 'de User as User;
+///   write [] UserRef<'_> as User;
+///   write [T: Param<Scope, Brina>] PartialPage<T> as Page<T>;
+///   read_part ['de, T: Param<Scope, Brina>] 'de PartialPage<T> as Page<T>;
+///   write ['a, 'b] Event<'a, 'b> as Event<'a, 'b>;
+///   read ['de: 'a + 'b, 'a, 'b] 'de Event<'a, 'b> as Event<'a, 'b>;
+/// }
+/// ```
+///
+/// Each line has the generics of its impls, for a reader the lifetime of the input, the shape, and the
+/// message.
+///
+/// | Line | From | It writes |
+/// |---|---|---|
+/// | `write` | [`Body`](crate::brina::Body) and [`PartialBody`](crate::brina::PartialBody) | [`Encode`](crate::codec::Encode) and [`PartialEncode`](crate::codec::PartialEncode) |
+/// | `read` | [`DecodeBody`](crate::brina::DecodeBody) | [`Decode`](crate::codec::Decode) |
+/// | `read_part` | [`PartialDecodeBody`](crate::brina::PartialDecodeBody) | [`PartialDecode`](crate::codec::PartialDecode) |
+///
+/// A schema compiler calls it, from a file that somebody commits. So its grammar changes with a
+/// breaking release alone.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! object_codec {
+  () => {};
+  (write [$($generics:tt)*] $shape:ty as $message:ty; $($rest:tt)*) => {
+    impl<$($generics)*>
+      $crate::codec::Encode<$crate::brina::Brina, $crate::marker::ObjectMarker<$message>> for $shape
+    {
+      fn encoded_len(
+        &self,
+        cx: &mut $crate::context::SizeCx<'_, $crate::brina::Brina>,
+      ) -> ::core::primitive::usize {
+        cx.delimited(|cx| $crate::brina::Body::body_len(self, cx))
+      }
+
+      fn encode(
+        &self,
+        out: &mut $crate::brina::Out<'_>,
+        cx: &mut $crate::context::WriteCx<'_, $crate::brina::Brina>,
+      ) -> ::core::result::Result<(), $crate::error::EncodeError> {
+        cx.delimited(out, |out, cx| $crate::brina::Body::encode_body(self, out, cx))
+      }
+    }
+
+    impl<$($generics)*>
+      $crate::codec::PartialEncode<$crate::brina::Brina, $crate::marker::ObjectMarker<$message>>
+      for $shape
+    {
+      fn partial_encoded_len(
+        &self,
+        sel: &<$message as $crate::shape::Selectable>::Selector,
+        cx: &mut $crate::context::SizeCx<'_, $crate::brina::Brina>,
+      ) -> ::core::primitive::usize {
+        cx.delimited(|cx| $crate::brina::PartialBody::partial_body_len(self, sel, cx))
+      }
+
+      fn partial_encode(
+        &self,
+        sel: &<$message as $crate::shape::Selectable>::Selector,
+        out: &mut $crate::brina::Out<'_>,
+        cx: &mut $crate::context::WriteCx<'_, $crate::brina::Brina>,
+      ) -> ::core::result::Result<(), $crate::error::EncodeError> {
+        cx.delimited(out, |out, cx| {
+          $crate::brina::PartialBody::partial_encode_body(self, sel, out, cx)
+        })
+      }
+    }
+
+    $crate::object_codec! { $($rest)* }
+  };
+  (read [$($generics:tt)*] $de:lifetime $shape:ty as $message:ty; $($rest:tt)*) => {
+    impl<$($generics)*>
+      $crate::codec::Decode<$de, $crate::brina::Brina, $crate::marker::ObjectMarker<$message>>
+      for $shape
+    {
+      fn decode(
+        r: &mut $crate::brina::Reader<$de>,
+        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina>,
+      ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
+        cx.nested(r, |r, cx| <Self as $crate::brina::DecodeBody<$de>>::decode_body(r, cx))
+      }
+
+      fn merge(
+        self,
+        r: &mut $crate::brina::Reader<$de>,
+        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina>,
+      ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
+        cx.nested(r, |r, cx| <Self as $crate::brina::DecodeBody<$de>>::merge_body(self, r, cx))
+      }
+    }
+
+    $crate::object_codec! { $($rest)* }
+  };
+  (read_part [$($generics:tt)*] $de:lifetime $shape:ty as $message:ty; $($rest:tt)*) => {
+    impl<$($generics)*>
+      $crate::codec::PartialDecode<$de, $crate::brina::Brina, $crate::marker::ObjectMarker<$message>>
+      for $shape
+    {
+      fn partial_decode(
+        r: &mut $crate::brina::Reader<$de>,
+        sel: &<$message as $crate::shape::Selectable>::Selector,
+        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina>,
+      ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
+        cx.nested(r, |r, cx| {
+          $crate::brina::PartialDecodeBody::partial_decode_body(r, sel, cx)
+        })
+      }
+
+      fn merge(
+        self,
+        r: &mut $crate::brina::Reader<$de>,
+        sel: &<$message as $crate::shape::Selectable>::Selector,
+        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina>,
+      ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
+        cx.nested(r, |r, cx| {
+          $crate::brina::PartialDecodeBody::partial_merge_body(self, r, sel, cx)
+        })
+      }
+    }
+
+    $crate::object_codec! { $($rest)* }
+  };
 }
 
 impl DecodeCx<'_, Brina> {
@@ -232,5 +442,21 @@ pub fn decode<'de, T: DecodeBody<'de>>(
   T::decode_body(&mut Reader::new(input), &mut DecodeCx::new(context))
 }
 
+/// Reads of the message that `input` holds what `sel` wants. A shape that borrows keeps what `input`
+/// lends.
+///
+/// # Errors
+///
+/// Those of the message.
+pub fn partial_decode<'de, T: PartialDecodeBody<'de, S>, S>(
+  input: &'de [u8],
+  sel: &S,
+  context: &Context,
+) -> Result<T, DecodeError> {
+  T::partial_decode_body(&mut Reader::new(input), sel, &mut DecodeCx::new(context))
+}
+
+#[cfg(all(test, any(feature = "std", feature = "alloc")))]
+mod parts;
 #[cfg(all(test, any(feature = "std", feature = "alloc")))]
 mod tests;
