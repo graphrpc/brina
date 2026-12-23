@@ -866,9 +866,9 @@ fn deeper<T>(
   cx: &mut DecodeCx<'_, Brina>,
   f: impl FnOnce(&mut DecodeCx<'_, Brina>) -> Result<T, DecodeError>,
 ) -> Result<T, DecodeError> {
-  cx.budget().enter(at)?;
+  cx.budget().enter::<()>(at)?;
   let read = f(cx);
-  cx.budget().leave();
+  cx.budget().leave::<()>();
   read
 }
 
