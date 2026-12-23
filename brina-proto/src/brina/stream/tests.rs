@@ -17,7 +17,7 @@ use super::*;
 use crate::{
   brina::{
     Context, Key, Reader, Record,
-    field::{Fill, Form, list_form, map_form},
+    field::{Form, list_form, map_form, read_fields},
     read_entry,
   },
   codec::{Decode, Grow, Whole},
@@ -49,25 +49,18 @@ where
 {
   let context = Context::default().with_common(common);
   let mut cx = DecodeCx::new(&context);
-  let mut r = Reader::new(body);
-  let mut container = Fill::new();
-  let mut read = || -> Result<(), DecodeError> {
-    loop {
-      let before = r.clone();
-      let Some(key) = r.key()? else {
-        return Ok(());
-      };
+  let mut slot = None;
+  read_fields::<1, _>(
+    &mut Reader::new(body),
+    &mut cx,
+    |key| {
       let form = (field.form)(key).filter(|_| key.tag() == field.tag);
-      let Some(form) = form else {
-        r.skip(key)?;
-        continue;
-      };
-      let ids = &field.ids;
-      container.record(form, ids, &before, &mut r, &mut cx, &whole, &one, &null)?;
-    }
-  };
-  read().map_err(|error| (error.kind(), error.offset()))?;
-  Ok(container.finish())
+      form.map(|form| (field.tag, form))
+    },
+    |_, mut record| record.container(&field.ids, &mut slot, &whole, &one, &null),
+  )
+  .map_err(|error| (error.kind(), error.offset()))?;
+  Ok(slot)
 }
 
 /// A list or a set of `T`, under the tag `tag`.
@@ -530,7 +523,11 @@ impl<'a> Grow<'a, Brina, u32> for Stretch<'a> {
     record: Record<'a>,
     _: &mut DecodeCx<'_, Brina>,
   ) -> Result<(), DecodeError> {
-    *container = Some(Self(record.stretch(), record.element()));
+    let stretch = match container {
+      Some(list) => record.since(list.0).unwrap(),
+      None => record.stretch(),
+    };
+    *container = Some(Self(stretch, record.element()));
     Ok(())
   }
 
@@ -541,7 +538,7 @@ impl<'a> Grow<'a, Brina, u32> for Stretch<'a> {
     record: Record<'a>,
     _: &mut DecodeCx<'_, Brina>,
   ) -> Result<Self, DecodeError> {
-    Ok(Self(record.stretch(), record.element()))
+    Ok(Self(record.since(self.0).unwrap(), record.element()))
   }
 }
 
