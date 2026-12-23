@@ -24,6 +24,7 @@ extern crate std;
 pub mod brina;
 pub mod codec;
 pub mod context;
+pub mod enumeration;
 pub mod error;
 pub mod flavor;
 pub mod limits;
