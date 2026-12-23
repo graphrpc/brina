@@ -22,6 +22,7 @@ extern crate alloc as std;
 extern crate std;
 
 pub mod brina;
+pub mod context;
 pub mod error;
 pub mod limits;
 pub mod window;
