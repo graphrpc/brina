@@ -438,8 +438,6 @@ macro_rules! brina_codec {
     $($rest:tt)*
   ) => {
     impl<$($generics)*> $crate::shape::Shape<$crate::brina::Brina> for $message {
-      const MERGES: ::core::primitive::bool = true;
-
       type Ref<$a>
         = $lent
       where

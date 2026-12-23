@@ -175,19 +175,11 @@ impl<'de> Decode<'de, Brina, Fixed> for Wide {
   fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
     <u32 as Decode<'de, Brina, Fixed>>::decode(r, cx).map(Self)
   }
-
-  fn merge(self, r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
-    <Self as Decode<'de, Brina, Fixed>>::decode(r, cx)
-  }
 }
 
 impl<'de> Decode<'de, Brina, Varints> for Wide {
   fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
     <u32 as Decode<'de, Brina, Varints>>::decode(r, cx).map(Self)
-  }
-
-  fn merge(self, r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
-    <Self as Decode<'de, Brina, Varints>>::decode(r, cx)
   }
 }
 

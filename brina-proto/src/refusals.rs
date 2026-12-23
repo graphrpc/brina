@@ -113,6 +113,7 @@ pub enum AnInputThatIsGone {}
 /// struct Mine;
 /// impl Marker for Mine {
 ///   type Selector = ();
+///   const MERGES: bool = false;
 /// }
 /// ```
 pub enum AMarkerOfAUsersOwn {}
@@ -169,9 +170,6 @@ pub enum APlainNumberOfAUsersOwn {}
 ///   fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
 ///     r.array().map(|bytes| Self(u32::from_le_bytes(bytes)))
 ///   }
-///   fn merge(self, r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
-///     <Self as Decode<'de, Brina, Element>>::decode(r, cx)
-///   }
 /// }
 /// let context = Context::default();
 /// let list = <Numbers<'_, Mine> as Decode<'_, Brina, ListMarker<Element>>>::decode(
@@ -202,9 +200,6 @@ pub enum APlainNumberOfAUsersOwn {}
 /// impl<'de> Decode<'de, Brina, Element> for Mine {
 ///   fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
 ///     r.array().map(|bytes| Self(u32::from_le_bytes(bytes)))
-///   }
-///   fn merge(self, r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
-///     <Self as Decode<'de, Brina, Element>>::decode(r, cx)
 ///   }
 /// }
 /// let context = Context::default();
@@ -622,3 +617,49 @@ pub enum ASetOfNoPlaces {}
 /// }
 /// ```
 pub enum ARecordThatNobodyReads {}
+
+/// A container that does not say how a second record adds to it, and would let go of the first.
+///
+/// ```
+/// use brina_proto::{
+///   codec::Decode,
+///   context::DecodeCx,
+///   error::DecodeError,
+///   brina::{Context, Brina, Reader, encoding::Fixed32},
+///   marker::{ListMarker, ScalarMarker},
+/// };
+/// type Numbers = ListMarker<ScalarMarker<u32, Fixed32>>;
+/// struct Mine(Vec<u32>);
+/// impl<'de> Decode<'de, Brina, Numbers> for Mine {
+///   fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+///     <Vec<u32> as Decode<'de, Brina, Numbers>>::decode(r, cx).map(Self)
+///   }
+///   fn merge(self, r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+///     <Vec<u32> as Decode<'de, Brina, Numbers>>::merge(self.0, r, cx).map(Self)
+///   }
+/// }
+/// let context = Context::default();
+/// let (r, cx) = (&mut Reader::new(&[5, 1, 7, 0, 0, 0]), &mut DecodeCx::new(&context));
+/// Mine(vec![1]).merge(r, cx).unwrap();
+/// ```
+///
+/// ```compile_fail,E0080
+/// use brina_proto::{
+///   codec::Decode,
+///   context::DecodeCx,
+///   error::DecodeError,
+///   brina::{Context, Brina, Reader, encoding::Fixed32},
+///   marker::{ListMarker, ScalarMarker},
+/// };
+/// type Numbers = ListMarker<ScalarMarker<u32, Fixed32>>;
+/// struct Mine(Vec<u32>);
+/// impl<'de> Decode<'de, Brina, Numbers> for Mine {
+///   fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+///     <Vec<u32> as Decode<'de, Brina, Numbers>>::decode(r, cx).map(Self)
+///   }
+/// }
+/// let context = Context::default();
+/// let (r, cx) = (&mut Reader::new(&[5, 1, 7, 0, 0, 0]), &mut DecodeCx::new(&context));
+/// Mine(vec![1]).merge(r, cx).unwrap();
+/// ```
+pub enum AContainerThatForgetsItsFirstRecord {}

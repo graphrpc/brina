@@ -55,11 +55,6 @@ impl<'de: 'a, 'a> Decode<'de, Brina, BytesMarker> for &'a [u8] {
   fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
     r.delimited().map(|bytes| bytes.rest())
   }
-
-  #[inline]
-  fn merge(self, r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
-    <Self as Decode<'de, Brina, BytesMarker>>::decode(r, cx)
-  }
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -96,11 +91,6 @@ mod owned {
           let $bytes = <&'de [u8] as Decode<'de, Brina, BytesMarker>>::decode(r, cx)?;
           cx.budget().charge_elements($bytes.len(), 1, at)?;
           Ok($from)
-        }
-
-        #[inline]
-        fn merge(self, r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
-          <Self as Decode<'de, Brina, BytesMarker>>::decode(r, cx)
         }
       }
 

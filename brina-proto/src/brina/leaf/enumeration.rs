@@ -5,11 +5,11 @@
 //! here.
 
 use crate::{
+  brina::{Brina, Out, Reader, WireType, flavor::varint_len},
   codec::{Decode, PartialEncode},
   context::DecodeCx,
   enumeration::{Enum, EnumRepr},
   error::{DecodeError, DecodeErrorKind, EncodeError},
-  brina::{Brina, Out, Reader, WireType, flavor::varint_len},
   marker::{EnumMarker, Leaf, Wire},
 };
 
@@ -120,19 +120,6 @@ macro_rules! enum_leaf {
         _: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina>,
       ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
         $crate::brina::__private::enum_decode(r)
-      }
-
-      #[inline]
-      fn merge(
-        self,
-        r: &mut $crate::brina::Reader<'de>,
-        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina>,
-      ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
-        <Self as $crate::codec::Decode<
-              'de,
-              $crate::brina::Brina,
-              $crate::marker::EnumMarker<$ty>,
-            >>::decode(r, cx)
       }
     }
 
