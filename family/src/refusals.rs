@@ -63,7 +63,7 @@ pub enum EveryShapeOfAPageOfBorrows {}
 /// fn read(_: <BTreeSet<u32> as Shape<Brina>>::Ref<'static>) {}
 /// ```
 ///
-/// ```compile_fail,E0277
+/// ```compile_fail,E0271
 /// use std::collections::BTreeSet;
 /// use brina_family::user::User;
 /// use brina_proto::{brina::Brina, shape::Shape};
