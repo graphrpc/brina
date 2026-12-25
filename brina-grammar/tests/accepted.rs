@@ -3,8 +3,8 @@
 mod common;
 
 use brina_grammar::{
-  FieldModel, ItemKind, ItemModel, Named, Places, Repr, Value, generated_names, inline_capacity,
-  name_clash,
+  AllocatorWord, FieldModel, ItemKind, ItemModel, Named, Places, Repr, Value, generated_names,
+  inline_capacity, name_clash,
 };
 use common::{field, first_field, kept, model};
 use quote::ToTokens;
@@ -790,4 +790,139 @@ fn a_label_is_right_without_a_binary_flavor() {
     let src = format!("#[brina(flavors(json))] struct S {{ #[brina({words})] a: {ty} }}");
     assert_eq!(first_field(&src), expected, "{src}");
   }
+}
+
+#[test]
+fn allocator_and_needs_on_messages_interfaces_and_unions() {
+  // Bare `allocator` (owns no memory).
+  let ItemModel::Message(price) =
+    model("#[brina(allocator)] struct Price { #[brina(tag = 1)] amount: i64 }")
+  else {
+    panic!("message");
+  };
+  assert_eq!(
+    price.options().allocator().map(|word| word.value()),
+    Some(&AllocatorWord::Any)
+  );
+  assert!(price.options().needs().is_empty());
+
+  // Parameter `allocator = A` with default and `needs(..)`.
+  let ItemModel::Message(trade) = model(
+    "#[brina(allocator = A, needs(url::Url, crate::Wrap<T>))] \
+     struct Trade<T, A: Allocator = Global> { \
+       #[brina(tag = 1)] items: Vec<T, A>, \
+       #[brina(tag = 2)] link: url::Url \
+     }",
+  ) else {
+    panic!("message");
+  };
+  match trade.options().allocator().map(|word| word.value()) {
+    Some(AllocatorWord::Parameter(ident)) => assert_eq!(ident, "A"),
+    other => panic!("expected Parameter(A), got {other:?}"),
+  }
+  let needed: Vec<String> = trade
+    .options()
+    .needs()
+    .iter()
+    .map(|path| path.value().to_token_stream().to_string())
+    .collect();
+  assert_eq!(needed, ["url :: Url", "crate :: Wrap < T >"]);
+
+  // Bare `allocator` with `needs(..)` (e.g. a wrapper holding a field whose allocator bound flows).
+  let ItemModel::Message(holder) =
+    model("#[brina(allocator, needs(url::Url))] struct Holder { #[brina(tag = 1)] u: url::Url }")
+  else {
+    panic!("message");
+  };
+  assert_eq!(
+    holder.options().allocator().map(|word| word.value()),
+    Some(&AllocatorWord::Any)
+  );
+  assert_eq!(holder.options().needs().len(), 1);
+
+  // Concrete fixed allocator paths (single-segment non-param, qualified path, leading `::`, generic).
+  for (generics, path, expected) in [
+    ("", "Lane", "Lane"),
+    ("", "crate::Lane", "crate :: Lane"),
+    ("<A>", "::A", ":: A"),
+    ("<A>", "A<u8>", "A < u8 >"),
+  ] {
+    let src =
+      format!("#[brina(allocator = {path})] struct S{generics} {{ #[brina(tag = 1)] id: u32 }}");
+    let ItemModel::Message(message) = model(&src) else {
+      panic!("message: {src}");
+    };
+    match message.options().allocator().map(|word| word.value()) {
+      Some(AllocatorWord::Fixed(found)) => {
+        assert_eq!(found.to_token_stream().to_string(), expected, "{src}");
+      }
+      other => panic!("expected Fixed, got {other:?} for {src}"),
+    }
+  }
+
+  // Borrowing struct and borrowing union accept `allocator` and `needs`.
+  let ItemModel::Message(borrowing) = model(
+    "#[brina(allocator = A, needs(url::Url))] \
+     struct View<'a, A> { #[brina(tag = 1)] names: Vec<&'a str, A>, #[brina(tag = 2)] u: url::Url }",
+  ) else {
+    panic!("message");
+  };
+  assert!(borrowing.borrows().is_some());
+  assert!(matches!(
+    borrowing.options().allocator().map(|word| word.value()),
+    Some(AllocatorWord::Parameter(ident)) if ident == "A"
+  ));
+
+  // Interface accepts `allocator` and `needs`.
+  let ItemModel::Interface(iface) = model(
+    "#[brina(interface, allocator = A, needs(url::Url), implementors(Foo<A>))] \
+     struct Node<A> { #[brina(tag = 1)] tags: Vec<Utf8Bytes<A>, A>, #[brina(tag = 2)] u: url::Url }",
+  ) else {
+    panic!("interface");
+  };
+  assert!(matches!(
+    iface.options().allocator().map(|word| word.value()),
+    Some(AllocatorWord::Parameter(ident)) if ident == "A"
+  ));
+  assert_eq!(iface.options().needs().len(), 1);
+
+  // Unions accept `allocator` (bare, parameter, fixed) and `needs`, including open union unknown.
+  let ItemModel::Union(union) = model(
+    "#[brina(allocator = A, needs(url::Url))] \
+     enum Event<A> { #[brina(number = 1)] Trade(Trade<A>), #[brina(number = 2)] Price(Price) }",
+  ) else {
+    panic!("union");
+  };
+  assert!(matches!(
+    union.options().allocator().map(|word| word.value()),
+    Some(AllocatorWord::Parameter(ident)) if ident == "A"
+  ));
+  assert_eq!(union.options().needs().len(), 1);
+
+  let ItemModel::Union(open_union) = model(
+    "#[brina(allocator = A)] #[non_exhaustive] \
+     enum Open<A> { #[brina(unknown)] Unknown(u32, Bytes<A>) }",
+  ) else {
+    panic!("union");
+  };
+  assert!(matches!(
+    open_union.options().allocator().map(|word| word.value()),
+    Some(AllocatorWord::Parameter(ident)) if ident == "A"
+  ));
+
+  // `allocator` parameter found through arrays, tuples, references, and qualified paths.
+  for ty in [
+    "[Vec<u32, A>; 2]",
+    "(u32, Utf8Bytes<A>)",
+    "<T as Trait<A>>::Out",
+    "Option<Box<Trade<A>, A>>",
+  ] {
+    let src = format!("#[brina(allocator = A)] struct S<T, A> {{ #[brina(tag = 1)] a: {ty} }}");
+    model(&src);
+  }
+
+  // Inside `json(..)`, `allocator` and `needs` are ordinary json words.
+  let json_src = "#[brina(flavors(brina, json))] struct S { \
+                  #[brina(tag = 1, json(allocator = x, needs(y)))] a: u32 }";
+  assert_eq!(first_field(json_src), "1 _ json[allocator,needs]");
 }
