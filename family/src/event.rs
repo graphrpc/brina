@@ -7,7 +7,7 @@
 
 use brina_proto::{
   brina::{
-    Brina, DecodeBody, Key, Pass, Reader, SingleOf, WriteFields,
+    Brina, DecodeBody, Key, Pass, Reader, SingleOf, Whole, WriteFields,
     field::{Form, Head, finish_field, null_element, read_fields},
     stream::StreamIds,
   },
@@ -84,9 +84,11 @@ fn field_of(key: Key) -> Option<(EventIndex, Form)> {
   }
 }
 
-impl WriteFields for Event<'_, '_> {
+impl Whole for Event<'_, '_> {
   type Selector = EventSelector;
+}
 
+impl WriteFields<EventSelector> for Event<'_, '_> {
   #[deny(unused_variables)]
   fn write_fields<P: Pass>(&self, sel: &EventSelector, to: &mut P) -> Result<(), P::Stop> {
     let Self {
