@@ -113,15 +113,15 @@ where
 ///
 /// So a fault in the frame of a later key is found before a fault inside an earlier one. No key is
 /// decoded, and nothing is allocated, before the whole frame is checked.
-pub(super) fn read<'de, KM, VM, S>(
+pub(super) fn read<'de, KM, VM, S, A>(
   r: &mut Reader<'de>,
   sink: &mut S,
-  cx: &mut DecodeCx<'_, Brina>,
+  cx: &mut DecodeCx<'_, Brina, A>,
 ) -> Result<(), DecodeError>
 where
   KM: Wire<Brina>,
   VM: Wire<Brina>,
-  S: Entries<'de, Brina>,
+  S: Entries<'de, Brina, A>,
 {
   let mut values = r.delimited()?;
   let header = Header::read::<VM>(&mut values)?;
