@@ -1139,3 +1139,49 @@ pub enum ACowerWithABorrowedPolicy {}
 /// ```
 #[cfg(feature = "cower_0_1")]
 pub enum ACowerOfBytesWithoutALabel {}
+
+/// `SameAlloc` is sealed to the allocator type itself, so no external type can implement it for
+/// another allocator.
+///
+/// ```
+/// use brina_proto::{
+///   alloc::{Allocator, Global},
+///   brina::selector::SameAlloc,
+/// };
+/// fn same<A: Allocator + Clone, B: Allocator + Clone>()
+/// where
+///   A: SameAlloc<B>,
+/// {
+/// }
+/// same::<Global, Global>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   alloc::{Allocator, Global},
+///   context::DecodeCx,
+///   error::DecodeError,
+///   brina::{
+///     Brina, Reader,
+///     selector::{ReadSelector, SameAlloc, UnknownPart},
+///   },
+///   selector::Hold,
+/// };
+/// #[derive(Clone)]
+/// struct Mine;
+/// impl SameAlloc<Global> for Mine {
+///   fn read_held<S, H>(
+///     _: &mut H,
+///     _: &mut Reader<'_>,
+///     _: &mut UnknownPart<Self>,
+///     _: &mut DecodeCx<'_, Brina, Self>,
+///   ) -> Result<(), DecodeError>
+///   where
+///     S: ReadSelector<Global>,
+///     H: Hold<S, Self>,
+///   {
+///     unreachable!()
+///   }
+/// }
+/// ```
+pub enum ASameAllocOfAUsersOwn {}

@@ -118,15 +118,16 @@ pub trait ReadSelector<A: Allocator + Clone = Global>: WireSelector {
 }
 
 mod sealed {
-  pub trait Sealed {}
+  /// `Self` is `T`: the one impl says so, and nobody else can write one.
+  pub trait Sealed<T> {}
 
-  impl<A: crate::alloc::Allocator + Clone> Sealed for A {}
+  impl<A: crate::alloc::Allocator + Clone> Sealed<A> for A {}
 }
 
 /// Type-equality witness (`Self == T`) used by [`message_selector!`](crate::message_selector)
 /// when reading a field whose held storage fixes its allocator.
 #[doc(hidden)]
-pub trait SameAlloc<T: Allocator + Clone>: sealed::Sealed + Allocator + Clone {
+pub trait SameAlloc<T: Allocator + Clone>: sealed::Sealed<T> + Allocator + Clone {
   /// Reads a field's selector into `held` using `T`'s [`ReadSelector`] implementation.
   ///
   /// # Errors
