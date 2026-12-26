@@ -595,6 +595,41 @@ fn the_same_byte() {
   assert_eq!(read::<Single<Color>, Color>(&[0x02]), Ok(Color::Blue));
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Format {
+  Raw,
+  Packed,
+}
+
+impl Enum for Format {
+  type Repr = u8;
+  const NAME: &'static str = "Format";
+
+  fn number(self) -> u8 {
+    match self {
+      Self::Raw => 0,
+      Self::Packed => 1,
+    }
+  }
+
+  fn from_number(number: u8) -> Option<Self> {
+    match number {
+      0 => Some(Self::Raw),
+      1 => Some(Self::Packed),
+      _ => None,
+    }
+  }
+}
+crate::enum_leaf!(Format: Brina);
+
+/// An enum with a variant named `Raw` compiles under `enum_leaf!` and round-trips.
+#[test]
+fn enum_with_a_raw_variant() {
+  limits(Format::Raw, &[0x00], &[0x00]);
+  limits(Format::Packed, &[0x01], &[0x01]);
+  assert_eq!(refused::<Format>(&[0x02]), (UnknownEnumValue, 0));
+}
+
 /// Each element is a varint, whatever the width of the numbers.
 #[test]
 fn lists_of_enums() {
