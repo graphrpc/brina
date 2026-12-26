@@ -23,7 +23,11 @@ use crate::{
   error::WrongLength,
 };
 #[cfg(any(feature = "std", feature = "alloc"))]
-use crate::{error::DecodeError, limits::Budget, shape::list::push};
+use crate::{
+  error::{DecodeError, DecodeErrorKind},
+  limits::Budget,
+  shape::list::{add as add_vecs, push},
+};
 
 mod sealed {
   /// How a number stands in the input: its little-endian bytes, or a varint.
@@ -424,6 +428,72 @@ impl<'a, E: NumberItem, A: Allocator> Numbers<'a, E, A> {
     self.count = items.len();
     self.form = Form::Collected(items);
     Ok(())
+  }
+
+  /// Joins `more` behind the numbers that are there, all in one vector. Storage already paid for
+  /// by either collected view is credited, as [`Vec`] does.
+  #[cfg(any(feature = "std", feature = "alloc"))]
+  pub(crate) fn join(
+    mut self,
+    more: Self,
+    budget: &mut Budget<A>,
+    at: usize,
+  ) -> Result<Self, DecodeError>
+  where
+    A: Clone,
+  {
+    match (self.form, more.form) {
+      (Form::Collected(items), Form::Collected(more)) => {
+        let items = add_vecs(items, more, at, budget)?;
+        let count = items.len();
+        Ok(Self {
+          count,
+          form: Form::Collected(items),
+        })
+      }
+      (Form::Collected(mut items), other) => {
+        let more = Self {
+          count: more.count,
+          form: other,
+        };
+        budget.make_room(&mut items, more.len(), at)?;
+        more
+          .iter()
+          .try_for_each(|item| push(&mut items, item, at))?;
+        let count = items.len();
+        Ok(Self {
+          count,
+          form: Form::Collected(items),
+        })
+      }
+      (first, Form::Collected(more)) => {
+        self.form = first;
+        let total = self
+          .count
+          .checked_add(more.len())
+          .ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, at))?;
+        let mut items = budget.list();
+        budget.make_room_beside(&mut items, total, more.capacity(), at)?;
+        self
+          .iter()
+          .chain(more)
+          .try_for_each(|item| push(&mut items, item, at))?;
+        let count = items.len();
+        Ok(Self {
+          count,
+          form: Form::Collected(items),
+        })
+      }
+      (first, other) => {
+        self.form = first;
+        let more = Self {
+          count: more.count,
+          form: other,
+        };
+        self.add(more.iter(), budget, at)?;
+        Ok(self)
+      }
+    }
   }
 
   /// How many bytes a number takes in [`Layout::Fixed`].

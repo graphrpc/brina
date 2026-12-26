@@ -193,13 +193,12 @@ impl<E: NumberItem, A: Allocator> EachRef<E> for Numbers<'_, E, A> {
 /// The numbers of both, in a vector.
 #[cfg(any(feature = "std", feature = "alloc"))]
 fn joined<'a, E: NumberItem, A: Allocator + Clone>(
-  mut list: Numbers<'a, E, A>,
+  list: Numbers<'a, E, A>,
   more: Numbers<'a, E, A>,
   at: usize,
   cx: &mut DecodeCx<'_, Brina, A>,
 ) -> Result<Numbers<'a, E, A>, DecodeError> {
-  list.add(more.iter(), cx.budget(), at)?;
-  Ok(list)
+  list.join(more, cx.budget(), at)
 }
 
 /// Without a heap there is nowhere to add them up.
