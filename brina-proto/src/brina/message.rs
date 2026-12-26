@@ -92,7 +92,7 @@ pub trait PartialBody<S>: Body {
 }
 
 /// A message through a selector. It is a [`Body`], so every entry point takes it:
-/// `to_vec(&Projection::new(&user, &sel), &context)`.
+/// `to_vec(&Projection::new(&user, &sel), &context)` (or `encode` without a heap).
 #[derive(Debug)]
 pub struct Projection<'m, T: ?Sized, S> {
   message: &'m T,
@@ -429,7 +429,7 @@ fn two_bodies(r: &Reader<'_>) -> DecodeError {
 /// | Line | From | It writes |
 /// |---|---|---|
 /// | `message` | the message | `Encodable`, and what `write` does |
-/// | `shapes` | the lifetime of the input, the message, and its three other shapes | `Shape`, and what the lines below do for all of them |
+/// | `shapes` | the lifetime of the input, the message, and its three other shapes | `Shape`, `read` for the message, `read_part` for its partial shape, and `write` for all three other shapes |
 /// | `write` | `Body` and `PartialBody` | `Encode` and `PartialEncode` |
 /// | `read` | the lifetime of the input, and `DecodeBody` | `Decode` |
 /// | `read_part` | the same, and `PartialDecodeBody` | `PartialDecode` |

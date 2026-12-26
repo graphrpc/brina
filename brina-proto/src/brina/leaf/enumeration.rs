@@ -87,7 +87,7 @@ macro_rules! enum_leaf {
       type Raw = <<$ty as $crate::enumeration::Enum>::Repr as $crate::numbers::Number>::Raw;
 
       #[inline]
-      fn from_raw(raw: Self::Raw) -> ::core::option::Option<Self> {
+      fn from_raw(raw: <Self as $crate::numbers::Number>::Raw) -> ::core::option::Option<Self> {
         <<$ty as $crate::enumeration::Enum>::Repr as $crate::numbers::Number>::from_raw(raw)
           .and_then(<$ty as $crate::enumeration::Enum>::from_number)
       }

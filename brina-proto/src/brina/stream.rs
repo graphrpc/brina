@@ -212,8 +212,8 @@ where
 /// # Errors
 ///
 /// Those of the writer, of the keys and of `how`, and
-/// [`SizeMismatch`](EncodeError::SizeMismatch) when an entry is another one than it was in the first
-/// pass.
+/// [`SizeMismatch`](EncodeError::SizeMismatch) when an entry has another length than the one that
+/// was kept.
 pub fn write_map<KM, VM, K, V, C, W>(
   ids: &StreamIds,
   map: &C,

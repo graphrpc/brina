@@ -1139,3 +1139,128 @@ pub enum ACowerWithABorrowedPolicy {}
 /// ```
 #[cfg(feature = "cower_0_1")]
 pub enum ACowerOfBytesWithoutALabel {}
+
+/// `SameAlloc` is sealed to the allocator type itself, so no external type can implement it for
+/// another allocator.
+///
+/// ```
+/// use brina_proto::{
+///   alloc::{Allocator, Global},
+///   brina::selector::SameAlloc,
+/// };
+/// fn same<A: Allocator + Clone, B: Allocator + Clone>()
+/// where
+///   A: SameAlloc<B>,
+/// {
+/// }
+/// same::<Global, Global>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   alloc::{Allocator, Global},
+///   context::DecodeCx,
+///   error::DecodeError,
+///   brina::{
+///     Brina, Reader,
+///     selector::{ReadSelector, SameAlloc, UnknownPart},
+///   },
+///   selector::Hold,
+/// };
+/// #[derive(Clone)]
+/// struct Mine<A>(A);
+/// impl<A: Clone> SameAlloc<Global> for Mine<A>
+/// where
+///   Mine<A>: Allocator,
+/// {
+///   fn read_held<S, H>(
+///     _: &mut H,
+///     _: &mut Reader<'_>,
+///     _: &mut UnknownPart<Self>,
+///     _: &mut DecodeCx<'_, Brina, Self>,
+///   ) -> Result<(), DecodeError>
+///   where
+///     S: ReadSelector<Global>,
+///     H: Hold<S, Self>,
+///   {
+///     unreachable!()
+///   }
+/// }
+/// ```
+pub enum ASameAllocOfAUsersOwn {}
+
+/// An `inside` selector holds no boxes, so every field selector inside it must also stand in place
+/// (a leaf or another `inside` selector), checked where it is declared.
+///
+/// ```
+/// brina_proto::message_selector! {
+///   /// Stands in place.
+///   tagged inside pub InnerSel [] InnerIndex 1 {
+///     a want_a set_a: () = A 0,
+///   }
+/// }
+/// brina_proto::message_selector! {
+///   /// Holds an `inside` field in place.
+///   tagged inside pub OuterSel [] OuterIndex 1 {
+///     inner want_inner set_inner: InnerSel = Inner 0,
+///   }
+/// }
+/// let _ = OuterSel::ALL;
+/// ```
+///
+/// ```compile_fail,E0277
+/// brina_proto::message_selector! {
+///   /// Held behind a pointer (`Part`).
+///   tagged pub BoxedSel [] BoxedIndex 1 {
+///     a want_a set_a: () = A 0,
+///   }
+/// }
+/// brina_proto::message_selector! {
+///   /// Rejected at declaration because `BoxedSel` stands behind a pointer.
+///   tagged inside pub BadInside [] BadInsideIndex 1 {
+///     boxed want_boxed set_boxed: BoxedSel = Boxed 0,
+///   }
+/// }
+/// ```
+pub enum AnInsideSelectorOverABox {}
+
+/// An allocator-generic selector (`[; A]`) cannot hold an unmarked selector whose parts sit behind
+/// a `Global` pointer; mark the inner message or hold an `inside` selector instead.
+///
+/// ```
+/// brina_proto::message_selector! {
+///   /// Stands in place and takes no allocator.
+///   tagged inside pub InnerSel [] InnerIndex 1 {
+///     a want_a set_a: () = A 0,
+///   }
+/// }
+/// brina_proto::message_selector! {
+///   /// Allocator-generic selector over an `inside` field.
+///   tagged pub OuterSel [; A] OuterIndex 1 {
+///     inner want_inner set_inner set_inner_in: InnerSel = Inner 0,
+///   }
+/// }
+/// let _ = OuterSel::ALL;
+/// ```
+///
+/// ```compile_fail,E0277
+/// brina_proto::message_selector! {
+///   /// Unmarked selector holding a boxed sub-selector in `Global`.
+///   tagged pub LeafSel [] LeafIndex 1 {
+///     a want_a set_a: () = A 0,
+///   }
+/// }
+/// brina_proto::message_selector! {
+///   /// Unmarked selector with a `Global` box.
+///   tagged pub UnmarkedSel [] UnmarkedIndex 1 {
+///     leaf want_leaf set_leaf: LeafSel = Leaf 0,
+///   }
+/// }
+/// brina_proto::message_selector! {
+///   /// Rejected because `UnmarkedSel` holds a `Global` box.
+///   tagged pub BadOuter [; A] BadOuterIndex 1 {
+///     child want_child set_child set_child_in: UnmarkedSel = Child 0,
+///   }
+/// }
+/// ```
+pub enum AMarkedSelectorOverAnUnmarkedOne {}
