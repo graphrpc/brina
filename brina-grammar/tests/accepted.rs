@@ -910,19 +910,96 @@ fn allocator_and_needs_on_messages_interfaces_and_unions() {
     Some(AllocatorWord::Parameter(ident)) if ident == "A"
   ));
 
-  // `allocator` parameter found through arrays, tuples, references, and qualified paths.
+  // `allocator` parameter found through arrays, tuples, references, qualified paths, and type
+  // macros.
   for ty in [
     "[Vec<u32, A>; 2]",
     "(u32, Utf8Bytes<A>)",
     "<T as Trait<A>>::Out",
     "Option<Box<Trade<A>, A>>",
+    "buf!(A)",
+    "buf!(Vec<u8, r#A>)",
+    "buf!(&'A Vec<u8, A>)",
   ] {
     let src = format!("#[brina(allocator = A)] struct S<T, A> {{ #[brina(tag = 1)] a: {ty} }}");
     model(&src);
   }
 
-  // Inside `json(..)`, `allocator` and `needs` are ordinary json words.
+  // Raw and ordinary spellings of the same allocator parameter match, keeping the original ident.
+  for (src, expected_ident) in [
+    (
+      "#[brina(allocator = r#A)] struct M<A> { #[brina(tag = 1)] x: Buf<A> }",
+      "r#A",
+    ),
+    (
+      "#[brina(allocator = A)] struct M<A> { #[brina(tag = 1)] x: Buf<r#A> }",
+      "A",
+    ),
+    (
+      "#[brina(allocator = A)] struct M<r#A> { #[brina(tag = 1)] x: Buf<A> }",
+      "A",
+    ),
+  ] {
+    let ItemModel::Message(message) = model(src) else {
+      panic!("message: {src}");
+    };
+    match message.options().allocator().map(|word| word.value()) {
+      Some(AllocatorWord::Parameter(ident)) => {
+        assert_eq!(ident.to_string(), expected_ident, "{src}");
+      }
+      other => panic!("expected Parameter({expected_ident}), got {other:?} for {src}"),
+    }
+  }
+
+  // `needs(..)` keeps paths containing `->` arrows intact when splitting on commas.
+  let ItemModel::Message(arrow_needs) = model(
+    "#[brina(allocator, needs(Pair<fn() -> u8, u16>, Box<dyn Fn(u8) -> u16>))] \
+     struct ArrowNeeds { #[brina(tag = 1)] x: Pair<fn() -> u8, u16> }",
+  ) else {
+    panic!("message");
+  };
+  let arrow_paths: Vec<&syn::Path> = arrow_needs
+    .options()
+    .needs()
+    .iter()
+    .map(|path| path.value())
+    .collect();
+  assert_eq!(arrow_paths.len(), 2);
+  assert_eq!(
+    *arrow_paths[0],
+    syn::parse_str::<syn::Path>("Pair<fn() -> u8, u16>").expect("path")
+  );
+  assert_eq!(
+    *arrow_paths[1],
+    syn::parse_str::<syn::Path>("Box<dyn Fn(u8) -> u16>").expect("path")
+  );
+
+  // Inside `json(..)`, `allocator` and `needs` are ordinary json words (including keywords).
   let json_src = "#[brina(flavors(brina, json))] struct S { \
                   #[brina(tag = 1, json(allocator = x, needs(y)))] a: u32 }";
   assert_eq!(first_field(json_src), "1 _ json[allocator,needs]");
+  let ItemModel::Message(json_msg) = model(json_src) else {
+    panic!("message");
+  };
+  let FieldModel::Kept(json_field) = json_msg.fields()[0].model() else {
+    panic!("kept");
+  };
+  assert!(matches!(
+    json_field.json()[0].value(),
+    Value::Word(word) if word.value() == "x"
+  ));
+
+  let ItemModel::Message(json_kw_msg) =
+    model("#[brina(flavors(json))] struct M { #[brina(json(allocator = true))] x: u8 }")
+  else {
+    panic!("message");
+  };
+  let FieldModel::Kept(json_kw) = json_kw_msg.fields()[0].model() else {
+    panic!("kept");
+  };
+  assert_eq!(json_kw.json()[0].word().value(), "allocator");
+  assert!(matches!(
+    json_kw.json()[0].value(),
+    Value::Word(word) if word.value() == "true"
+  ));
 }

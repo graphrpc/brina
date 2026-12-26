@@ -261,9 +261,9 @@ impl Window<'_> {
   /// Runs `f` over a window on the room behind the contents of `buf`, and lengthens `buf` by what was
   /// written.
   ///
-  /// The window has at least `room` bytes, or all that `buf` can have when it cannot grow so far,
-  /// or when its allocator gives no memory. Nothing else depends on `room`. When `f` fails or
-  /// panics, `buf` keeps its length.
+  /// The window has at least `room` bytes; a buffer that cannot grow so far makes all the room
+  /// that it can have, and one whose allocator gives no memory stays as it is. Nothing else depends
+  /// on `room`. When `f` fails or panics, `buf` keeps its length.
   ///
   /// It makes room as `Vec::try_reserve` does, so many appends to one buffer take linear time.
   ///

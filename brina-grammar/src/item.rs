@@ -188,6 +188,9 @@ impl<S> TypeOptions<S> {
   }
 
   /// What `allocator` says about where the type takes its memory.
+  ///
+  /// Whether a declared allocator parameter is used is checked syntactically over field and member
+  /// types, without name resolution or macro expansion.
   pub const fn allocator(&self) -> Option<&Spanned<AllocatorWord, S>> {
     self.allocator.as_ref()
   }
@@ -958,7 +961,7 @@ fn declared_param(path: &syn::Path, params: &[String]) -> Option<Ident> {
     return None;
   }
   let only = path.segments.first()?;
-  (only.arguments.is_none() && params.contains(&only.ident.to_string())).then(|| only.ident.clone())
+  (only.arguments.is_none() && params.contains(&plain(&only.ident))).then(|| only.ident.clone())
 }
 
 fn read_allocator(
@@ -1020,8 +1023,10 @@ fn read_needs(
     let mut segments = path.value().segments.iter();
     if path.value().leading_colon.is_none()
       && let Some(first) = segments.next()
-      && params.contains(&first.ident.to_string())
-      && segments.next().is_none_or(|next| next.ident == "NonNull")
+      && params.contains(&plain(&first.ident))
+      && segments
+        .next()
+        .is_none_or(|next| plain(&next.ident) == "NonNull")
       && segments.next().is_none()
     {
       out.add(RefusalKind::ParameterNeed(plain(&first.ident)), path.span());
@@ -1049,8 +1054,10 @@ fn implementors(
     let mut segments = path.value().segments.iter();
     if path.value().leading_colon.is_none()
       && let Some(first) = segments.next()
-      && params.contains(&first.ident.to_string())
-      && segments.next().is_none_or(|next| next.ident == "NonNull")
+      && params.contains(&plain(&first.ident))
+      && segments
+        .next()
+        .is_none_or(|next| plain(&next.ident) == "NonNull")
     {
       let kind = RefusalKind::ParameterMember(plain(&first.ident), true);
       out.add(kind, path.span());

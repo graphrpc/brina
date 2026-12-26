@@ -1540,6 +1540,41 @@ fn allocator_and_needs_refusals() {
     &[unused_field],
   );
   check(
+    "#[brina(allocator = «A»)] struct S<A> { #[brina(tag = 1)] x: buf!(my::A) }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct M<A> { \
+     #[brina(tag = 1)] data: [u8; SIZES.A], \
+     #[brina(skip)] marker: core::marker::PhantomData<A> }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct M<A> { #[brina(tag = 1)] data: [u8; Sizes { A: 4 }.A] }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct M<A> { #[brina(tag = 1)] data: [u8; foo.A()] }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct M<A> { \
+     #[brina(tag = 1)] data: [u8; { type A = u16; core::mem::size_of::<A>() }] }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct M<A> { #[brina(tag = 1)] data: [u8; stringify!('A).len()] }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct M<A> { #[brina(tag = 1)] data: buf!('A) }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct M<A> { #[brina(tag = 1)] data: buf!(SIZES.A) }",
+    &[unused_field],
+  );
+  check(
     "#[brina(interface, allocator = «A», implementors(Foo<A>))] struct N<A> { #[brina(tag = 1)] id: u64 }",
     &[unused_field],
   );
@@ -1597,6 +1632,22 @@ fn allocator_and_needs_refusals() {
     &[
       "`T` is a type parameter. `needs(..)` names concrete field types, not parameters of this type",
     ],
+  );
+  check(
+    "#[brina(allocator, needs(«r#A»))] struct S<A> { #[brina(tag = 1)] x: u32 }",
+    &[
+      "`A` is a type parameter. `needs(..)` names concrete field types, not parameters of this type",
+    ],
+  );
+  check(
+    "#[brina(allocator, needs(«r#T»::r#NonNull))] struct S<T> { #[brina(tag = 1)] x: u32 }",
+    &[
+      "`T` is a type parameter. `needs(..)` names concrete field types, not parameters of this type",
+    ],
+  );
+  check(
+    "#[brina(allocator = «r#A»)] struct S<A> { #[brina(tag = 1)] x: u32 }",
+    &[unused_field],
   );
 
   // Schema `type_words` rejects `allocator` and `needs` as unknown words.

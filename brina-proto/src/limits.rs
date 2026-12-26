@@ -50,7 +50,8 @@ impl Limits {
   ///
   /// That outermost message does not count. So with a limit of 100 a chain of 101 messages is read,
   /// and one of 102 is refused. A union or an interface around a message counts as one with it.
-  /// Selectors that stand inside each other are counted in the same way.
+  /// Selectors that stand inside each other count as one level each, whatever their number of
+  /// places.
   ///
   /// A message lies on the stack while it is read. So it counts as one level for each KiB that its type
   /// takes, rounded up, and most types take less than that. With the default a release build then needs
@@ -348,6 +349,22 @@ impl<A: Allocator + Clone> Budget<A> {
     boxed::boxed(value, self.alloc.clone())
       .map_err(|_| DecodeError::new(DecodeErrorKind::OutOfMemory, offset))
   }
+}
+
+/// Size in bytes of a single allocation holding a header `H` followed by `count` elements of `T`,
+/// padded to the combined layout's alignment as Rust lays out dynamically sized structs such as
+/// `Rc<str>`, `Arc<str>`, `Rc<[T]>`, and `Arc<[T]>`.
+///
+/// # Errors
+///
+/// [`MemoryLimit`](DecodeErrorKind::MemoryLimit) at `offset` when the layout overflows.
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[inline]
+pub(crate) fn header_and_items<H, T>(count: usize, offset: usize) -> Result<usize, DecodeError> {
+  core::alloc::Layout::array::<T>(count)
+    .and_then(|items| core::alloc::Layout::new::<H>().extend(items))
+    .map(|(combined, _)| combined.pad_to_align().size())
+    .map_err(|_| DecodeError::new(DecodeErrorKind::MemoryLimit, offset))
 }
 
 /// How many bytes of a message in memory count as one level.

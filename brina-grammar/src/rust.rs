@@ -55,7 +55,7 @@ fn take_apart(input: &DeriveInput, refusals: &mut Vec<Refusal<Span>>) -> Item {
   let params: Vec<String> = input
     .generics
     .type_params()
-    .map(|param| param.ident.to_string())
+    .map(|param| plain(&param.ident))
     .collect();
   let lifetimes = input
     .generics
@@ -265,7 +265,7 @@ fn value(
       Some(grouped(word, group, depth, refusals))
     }
     [TokenTree::Punct(punct), after @ ..] if punct.as_char() == '=' => {
-      let value = assigned(word.value(), after);
+      let value = assigned(word.value(), depth, after);
       if value.is_none() {
         let span = after.first().map_or_else(|| punct.span(), TokenTree::span);
         refusals.push(Refusal::new(RefusalKind::ExpectedValue, span));
@@ -326,7 +326,7 @@ fn grouped(
 fn integers(tokens: TokenStream) -> Option<Vec<Spanned<i128, Span>>> {
   split(tokens)
     .into_iter()
-    .map(|(part, _)| match assigned("reserved", &flatten(part)) {
+    .map(|(part, _)| match assigned("reserved", 0, &flatten(part)) {
       Some(Value::Integer(number)) => Some(number),
       _ => None,
     })
@@ -338,18 +338,24 @@ fn split_types(tokens: TokenStream) -> Vec<(Vec<TokenTree>, Option<Span>)> {
   let mut parts = Vec::new();
   let mut part = Vec::new();
   let mut angles = 0usize;
+  let mut after_minus = false;
   for token in tokens {
+    let mut minus = false;
     if let TokenTree::Punct(punct) = &token {
       match punct.as_char() {
         ',' if angles == 0 => {
           parts.push((std::mem::take(&mut part), Some(punct.span())));
+          after_minus = false;
           continue;
         }
         '<' => angles += 1,
-        '>' => angles = angles.saturating_sub(1),
+        // The `>` of `->` closes nothing.
+        '>' if !after_minus => angles = angles.saturating_sub(1),
+        '-' => minus = punct.spacing() == proc_macro2::Spacing::Joint,
         _ => {}
       }
     }
+    after_minus = minus;
     part.push(token);
   }
   if !part.is_empty() {
@@ -359,7 +365,7 @@ fn split_types(tokens: TokenStream) -> Vec<(Vec<TokenTree>, Option<Span>)> {
 }
 
 /// Reads what follows `word =`.
-fn assigned(word: &str, tokens: &[TokenTree]) -> Option<Value<Span>> {
+fn assigned(word: &str, depth: usize, tokens: &[TokenTree]) -> Option<Value<Span>> {
   match tokens {
     [TokenTree::Punct(minus), TokenTree::Literal(literal)] if minus.as_char() == '-' => {
       let Value::Integer(number) = literal_value(literal.clone())? else {
@@ -373,7 +379,9 @@ fn assigned(word: &str, tokens: &[TokenTree]) -> Option<Value<Span>> {
     }
     [TokenTree::Literal(literal)] => literal_value(literal.clone()),
     [] => None,
-    [TokenTree::Ident(ident)] if !matches!(word, "as" | "crate" | "default" | "allocator") => {
+    [TokenTree::Ident(ident)]
+      if !matches!(word, "as" | "crate" | "default") && !(depth == 0 && word == "allocator") =>
+    {
       Some(Value::Word(Spanned::new(plain(ident), ident.span())))
     }
     [first, ..] => {
@@ -415,7 +423,7 @@ fn parameter(ty: &Type, params: &[String]) -> Option<String> {
       let projected = path
         .segments
         .last()
-        .is_some_and(|last| last.ident == "NonNull");
+        .is_some_and(|last| plain(&last.ident) == "NonNull");
       if projected {
         parameter(&qself.ty, params)
       } else {
@@ -427,10 +435,10 @@ fn parameter(ty: &Type, params: &[String]) -> Option<String> {
     }) if path.leading_colon.is_none() => {
       let mut segments = path.segments.iter();
       let first = segments.next()?;
-      let named = params.contains(&first.ident.to_string()) && first.arguments.is_none();
+      let named = params.contains(&plain(&first.ident)) && first.arguments.is_none();
       let whole = match segments.next() {
         None => true,
-        Some(next) => next.ident == "NonNull" && segments.next().is_none(),
+        Some(next) => plain(&next.ident) == "NonNull" && segments.next().is_none(),
       };
       (named && whole).then(|| plain(&first.ident))
     }
@@ -830,7 +838,7 @@ pub(crate) fn primitive_name(path: &syn::Path) -> Option<String> {
   last.arguments.is_none().then(|| plain(&last.ident))
 }
 
-/// Whether `ty` names the type parameter `param` anywhere inside its tokens.
+/// Whether `ty` names the type parameter `param` syntactically.
 pub(crate) fn mentions_param(ty: &Type, param: &Ident) -> bool {
   match ty {
     Type::Array(array) => mentions_param(&array.elem, param),
@@ -846,6 +854,7 @@ pub(crate) fn mentions_param(ty: &Type, param: &Ident) -> bool {
       .bounds
       .iter()
       .any(|bound| bound_mentions_param(bound, param)),
+    Type::Macro(mac) => tokens_mention_param(mac.mac.tokens.clone(), param),
     Type::Paren(paren) => mentions_param(&paren.elem, param),
     Type::Path(TypePath { qself, path, .. }) => {
       if qself
@@ -859,7 +868,7 @@ pub(crate) fn mentions_param(ty: &Type, param: &Ident) -> bool {
         && path
           .segments
           .first()
-          .is_some_and(|first| first.ident == *param && first.arguments.is_none())
+          .is_some_and(|first| plain(&first.ident) == plain(param) && first.arguments.is_none())
       {
         return true;
       }
@@ -876,6 +885,7 @@ pub(crate) fn mentions_param(ty: &Type, param: &Ident) -> bool {
       .iter()
       .any(|bound| bound_mentions_param(bound, param)),
     Type::Tuple(tuple) => tuple.elems.iter().any(|elem| mentions_param(elem, param)),
+    Type::Verbatim(tokens) => tokens_mention_param(tokens.clone(), param),
     _ => false,
   }
 }
@@ -897,6 +907,10 @@ fn angle_args_mention_param(args: &syn::AngleBracketedGenericArguments, param: &
           .as_ref()
           .is_some_and(|generics| angle_args_mention_param(generics, param))
     }
+    GenericArgument::AssocConst(assoc) => assoc
+      .generics
+      .as_ref()
+      .is_some_and(|generics| angle_args_mention_param(generics, param)),
     GenericArgument::Constraint(constraint) => {
       constraint
         .bounds
@@ -923,13 +937,64 @@ fn args_mention_param(arguments: &PathArguments, param: &Ident) -> bool {
 }
 
 fn bound_mentions_param(bound: &syn::TypeParamBound, param: &Ident) -> bool {
-  matches!(
-    bound,
-    syn::TypeParamBound::Trait(trait_bound)
-      if trait_bound
-        .path
-        .segments
-        .iter()
-        .any(|segment| args_mention_param(&segment.arguments, param))
-  )
+  match bound {
+    syn::TypeParamBound::Trait(trait_bound) => trait_bound
+      .path
+      .segments
+      .iter()
+      .any(|segment| args_mention_param(&segment.arguments, param)),
+    syn::TypeParamBound::Verbatim(tokens) => tokens_mention_param(tokens.clone(), param),
+    _ => false,
+  }
+}
+
+/// Whether opaque `tokens` names `param` anywhere outside a path tail (`::param`), member
+/// access (`.param`), or lifetime (`'param`).
+fn tokens_mention_param(tokens: TokenStream, param: &Ident) -> bool {
+  #[derive(Clone, Copy, PartialEq, Eq)]
+  enum Prev {
+    Other,
+    Colon,
+    DoubleColon,
+    DotJoint,
+    MemberDot,
+    Quote,
+  }
+
+  let name = plain(param);
+  let mut pending = vec![(tokens.into_iter(), Prev::Other)];
+  while let Some((iter, prev)) = pending.last_mut() {
+    let Some(token) = iter.next() else {
+      pending.pop();
+      continue;
+    };
+    match token {
+      TokenTree::Ident(ident) => {
+        if !matches!(*prev, Prev::DoubleColon | Prev::MemberDot | Prev::Quote)
+          && plain(&ident) == name
+        {
+          return true;
+        }
+        *prev = Prev::Other;
+      }
+      TokenTree::Punct(punct) => {
+        *prev = match punct.as_char() {
+          ':' if *prev == Prev::Colon => Prev::DoubleColon,
+          ':' if punct.spacing() == proc_macro2::Spacing::Joint => Prev::Colon,
+          '.' if punct.spacing() == proc_macro2::Spacing::Joint => Prev::DotJoint,
+          '.' if *prev != Prev::DotJoint => Prev::MemberDot,
+          '\'' if punct.spacing() == proc_macro2::Spacing::Joint => Prev::Quote,
+          _ => Prev::Other,
+        };
+      }
+      TokenTree::Group(group) => {
+        *prev = Prev::Other;
+        pending.push((group.stream().into_iter(), Prev::Other));
+      }
+      TokenTree::Literal(_) => {
+        *prev = Prev::Other;
+      }
+    }
+  }
+  false
 }

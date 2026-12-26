@@ -130,10 +130,14 @@ mod owned {
   };
 
   /// Local mirror of packvec's private shared-vector header layout (strong count, base pointer,
-  /// length, capacity, and allocator) used to charge and reserve header room alongside elements.
+  /// length, capacity, and allocator) so room for the header is charged and reserved together with
+  /// the elements in one allocation.
+  ///
+  /// Unlike `limits::header_and_items` (header before items), `packvec` places this header at the
+  /// tail of a `Vec<T, A>`'s spare element slots.
   #[repr(C)]
   struct Header<T, A> {
-    _strong: usize,
+    _strong: core::sync::atomic::AtomicUsize,
     _base: *const T,
     _len: usize,
     _capacity: usize,
