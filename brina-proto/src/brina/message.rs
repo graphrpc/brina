@@ -56,6 +56,12 @@ pub trait DecodeBody<'de, A = Global>: Sized {
   /// itself. A message inside another one is read so when it comes twice under
   /// [`ProtobufMerge`](crate::context::DuplicateFieldPolicy::ProtobufMerge).
   ///
+  /// This method is made for
+  /// [`ProtobufMerge`](crate::context::DuplicateFieldPolicy::ProtobufMerge). Under another
+  /// [`DuplicateFieldPolicy`](crate::context::DuplicateFieldPolicy), the earlier body counts as
+  /// having supplied every field whole, so a streamed container is not continued across bodies and
+  /// an optional field that was absent still counts as already read.
+  ///
   /// A shape that keeps the body that it was read from cannot do it, for two bodies make none. That is
   /// the default.
   ///
@@ -372,6 +378,13 @@ pub trait PartialDecodeBody<'de, S, A = Global>: Sized {
   ) -> Result<Self, DecodeError>;
 
   /// As [`DecodeBody::merge_body`], through the selector that this part was read through.
+  ///
+  /// Like [`DecodeBody::merge_body`], this method is made for
+  /// [`ProtobufMerge`](crate::context::DuplicateFieldPolicy::ProtobufMerge). Under another
+  /// [`DuplicateFieldPolicy`](crate::context::DuplicateFieldPolicy), the earlier body counts as
+  /// having supplied its fields whole, so a streamed container is not continued across bodies (an
+  /// optional field that was absent in a partial shape remains empty, whereas in a complete body it
+  /// counts as read).
   ///
   /// # Errors
   ///

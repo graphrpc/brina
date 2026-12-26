@@ -94,9 +94,12 @@ raw_bytes!(16, 32);
 /// [`from_raw`](Self::from_raw) gives the same answer each time for the same raw value. An iterator
 /// over a type that breaks this can be shorter than it says. It never reads wrongly.
 ///
-/// All codecs of a number are for one scalar of the schema. A view copies the bytes of a list that
-/// stands as the marker asks, and asks no codec again. So a type with codecs for two scalars would
-/// write the bytes of the one under the name of the other.
+/// All codecs of a number are for one scalar of the schema, and must agree with
+/// [`from_raw`](Self::from_raw) on which raw values are accepted: a view validates elements with
+/// the codec on read, keeps the bytes, and reconstructs elements through `from_raw` on access. A
+/// view also copies the bytes of a list that stands as the marker asks without asking a codec
+/// again, so a type with codecs for two scalars would write the bytes of the one under the name of
+/// the other.
 ///
 /// A codec under a marker of a fixed width needs a raw value of that width. With another one, a view
 /// can be neither read nor written under that marker: it does not compile. Without a heap, the view of
@@ -268,8 +271,10 @@ pub(crate) enum Layout {
 ///
 /// A list that came as one record for each element is collected in a vector, when there is a heap.
 /// Without one the view keeps the stretch of the message that holds those records, and walks it: each
-/// access reads the records in front of its element, those of other fields too. Such a list cannot be
-/// added to a packed one.
+/// access reads the records in front of its element, those of other fields too. Without a heap,
+/// neither a streamed list nor a packed list can be merged with another record: combining a stream
+/// with a packed record, or two packed records, returns
+/// [`MixedDelivery`](crate::error::DecodeErrorKind::MixedDelivery).
 #[derive(Clone)]
 pub struct Numbers<'a, E, A: Allocator = Global> {
   count: usize,

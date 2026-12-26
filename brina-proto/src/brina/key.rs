@@ -2,6 +2,9 @@
 pub const MAX_TAG: u32 = u32::MAX >> 3;
 
 /// The code of an [`Extended`](WireType::Extended) record that clears its field.
+///
+/// An ordinary `Option` field passes over a `NULL` record as over an unknown record; only a
+/// `Presence` field observes and applies it.
 pub const NULL: u32 = 1;
 
 /// The code of an [`Extended`](WireType::Extended) record that is a null element of a list.

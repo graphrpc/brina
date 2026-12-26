@@ -419,8 +419,10 @@ impl<'a, F: Flavor, K: Ord, V> Grow<'a, F, (K, V)> for BTreeMap<K, V> {
   }
 }
 
-/// A repeat is refused at the offset 0, because a conversion reads no input. The list may lie in
-/// any allocator, and the tree lies in the default one.
+/// Obeys [`Flags::ERR_ON_DUPLICATED_MAP_KEYS`]: when set, a repeat is refused with
+/// [`DuplicateKey`](DecodeErrorKind::DuplicateKey) at offset 0 (because a conversion reads no
+/// input); when cleared, the last value for a repeated key stands. The list may lie in any
+/// allocator, and the tree lies in the default one.
 impl<F, K, V, KR, VR, A> IntoOwnedShape<F, BTreeMap<K, V>> for Vec<(KR, VR), A>
 where
   F: Flavor,

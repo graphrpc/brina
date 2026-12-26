@@ -19,7 +19,9 @@
 //! or give a handle that has no size.
 //!
 //! **What does not answer.** A tree, an `Rc` and an `Arc` end the process where memory is refused,
-//! because std has no stable function there that could say so. A `Clone` does too, by its form.
+//! because std has no stable function there that could say so. A `Clone` does too, by its form;
+//! decoded values never share, so only a caller converting values they shared themselves meets
+//! `Clone` on an `Rc` or `Arc`, and `Clone` answers nobody.
 //! [`to_owned_shape`](crate::shape::IntoOwnedShape::to_owned_shape) is the copy that answers.
 //!
 //! A writer takes the caller's allocator for lengths behind the sixteenth, and where that gives
@@ -49,6 +51,10 @@ pub use std::alloc::Global;
 
 /// The allocator of whoever names none. A build without a heap has nothing to give, so this one refuses
 /// each request. It is that of packvec's handles, whose default one lies over it too.
+///
+/// Cargo features add up across a build, so if another crate enables `packvec/alloc` or
+/// `packvec/std` that build has a heap; callers who must refuse all allocation pass an allocator
+/// that refuses.
 #[cfg(not(any(feature = "std", feature = "alloc")))]
 pub type Global = <packvec::Bytes as sealed::Of>::Alloc;
 

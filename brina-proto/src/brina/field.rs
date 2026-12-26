@@ -359,9 +359,10 @@ pub struct Taken(());
 /// slot says whether this is a second one, and nothing is noted beside it. What an earlier body of the
 /// same message gave stands in the slot too, and is asked about in the same way.
 ///
-/// Each asks in this order: may such a record stand here, may the field come again, is its frame right,
-/// and is there memory. So a record that the [policy](DuplicateFieldPolicy) refuses is not read. The first
-/// two are named where the record begins.
+/// Each asks in this order: may such a record stand here, and may the field come again (both named
+/// where the record begins). So a record that the [policy](DuplicateFieldPolicy) refuses is not
+/// read. After that, frame and memory error precedence belongs to the value's codec (for instance,
+/// a boxed decoder charges its pointee before reading the value's bytes).
 ///
 /// What becomes of a second record is a matter of the policy. For one value:
 ///

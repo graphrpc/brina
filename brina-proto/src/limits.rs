@@ -265,9 +265,10 @@ impl<A> Budget<A> {
   /// Makes room in `list` for `n` elements more: takes what the room costs from the limit first,
   /// and then asks the list's own allocator for it.
   ///
-  /// The room doubles, as it does when a `Vec` grows by itself, so that one element at a time stays
-  /// linear. Where the limit has less left than that, the room is as large as the limit allows.
-  /// Nothing is done where the list has the room already.
+  /// The room doubles, with a minimum growth increment of 4 elements when `size_of::<T>() <= 1_024`
+  /// (1 for larger elements), so that one element at a time stays linear. Where the limit has less
+  /// left than that, the room is as large as the limit allows (at least `n - free`). Nothing is
+  /// done where the list has the room already.
   ///
   /// # Errors
   ///

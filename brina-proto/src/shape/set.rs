@@ -285,8 +285,9 @@ impl<'a, F: Flavor, T: Ord> Grow<'a, F, T> for BTreeSet<T> {
   }
 }
 
-/// From any borrowed list of elements that become `T`. A repeat is refused at the offset 0, because a
-/// conversion reads no input.
+/// From any borrowed list of elements that become `T`. Obeys [`Flags::ERR_ON_DUPLICATED_KEYS`]:
+/// when set, a repeat is refused with [`DuplicateElement`](DecodeErrorKind::DuplicateElement) at
+/// offset 0 (because a conversion reads no input); when cleared, repeats collapse into one element.
 impl<F: Flavor, T: Ord, L: IntoOwnedList<F, T>> IntoOwnedShape<F, BTreeSet<T>> for L {
   fn to_owned_shape(&self, cx: &mut DecodeCx<'_, F>) -> Result<BTreeSet<T>, DecodeError> {
     let count = <L as IntoOwnedList<F, T>>::len(self);
