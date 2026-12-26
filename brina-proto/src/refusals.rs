@@ -606,7 +606,7 @@ pub enum ASetOfNoPlaces {}
 ///   MineSelector [] MineIndex 1 { a want_a set_a: () = A 0 }
 /// }
 /// fn read(r: &mut Reader<'_>, cx: &mut DecodeCx<'_, Brina>) -> Result<(), DecodeError> {
-///   read_fields::<1, _>(r, cx, |_| Some((MineIndex::A, Form::Value)), |_, record| record.skip())
+///   read_fields::<1, _, _>(r, cx, |_| Some((MineIndex::A, Form::Value)), |_, record| record.skip())
 /// }
 /// ```
 ///
@@ -621,7 +621,7 @@ pub enum ASetOfNoPlaces {}
 ///   MineSelector [] MineIndex 1 { a want_a set_a: () = A 0 }
 /// }
 /// fn read(r: &mut Reader<'_>, cx: &mut DecodeCx<'_, Brina>) -> Result<(), DecodeError> {
-///   read_fields::<1, _>(r, cx, |_| Some((MineIndex::A, Form::Value)), |_, _| Ok(()))
+///   read_fields::<1, _, _>(r, cx, |_| Some((MineIndex::A, Form::Value)), |_, _| Ok(()))
 /// }
 /// ```
 pub enum ARecordThatNobodyReads {}
@@ -687,7 +687,7 @@ pub enum AContainerThatForgetsItsFirstRecord {}
 /// }
 /// let context = Context::default();
 /// let (r, cx) = (&mut Reader::new(&[]), &mut DecodeCx::<Brina>::new(&context));
-/// read_fields::<2, _>(r, cx, |_| Some((MineIndex::A, Form::Value)), |_, record| record.skip())
+/// read_fields::<2, _, _>(r, cx, |_| Some((MineIndex::A, Form::Value)), |_, record| record.skip())
 ///   .unwrap();
 /// ```
 ///
@@ -703,7 +703,7 @@ pub enum AContainerThatForgetsItsFirstRecord {}
 /// }
 /// let context = Context::default();
 /// let (r, cx) = (&mut Reader::new(&[]), &mut DecodeCx::<Brina>::new(&context));
-/// read_fields::<1, _>(r, cx, |_| Some((MineIndex::A, Form::Value)), |_, record| record.skip())
+/// read_fields::<1, _, _>(r, cx, |_| Some((MineIndex::A, Form::Value)), |_, record| record.skip())
 ///   .unwrap();
 /// ```
 pub enum APlaceWithoutABit {}
@@ -720,3 +720,98 @@ pub enum APlaceWithoutABit {}
 /// assert_eq!(TAGS.len(), 3);
 /// ```
 pub enum TagsThatDoNotAscend {}
+
+/// A `String` in somebody's allocator. std has none there, and packvec's text is one under any.
+///
+/// ```
+/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, marker::StringMarker};
+/// fn read<'de, T: Decode<'de, Brina, StringMarker, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<packvec::Utf8Bytes<A>, A>();
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, marker::StringMarker};
+/// fn read<'de, T: Decode<'de, Brina, StringMarker, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<String, A>();
+/// }
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum AStringInAnArena {}
+
+/// A tree in somebody's allocator, in one of its shapes. A list of entries is a map under any.
+///
+/// ```
+/// use brina_proto::{alloc::Allocator, brina::Brina, shape::Shape};
+/// fn shapes<T: Shape<Brina, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   shapes::<Vec<u32, A>, A>();
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{alloc::Allocator, brina::Brina, shape::Shape};
+/// use std::collections::BTreeSet;
+/// fn shapes<T: Shape<Brina, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   shapes::<BTreeSet<u32>, A>();
+/// }
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum ATreeInAnArena {}
+
+/// A list that names no allocator, of texts that name one. Whatever holds a type over an allocator
+/// is read under the same one.
+///
+/// ```
+/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, marker::{ListMarker, StringMarker}};
+/// use packvec::Utf8Bytes;
+/// fn read<'de, T: Decode<'de, Brina, ListMarker<StringMarker>>>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<Vec<Utf8Bytes>>();
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, marker::{ListMarker, StringMarker}};
+/// use packvec::Utf8Bytes;
+/// fn read<'de, T: Decode<'de, Brina, ListMarker<StringMarker>>>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<Vec<Utf8Bytes<A>>>();
+/// }
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum AHolderThatNamesNoAllocator {}
+
+/// What was read into an arena, when the arena is gone. A box of the default allocator stands for
+/// one here.
+///
+/// ```
+/// use brina_proto::{codec::Decode, context::DecodeCx, brina::{Context, Brina, Reader}, marker::BytesMarker};
+/// use std::alloc::Global;
+/// let context = Context::default();
+/// let arena = Box::new(Global);
+/// let read = <Vec<u8, &Box<Global>> as Decode<'_, Brina, BytesMarker, _>>::decode(
+///   &mut Reader::new(&[1, 7]),
+///   &mut DecodeCx::new_in(&context, &arena),
+/// );
+/// assert_eq!(read.unwrap(), [7]);
+/// drop(arena);
+/// ```
+///
+/// ```compile_fail,E0505
+/// use brina_proto::{codec::Decode, context::DecodeCx, brina::{Context, Brina, Reader}, marker::BytesMarker};
+/// use std::alloc::Global;
+/// let context = Context::default();
+/// let arena = Box::new(Global);
+/// let read = <Vec<u8, &Box<Global>> as Decode<'_, Brina, BytesMarker, _>>::decode(
+///   &mut Reader::new(&[1, 7]),
+///   &mut DecodeCx::new_in(&context, &arena),
+/// );
+/// drop(arena);
+/// assert_eq!(read.unwrap(), [7]);
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum AnArenaThatIsGone {}

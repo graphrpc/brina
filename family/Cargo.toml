@@ -11,6 +11,7 @@ publish = false
 
 [dependencies]
 brina-proto = { path = "../brina-proto" }
+packvec.workspace = true
 vitrina.workspace = true
 
 [[bench]]

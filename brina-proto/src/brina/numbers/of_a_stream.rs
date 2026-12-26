@@ -50,7 +50,7 @@ where
   E: NumberItem + Decode<'de, Brina, S> + Decode<'de, Brina, P>,
 {
   let ids = StreamIds::list::<S>(3);
-  read_fields::<1, _>(
+  read_fields::<1, _, _>(
     &mut Reader::new(body),
     cx,
     |key| {

@@ -6,7 +6,7 @@
 
 use crate::{
   brina::{Brina, Out, Reader, WireType, flavor::varint_len},
-  codec::{Decode, PartialEncode},
+  codec::PartialEncode,
   context::DecodeCx,
   enumeration::{Enum, EnumRepr},
   error::{DecodeError, DecodeErrorKind, EncodeError},
@@ -20,19 +20,20 @@ impl<E: Enum> Wire<Brina> for EnumMarker<E> {
 
 impl<E> Leaf<Brina> for EnumMarker<E>
 where
-  E: Enum + PartialEncode<Brina, Self> + for<'de> Decode<'de, Brina, Self>,
+  E: Enum + PartialEncode<Brina, Self>,
 {
   type Ref<'a>
     = E
   where
     Self: 'a;
 
+  // As the codec of each enum does. No bound can say that it is there under every allocator.
   #[inline]
-  fn decode_ref<'a>(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina>) -> Result<E, DecodeError>
+  fn decode_ref<'a, A>(r: &mut Reader<'a>, _: &mut DecodeCx<'_, Brina, A>) -> Result<E, DecodeError>
   where
     Self: 'a,
   {
-    <E as Decode<'a, Brina, Self>>::decode(r, cx)
+    enum_decode(r)
   }
 }
 
@@ -111,13 +112,14 @@ macro_rules! enum_leaf {
       }
     }
 
-    impl<'de> $crate::codec::Decode<'de, $crate::brina::Brina, $crate::marker::EnumMarker<$ty>>
+    impl<'de, __A>
+      $crate::codec::Decode<'de, $crate::brina::Brina, $crate::marker::EnumMarker<$ty>, __A>
       for $ty
     {
       #[inline]
       fn decode(
         r: &mut $crate::brina::Reader<'de>,
-        _: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina>,
+        _: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, __A>,
       ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
         $crate::brina::__private::enum_decode(r)
       }

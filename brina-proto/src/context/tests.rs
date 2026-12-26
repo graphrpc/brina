@@ -35,12 +35,16 @@ fn expect(cx: &mut WriteCx<'_, Brina>, depth: usize, width: usize) -> u32 {
 fn lengths_come_back_in_order() {
   let context = Context::default();
   for (depth, width) in [(1, 0), (3, 1), (2, 14), (2, 15), (2, 16), (17, 1), (4, 3)] {
-    let mut sizes = SizeCx::<Brina>::new(&context);
-    nested(&mut sizes, depth, width);
-    let mut cx = WriteCx::after(sizes).unwrap();
-    expect(&mut cx, depth, width);
-    assert_eq!(cx.next_length(), Err(EncodeError::SizeMismatch));
-    cx.finish().unwrap();
+    for mut sizes in [
+      SizeCx::<Brina>::new(&context),
+      SizeCx::<Brina>::new_in(&context, &Global),
+    ] {
+      nested(&mut sizes, depth, width);
+      let mut cx = WriteCx::after(sizes).unwrap();
+      expect(&mut cx, depth, width);
+      assert_eq!(cx.next_length(), Err(EncodeError::SizeMismatch));
+      cx.finish().unwrap();
+    }
   }
 }
 
