@@ -222,10 +222,14 @@ mod nothing {
   use super::{EncodeError, narrow};
   use crate::alloc::Allocator;
 
-  /// Without a heap no length is kept, and the second pass turns each one to the front.
+  /// Without a heap no length is kept, and the second pass turns each one to the front. The count
+  /// is still checked so a missing or extra request is [`EncodeError::SizeMismatch`].
   #[derive(Debug)]
   pub(crate) struct Lengths<'c> {
+    seen: usize,
+    used: usize,
     too_long: bool,
+    counting: bool,
     _alloc: PhantomData<&'c dyn Allocator>,
   }
 
@@ -233,7 +237,10 @@ mod nothing {
     #[inline]
     pub(crate) const fn new() -> Self {
       Self {
+        seen: 0,
+        used: 0,
         too_long: false,
+        counting: false,
         _alloc: PhantomData,
       }
     }
@@ -243,14 +250,30 @@ mod nothing {
       Self::new()
     }
 
+    /// Keeps no lengths and tracks no count. For a pass that only counts bytes.
     #[inline]
     pub(crate) const fn counting() -> Self {
-      Self::new()
+      Self {
+        seen: 0,
+        used: 0,
+        too_long: false,
+        counting: true,
+        _alloc: PhantomData,
+      }
     }
 
     #[inline]
-    pub(crate) const fn hold(&mut self) -> usize {
-      0
+    pub(crate) fn hold(&mut self) -> usize {
+      if self.counting {
+        return usize::MAX;
+      }
+      let place = self.seen;
+      let Some(next) = place.checked_add(1) else {
+        self.too_long = true;
+        return usize::MAX;
+      };
+      self.seen = next;
+      place
     }
 
     #[inline]
@@ -264,13 +287,49 @@ mod nothing {
     }
 
     #[inline]
-    pub(crate) const fn take_next(&mut self) -> Result<Option<u32>, EncodeError> {
+    pub(crate) fn take_next(&mut self) -> Result<Option<u32>, EncodeError> {
+      let place = self.used;
+      if place >= self.seen {
+        return Err(EncodeError::SizeMismatch);
+      }
+      self.used = place + 1;
       Ok(None)
     }
 
     #[inline]
     pub(crate) const fn is_used_up(&self) -> bool {
-      true
+      self.used == self.seen
+    }
+  }
+
+  #[cfg(test)]
+  mod tests {
+    use super::*;
+
+    #[test]
+    fn counting_saturates_without_marking_too_long() {
+      let mut lengths = Lengths::counting();
+      for _ in 0..32 {
+        let place = lengths.hold();
+        assert_eq!(place, usize::MAX);
+        lengths.fill(place, 12);
+        assert_eq!(lengths.seen, 0);
+        assert!(!lengths.is_too_long());
+      }
+      lengths.fill(usize::MAX, usize::MAX);
+      assert!(lengths.is_too_long());
+    }
+
+    #[test]
+    fn recording_overflow_marks_too_long() {
+      let mut lengths = Lengths::new();
+      lengths.seen = usize::MAX - 1;
+      assert_eq!(lengths.hold(), usize::MAX - 1);
+      assert_eq!(lengths.seen, usize::MAX);
+      assert!(!lengths.is_too_long());
+      assert_eq!(lengths.hold(), usize::MAX);
+      assert_eq!(lengths.seen, usize::MAX);
+      assert!(lengths.is_too_long());
     }
   }
 }
