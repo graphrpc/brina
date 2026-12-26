@@ -947,6 +947,29 @@ fn allocator_and_needs_on_messages_interfaces_and_unions() {
     }
   }
 
+  // `needs(..)` keeps paths containing `->` arrows intact when splitting on commas.
+  let ItemModel::Message(arrow_needs) = model(
+    "#[brina(allocator, needs(Pair<fn() -> u8, u16>, Box<dyn Fn(u8) -> u16>))] \
+     struct ArrowNeeds { #[brina(tag = 1)] x: Pair<fn() -> u8, u16> }",
+  ) else {
+    panic!("message");
+  };
+  let arrow_paths: Vec<&syn::Path> = arrow_needs
+    .options()
+    .needs()
+    .iter()
+    .map(|path| path.value())
+    .collect();
+  assert_eq!(arrow_paths.len(), 2);
+  assert_eq!(
+    *arrow_paths[0],
+    syn::parse_str::<syn::Path>("Pair<fn() -> u8, u16>").expect("path")
+  );
+  assert_eq!(
+    *arrow_paths[1],
+    syn::parse_str::<syn::Path>("Box<dyn Fn(u8) -> u16>").expect("path")
+  );
+
   // Inside `json(..)`, `allocator` and `needs` are ordinary json words (including keywords).
   let json_src = "#[brina(flavors(brina, json))] struct S { \
                   #[brina(tag = 1, json(allocator = x, needs(y)))] a: u32 }";
