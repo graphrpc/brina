@@ -50,6 +50,7 @@ macro_rules! message_selector {
     $crate::message_selector! {
       @no_alloc $(#[$meta])* inside $vis $name [] $index $bytes { $($fields)* }
     }
+    $crate::message_selector! { @in_place { $($fields)* } }
     $crate::message_selector! {
       @wire_no_alloc $name [] $index $bytes { $($fields)* }
     }
@@ -83,6 +84,7 @@ macro_rules! message_selector {
     $crate::message_selector! {
       @no_alloc $(#[$meta])* inside $vis $name [] $index $bytes { $($fields)* }
     }
+    $crate::message_selector! { @in_place { $($fields)* } }
   };
   (
     $(#[$meta:meta])*
@@ -99,6 +101,28 @@ macro_rules! message_selector {
     $crate::message_selector! {
       @no_alloc $(#[$meta])* behind $vis $name [$($s),*] $index $bytes { $($fields)* }
     }
+  };
+  (
+    @in_place {
+      $($field:ident $want:ident $set:ident: $part:ty = $variant:ident $place:literal),* $(,)?
+    }
+  ) => {
+    // A selector that stands in place takes no box, so each of its fields stands in place too.
+    const _: () = {
+      fn __in_place<__S, __A>()
+      where
+        __S: $crate::selector::Selector,
+        __A: $crate::alloc::Allocator + ::core::clone::Clone,
+        <__S as $crate::selector::Selector>::Held<$crate::alloc::Global>:
+          $crate::selector::Hold<__S, __A>,
+      {
+      }
+
+      #[allow(dead_code)]
+      fn __each<__A: $crate::alloc::Allocator + ::core::clone::Clone>() {
+        $(__in_place::<$part, __A>();)*
+      }
+    };
   };
   (@held behind) => {
     type Held<__HeldAlloc: $crate::alloc::Allocator + ::core::clone::Clone> =

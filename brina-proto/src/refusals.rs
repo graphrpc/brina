@@ -1185,3 +1185,38 @@ pub enum ACowerOfBytesWithoutALabel {}
 /// }
 /// ```
 pub enum ASameAllocOfAUsersOwn {}
+
+/// An `inside` selector holds no boxes, so every field selector inside it must also stand in place
+/// (a leaf or another `inside` selector), checked where it is declared.
+///
+/// ```
+/// brina_proto::message_selector! {
+///   /// Stands in place.
+///   tagged inside pub InnerSel [] InnerIndex 1 {
+///     a want_a set_a: () = A 0,
+///   }
+/// }
+/// brina_proto::message_selector! {
+///   /// Holds an `inside` field in place.
+///   tagged inside pub OuterSel [] OuterIndex 1 {
+///     inner want_inner set_inner: InnerSel = Inner 0,
+///   }
+/// }
+/// let _ = OuterSel::ALL;
+/// ```
+///
+/// ```compile_fail,E0277
+/// brina_proto::message_selector! {
+///   /// Held behind a pointer (`Part`).
+///   tagged pub BoxedSel [] BoxedIndex 1 {
+///     a want_a set_a: () = A 0,
+///   }
+/// }
+/// brina_proto::message_selector! {
+///   /// Rejected at declaration because `BoxedSel` stands behind a pointer.
+///   tagged inside pub BadInside [] BadInsideIndex 1 {
+///     boxed want_boxed set_boxed: BoxedSel = Boxed 0,
+///   }
+/// }
+/// ```
+pub enum AnInsideSelectorOverABox {}
