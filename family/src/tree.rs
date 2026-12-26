@@ -4,7 +4,8 @@
 
 use brina_proto::{
   brina::{
-    Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, WriteFields,
+    Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, Whole,
+    WriteFields,
     field::{Form, Head, finish_field, finish_field_ref, list_form, read_fields, value_form},
     stream::StreamIds,
   },
@@ -198,9 +199,11 @@ fn field_of<T: EncodeParam<Scope, Brina>>(key: Key) -> Option<(TreeIndex, Form)>
   form.map(|form| (field, form))
 }
 
-impl<T: EncodeParam<Scope, Brina>> WriteFields for Tree<T> {
+impl<T: EncodeParam<Scope, Brina>> Whole for Tree<T> {
   type Selector = TreeSelector<T::Selector>;
+}
 
+impl<T: EncodeParam<Scope, Brina>> WriteFields<TreeSelector<T::Selector>> for Tree<T> {
   #[deny(unused_variables)]
   fn write_fields<P: Pass>(
     &self,
@@ -215,9 +218,11 @@ impl<T: EncodeParam<Scope, Brina>> WriteFields for Tree<T> {
   }
 }
 
-impl<T: Param<Scope, Brina>> WriteFields for PartialTree<T> {
+impl<T: Param<Scope, Brina>> Whole for PartialTree<T> {
   type Selector = TreeSelector<T::Selector>;
+}
 
+impl<T: Param<Scope, Brina>> WriteFields<TreeSelector<T::Selector>> for PartialTree<T> {
   #[deny(unused_variables)]
   fn write_fields<P: Pass>(
     &self,
@@ -240,9 +245,11 @@ impl<T: Param<Scope, Brina>> WriteFields for PartialTree<T> {
   }
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> WriteFields for TreeRef<'a, T> {
+impl<'a, T: Param<Scope, Brina> + 'a> Whole for TreeRef<'a, T> {
   type Selector = TreeSelector<T::Selector>;
+}
 
+impl<'a, T: Param<Scope, Brina> + 'a> WriteFields<TreeSelector<T::Selector>> for TreeRef<'a, T> {
   #[deny(unused_variables)]
   fn write_fields<P: Pass>(
     &self,
@@ -262,9 +269,13 @@ impl<'a, T: Param<Scope, Brina> + 'a> WriteFields for TreeRef<'a, T> {
   }
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> WriteFields for PartialTreeRef<'a, T> {
+impl<'a, T: Param<Scope, Brina> + 'a> Whole for PartialTreeRef<'a, T> {
   type Selector = TreeSelector<T::Selector>;
+}
 
+impl<'a, T: Param<Scope, Brina> + 'a> WriteFields<TreeSelector<T::Selector>>
+  for PartialTreeRef<'a, T>
+{
   #[deny(unused_variables)]
   fn write_fields<P: Pass>(
     &self,

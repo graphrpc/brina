@@ -7,7 +7,8 @@
 
 use brina_proto::{
   brina::{
-    Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, WriteFields,
+    Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, Whole,
+    WriteFields,
     field::{Form, Head, finish_field, finish_field_ref, null_element, read_fields},
     stream::StreamIds,
   },
@@ -240,9 +241,11 @@ fn field_of(key: Key) -> Option<(CommentIndex, Form)> {
   }
 }
 
-impl WriteFields for Comment {
+impl Whole for Comment {
   type Selector = CommentSelector;
+}
 
+impl WriteFields<CommentSelector> for Comment {
   #[deny(unused_variables)]
   fn write_fields<P: Pass>(&self, sel: &CommentSelector, to: &mut P) -> Result<(), P::Stop> {
     let Self {
@@ -261,9 +264,11 @@ impl WriteFields for Comment {
   }
 }
 
-impl WriteFields for PartialComment {
+impl Whole for PartialComment {
   type Selector = CommentSelector;
+}
 
+impl WriteFields<CommentSelector> for PartialComment {
   #[deny(unused_variables)]
   fn write_fields<P: Pass>(&self, sel: &CommentSelector, to: &mut P) -> Result<(), P::Stop> {
     let Self {
@@ -282,9 +287,11 @@ impl WriteFields for PartialComment {
   }
 }
 
-impl WriteFields for CommentRef<'_> {
+impl Whole for CommentRef<'_> {
   type Selector = CommentSelector;
+}
 
+impl WriteFields<CommentSelector> for CommentRef<'_> {
   #[deny(unused_variables)]
   fn write_fields<P: Pass>(&self, sel: &CommentSelector, to: &mut P) -> Result<(), P::Stop> {
     let Self {
@@ -304,9 +311,11 @@ impl WriteFields for CommentRef<'_> {
   }
 }
 
-impl WriteFields for PartialCommentRef<'_> {
+impl Whole for PartialCommentRef<'_> {
   type Selector = CommentSelector;
+}
 
+impl WriteFields<CommentSelector> for PartialCommentRef<'_> {
   #[deny(unused_variables)]
   fn write_fields<P: Pass>(&self, sel: &CommentSelector, to: &mut P) -> Result<(), P::Stop> {
     let Self {
