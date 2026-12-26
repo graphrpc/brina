@@ -188,6 +188,9 @@ impl<S> TypeOptions<S> {
   }
 
   /// What `allocator` says about where the type takes its memory.
+  ///
+  /// Whether a declared allocator parameter is used is checked syntactically over field and member
+  /// types, without name resolution or macro expansion.
   pub const fn allocator(&self) -> Option<&Spanned<AllocatorWord, S>> {
     self.allocator.as_ref()
   }
