@@ -2,11 +2,11 @@
 
 mod common;
 
+use common::{field, first_field, kept, model};
 use brina_grammar::{
   AllocatorWord, FieldModel, ItemKind, ItemModel, Named, Places, Repr, Value, generated_names,
   inline_capacity, name_clash,
 };
-use common::{field, first_field, kept, model};
 use quote::ToTokens;
 
 #[test]
@@ -947,8 +947,22 @@ fn allocator_and_needs_on_messages_interfaces_and_unions() {
     }
   }
 
-  // Inside `json(..)`, `allocator` and `needs` are ordinary json words.
+  // Inside `json(..)`, `allocator` and `needs` are ordinary json words (including keywords).
   let json_src = "#[brina(flavors(brina, json))] struct S { \
                   #[brina(tag = 1, json(allocator = x, needs(y)))] a: u32 }";
   assert_eq!(first_field(json_src), "1 _ json[allocator,needs]");
+  let json_field = kept(json_src);
+  assert!(matches!(
+    json_field.json()[0].value(),
+    Value::Word(word) if word.value() == "x"
+  ));
+
+  let json_kw = kept(
+    "#[brina(flavors(json))] struct M { #[brina(json(allocator = true))] x: u8 }",
+  );
+  assert_eq!(json_kw.json()[0].word().value(), "allocator");
+  assert!(matches!(
+    json_kw.json()[0].value(),
+    Value::Word(word) if word.value() == "true"
+  ));
 }
