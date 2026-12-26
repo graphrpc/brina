@@ -1220,3 +1220,44 @@ pub enum ASameAllocOfAUsersOwn {}
 /// }
 /// ```
 pub enum AnInsideSelectorOverABox {}
+
+/// An allocator-generic selector (`[; A]`) cannot hold an unmarked selector whose parts sit behind
+/// a `Global` pointer; mark the inner message or hold an `inside` selector instead.
+///
+/// ```
+/// brina_proto::message_selector! {
+///   /// Stands in place and takes no allocator.
+///   tagged inside pub InnerSel [] InnerIndex 1 {
+///     a want_a set_a: () = A 0,
+///   }
+/// }
+/// brina_proto::message_selector! {
+///   /// Allocator-generic selector over an `inside` field.
+///   tagged pub OuterSel [; A] OuterIndex 1 {
+///     inner want_inner set_inner set_inner_in: InnerSel = Inner 0,
+///   }
+/// }
+/// let _ = OuterSel::ALL;
+/// ```
+///
+/// ```compile_fail,E0277
+/// brina_proto::message_selector! {
+///   /// Unmarked selector holding a boxed sub-selector in `Global`.
+///   tagged pub LeafSel [] LeafIndex 1 {
+///     a want_a set_a: () = A 0,
+///   }
+/// }
+/// brina_proto::message_selector! {
+///   /// Unmarked selector with a `Global` box.
+///   tagged pub UnmarkedSel [] UnmarkedIndex 1 {
+///     leaf want_leaf set_leaf: LeafSel = Leaf 0,
+///   }
+/// }
+/// brina_proto::message_selector! {
+///   /// Rejected because `UnmarkedSel` holds a `Global` box.
+///   tagged pub BadOuter [; A] BadOuterIndex 1 {
+///     child want_child set_child set_child_in: UnmarkedSel = Child 0,
+///   }
+/// }
+/// ```
+pub enum AMarkedSelectorOverAnUnmarkedOne {}

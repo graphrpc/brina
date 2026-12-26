@@ -112,6 +112,11 @@ impl<S> ReadAlloc for InPlace<S> {
 }
 
 /// How a part of a field gets its place, from `A` where it takes memory. Sealed through [`Held`].
+#[diagnostic::on_unimplemented(
+  message = "a part of `{S}` that is held as `{Self}` takes no memory from `{A}`",
+  note = "the selector of a message keeps what is wanted of a message inside it behind a pointer. Where the message is not marked, that pointer is `Global`'s, so its selector is read under `Global` alone",
+  note = "such a selector cannot stand in one that takes an allocator (`[; A]`), nor in one that stands in place (`inside`): mark the message that it belongs to"
+)]
 pub trait Hold<S, A = Global>: Held<S> {
   /// Holds a part, which is not everything, taking memory from `alloc` where it needs any.
   ///
