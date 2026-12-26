@@ -2,11 +2,11 @@
 
 mod common;
 
-use common::{field, first_field, kept, model};
 use brina_grammar::{
   AllocatorWord, FieldModel, ItemKind, ItemModel, Named, Places, Repr, Value, generated_names,
   inline_capacity, name_clash,
 };
+use common::{field, first_field, kept, model};
 use quote::ToTokens;
 
 #[test]
@@ -910,12 +910,14 @@ fn allocator_and_needs_on_messages_interfaces_and_unions() {
     Some(AllocatorWord::Parameter(ident)) if ident == "A"
   ));
 
-  // `allocator` parameter found through arrays, tuples, references, and qualified paths.
+  // `allocator` parameter found through arrays, tuples, references, qualified paths, and type macros.
   for ty in [
     "[Vec<u32, A>; 2]",
     "(u32, Utf8Bytes<A>)",
     "<T as Trait<A>>::Out",
     "Option<Box<Trade<A>, A>>",
+    "buf!(A)",
+    "buf!(Vec<u8, r#A>)",
   ] {
     let src = format!("#[brina(allocator = A)] struct S<T, A> {{ #[brina(tag = 1)] a: {ty} }}");
     model(&src);
@@ -974,15 +976,25 @@ fn allocator_and_needs_on_messages_interfaces_and_unions() {
   let json_src = "#[brina(flavors(brina, json))] struct S { \
                   #[brina(tag = 1, json(allocator = x, needs(y)))] a: u32 }";
   assert_eq!(first_field(json_src), "1 _ json[allocator,needs]");
-  let json_field = kept(json_src);
+  let ItemModel::Message(json_msg) = model(json_src) else {
+    panic!("message");
+  };
+  let FieldModel::Kept(json_field) = json_msg.fields()[0].model() else {
+    panic!("kept");
+  };
   assert!(matches!(
     json_field.json()[0].value(),
     Value::Word(word) if word.value() == "x"
   ));
 
-  let json_kw = kept(
-    "#[brina(flavors(json))] struct M { #[brina(json(allocator = true))] x: u8 }",
-  );
+  let ItemModel::Message(json_kw_msg) =
+    model("#[brina(flavors(json))] struct M { #[brina(json(allocator = true))] x: u8 }")
+  else {
+    panic!("message");
+  };
+  let FieldModel::Kept(json_kw) = json_kw_msg.fields()[0].model() else {
+    panic!("kept");
+  };
   assert_eq!(json_kw.json()[0].word().value(), "allocator");
   assert!(matches!(
     json_kw.json()[0].value(),

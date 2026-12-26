@@ -1540,6 +1540,10 @@ fn allocator_and_needs_refusals() {
     &[unused_field],
   );
   check(
+    "#[brina(allocator = «A»)] struct S<A> { #[brina(tag = 1)] x: buf!(my::A) }",
+    &[unused_field],
+  );
+  check(
     "#[brina(interface, allocator = «A», implementors(Foo<A>))] struct N<A> { #[brina(tag = 1)] id: u64 }",
     &[unused_field],
   );
