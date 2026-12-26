@@ -1544,6 +1544,20 @@ fn allocator_and_needs_refusals() {
     &[unused_field],
   );
   check(
+    "#[brina(allocator = «A»)] struct M<A> { \
+     #[brina(tag = 1)] data: [u8; SIZES.A], \
+     #[brina(skip)] marker: core::marker::PhantomData<A> }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct M<A> { #[brina(tag = 1)] data: [u8; Sizes { A: 4 }.A] }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct M<A> { #[brina(tag = 1)] data: [u8; foo.A()] }",
+    &[unused_field],
+  );
+  check(
     "#[brina(interface, allocator = «A», implementors(Foo<A>))] struct N<A> { #[brina(tag = 1)] id: u64 }",
     &[unused_field],
   );
