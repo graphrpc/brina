@@ -921,6 +921,32 @@ fn allocator_and_needs_on_messages_interfaces_and_unions() {
     model(&src);
   }
 
+  // Raw and ordinary spellings of the same allocator parameter match, keeping the original ident.
+  for (src, expected_ident) in [
+    (
+      "#[brina(allocator = r#A)] struct M<A> { #[brina(tag = 1)] x: Buf<A> }",
+      "r#A",
+    ),
+    (
+      "#[brina(allocator = A)] struct M<A> { #[brina(tag = 1)] x: Buf<r#A> }",
+      "A",
+    ),
+    (
+      "#[brina(allocator = A)] struct M<r#A> { #[brina(tag = 1)] x: Buf<A> }",
+      "A",
+    ),
+  ] {
+    let ItemModel::Message(message) = model(src) else {
+      panic!("message: {src}");
+    };
+    match message.options().allocator().map(|word| word.value()) {
+      Some(AllocatorWord::Parameter(ident)) => {
+        assert_eq!(ident.to_string(), expected_ident, "{src}");
+      }
+      other => panic!("expected Parameter({expected_ident}), got {other:?} for {src}"),
+    }
+  }
+
   // Inside `json(..)`, `allocator` and `needs` are ordinary json words.
   let json_src = "#[brina(flavors(brina, json))] struct S { \
                   #[brina(tag = 1, json(allocator = x, needs(y)))] a: u32 }";
