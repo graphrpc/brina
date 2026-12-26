@@ -4,7 +4,7 @@ use crate::{
   error::{CompleteError, DecodeError, Edited, EncodeError},
   flavor::Flavor,
   limits::Budget,
-  marker::{NullMarker, Wire},
+  marker::{NonNullMarker, NullMarker, Wire},
   shape::{Complete, Encodable, IntoOwnedShape, Keep, Maybe, Never, OwnedShape, Selectable},
 };
 
@@ -59,14 +59,21 @@ impl<S, R: Keep<S>> Keep<S> for Option<R> {
   }
 }
 
-impl<F: Flavor, T: Encodable<F> + Selectable<Null = Never>> Encodable<F> for Option<T> {
+impl<F: Flavor, T> Encodable<F> for Option<T>
+where
+  T: Encodable<F> + Selectable<Null = Never>,
+  <T as Encodable<F>>::Single: NonNullMarker,
+  <T as Encodable<F>>::Element: NonNullMarker,
+{
   type Value = <T as Encodable<F>>::Value;
   type Single = NullMarker<<T as Encodable<F>>::Single>;
   type Element = NullMarker<<T as Encodable<F>>::Element>;
   const STREAM_ELEMENT: Option<F::WireType> = <T as Encodable<F>>::STREAM_ELEMENT;
 }
 
-impl<F: Flavor, M: Wire<F>, T: Encode<F, M>> Encode<F, NullMarker<M>> for Option<T> {
+impl<F: Flavor, M: Wire<F> + NonNullMarker, T: Encode<F, M>> Encode<F, NullMarker<M>>
+  for Option<T>
+{
   #[inline]
   fn present(&self) -> bool {
     self.is_some()
@@ -89,7 +96,9 @@ impl<F: Flavor, M: Wire<F>, T: Encode<F, M>> Encode<F, NullMarker<M>> for Option
   }
 }
 
-impl<F: Flavor, M: Wire<F>, T: PartialEncode<F, M>> PartialEncode<F, NullMarker<M>> for Option<T> {
+impl<F: Flavor, M: Wire<F> + NonNullMarker, T: PartialEncode<F, M>> PartialEncode<F, NullMarker<M>>
+  for Option<T>
+{
   #[inline]
   fn partial_encoded_len(&self, sel: &M::Selector, cx: &mut SizeCx<'_, F>) -> usize {
     match self {
@@ -115,7 +124,7 @@ impl<F: Flavor, M: Wire<F>, T: PartialEncode<F, M>> PartialEncode<F, NullMarker<
 impl<'de, F, M, A, T> Decode<'de, F, NullMarker<M>, A> for Option<T>
 where
   F: Flavor,
-  M: Wire<F>,
+  M: Wire<F> + NonNullMarker,
   T: Decode<'de, F, M, A>,
 {
   #[inline]
@@ -140,7 +149,7 @@ where
 impl<'de, F, M, A, T> PartialDecode<'de, F, NullMarker<M>, A> for Option<T>
 where
   F: Flavor,
-  M: Wire<F>,
+  M: Wire<F> + NonNullMarker,
   T: PartialDecode<'de, F, M, A>,
 {
   #[inline]
@@ -191,6 +200,8 @@ mod shapes {
   where
     F: Flavor,
     T: Shape<F, A> + Selectable<Null = Never>,
+    <T as Encodable<F>>::Single: NonNullMarker,
+    <T as Encodable<F>>::Element: NonNullMarker,
     A: Allocator + Clone,
   {
     type Ref<'a>
@@ -209,11 +220,12 @@ mod shapes {
       = T::NullListRef<'a>
     where
       Self: 'a;
-    // No field reaches this one, and the last of the four: `Option<Option<T>>` is not `Selectable`.
+    // Unreachable: `Self::Element` is `NullMarker<_>`, which never implements `NonNullMarker`.
     type NullListRef<'a>
       = Vec<Option<Option<T::Ref<'a>>>, A>
     where
-      Self: 'a;
+      Self: 'a,
+      Self::Element: NonNullMarker;
     type PartialListRef<'a>
       = T::NullPartialListRef<'a>
     where
@@ -221,7 +233,8 @@ mod shapes {
     type NullPartialListRef<'a>
       = Vec<Option<Option<T::PartialRef<'a>>>, A>
     where
-      Self: 'a;
+      Self: 'a,
+      Self::Element: NonNullMarker;
 
     fn null_ref<'a>(
       _: usize,

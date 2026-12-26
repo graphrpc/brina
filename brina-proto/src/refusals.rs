@@ -27,6 +27,53 @@ pub enum AnOptionInAnOption {}
 /// ```
 pub enum ANullBehindAReference {}
 
+/// A second [`NullMarker`](crate::marker::NullMarker) over one that is nullable already.
+///
+/// ```
+/// use brina_proto::marker::{Marker, NullMarker, StringMarker};
+/// fn marker<M: Marker>() {}
+/// marker::<NullMarker<StringMarker>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::marker::{Marker, NullMarker, StringMarker};
+/// fn marker<M: Marker>() {}
+/// marker::<NullMarker<NullMarker<StringMarker>>>();
+/// ```
+pub enum ADoubleNullMarker {}
+
+/// A nullable-element list shape of a type that is nullable already.
+///
+/// ```
+/// use brina_proto::{brina::Brina, shape::Shape};
+/// fn list(_: <u32 as Shape<Brina>>::NullListRef<'static>) {}
+/// fn boxed(_: <Box<u32> as Shape<Brina>>::NullListRef<'static>) {}
+/// let _ = (list, boxed);
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{brina::Brina, shape::Shape};
+/// fn list(_: <Option<u32> as Shape<Brina>>::NullListRef<'static>) {}
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum ANullableListOfNullables {}
+
+/// A nullable-element partial list shape of a type that is nullable already.
+///
+/// ```
+/// use brina_proto::{brina::Brina, shape::Shape};
+/// fn list(_: <u32 as Shape<Brina>>::NullPartialListRef<'static>) {}
+/// fn boxed(_: <Box<u32> as Shape<Brina>>::NullPartialListRef<'static>) {}
+/// let _ = (list, boxed);
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{brina::Brina, shape::Shape};
+/// fn list(_: <Option<u32> as Shape<Brina>>::NullPartialListRef<'static>) {}
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum ANullablePartialListOfNullables {}
+
 /// The partial form of a borrow. It has one form, its own.
 ///
 /// ```

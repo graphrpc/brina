@@ -22,7 +22,7 @@ use crate::{
   error::{CompleteError, DecodeError, Edited},
   flavor::Flavor,
   limits::Budget,
-  marker::{ListMarker, NullMarker, SetMarker, Wire},
+  marker::{ListMarker, NonNullMarker, NullMarker, SetMarker, Wire},
   selector::Selector,
 };
 
@@ -251,7 +251,7 @@ pub trait Encodable<F: Flavor>:
   + PartialEncode<F, <Self as Encodable<F>>::Single>
 {
   /// The schema type without its null.
-  type Value: Wire<F, Selector = <Self as Selectable>::Selector>;
+  type Value: Wire<F, Selector = <Self as Selectable>::Selector> + NonNullMarker;
   /// Behind an identifier of its own.
   type Single: Wire<F, Selector = <Self as Selectable>::Selector>;
   /// Inside a packed container.
@@ -314,7 +314,8 @@ pub trait Shape<F: Flavor, A = Global>:
   /// The same for a list whose elements may be null.
   type NullListRef<'a>: BorrowedList<'a, F, NullMarker<Self::Element>, Option<Self>, Option<Self::Ref<'a>>, A>
   where
-    Self: 'a;
+    Self: 'a,
+    Self::Element: NonNullMarker;
   /// How a list of `Self` borrows of which a part is wanted.
   type PartialListRef<'a>: BorrowedList<'a, F, Self::Element, <Self as OwnedShape>::Partial, Self::PartialRef<'a>, A>
     + Keep<<Self as Selectable>::Selector>
@@ -330,7 +331,8 @@ pub trait Shape<F: Flavor, A = Global>:
       A,
     > + Keep<<Self as Selectable>::Selector>
   where
-    Self: 'a;
+    Self: 'a,
+    Self::Element: NonNullMarker;
 
   /// For a null element, and for a field that did not come, as [`Decode::null`] is. `None`: the type
   /// has no null.

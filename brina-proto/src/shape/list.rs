@@ -92,7 +92,8 @@ mod owned {
       type NullListRef<'a>
         = std::vec::Vec<Option<Self::Ref<'a>>, $alloc>
       where
-        Self: 'a;
+        Self: 'a,
+        Self::Element: $crate::marker::NonNullMarker;
       type PartialListRef<'a>
         = std::vec::Vec<Self::PartialRef<'a>, $alloc>
       where
@@ -100,7 +101,8 @@ mod owned {
       type NullPartialListRef<'a>
         = std::vec::Vec<Option<Self::PartialRef<'a>>, $alloc>
       where
-        Self: 'a;
+        Self: 'a,
+        Self::Element: $crate::marker::NonNullMarker;
     };
   }
   pub(crate) use vec_lists;

@@ -10,7 +10,7 @@
 use vitrina::Nullness;
 
 use super::{Complete, Encodable, Never, OwnedShape, Selectable, Shape};
-use crate::{alloc::Global, flavor::Flavor};
+use crate::{alloc::Global, flavor::Flavor, marker::NonNullMarker};
 
 /// A type argument: `T!` differs from `T` in its null alone, so the two have one selector.
 pub trait Arg<S>:
@@ -65,6 +65,7 @@ pub trait EncodeParam<S, F: Flavor>:
       F,
       Value = <Self as Encodable<F>>::Value,
       Single = <Self as Encodable<F>>::Value,
+      Element: NonNullMarker,
     >,
   >
 {
@@ -74,8 +75,12 @@ impl<S, F, T> EncodeParam<S, F> for T
 where
   F: Flavor,
   T: Arg<S> + Encodable<F> + Nullness<S>,
-  <T as Nullness<S>>::NonNull:
-    Encodable<F, Value = <T as Encodable<F>>::Value, Single = <T as Encodable<F>>::Value>,
+  <T as Nullness<S>>::NonNull: Encodable<
+      F,
+      Value = <T as Encodable<F>>::Value,
+      Single = <T as Encodable<F>>::Value,
+      Element: NonNullMarker,
+    >,
 {
 }
 
