@@ -593,3 +593,56 @@ fn where_the_records_stand() {
   let body = [&body[..], &[0x18, 4]].concat();
   assert_eq!(stretch(&body, LastWins), Some(Stretch(&body[9..], 0x18)));
 }
+
+/// A refused map `Grow::grow` leaves the existing value intact; disabling the flag still replaces
+/// it. `BTreeSet::grow` likewise leaves the existing equal element untouched on refusal.
+#[test]
+fn a_refused_map_grow_keeps_the_existing_value() {
+  let record = Record::new(&[], 0, 0, false);
+  let strict = Context::default();
+  let mut cx = DecodeCx::new(&strict);
+  let mut map = Some(BTreeMap::from([(1_u32, 10_u32)]));
+  let refused = <BTreeMap<u32, u32> as Grow<'_, Brina, (u32, u32)>>::grow(
+    &mut map,
+    (1, 20),
+    7,
+    record,
+    &mut cx,
+  );
+  assert_eq!(refused, Err(DecodeError::new(DuplicateKey, 7)));
+  assert_eq!(map, Some(BTreeMap::from([(1, 10)])));
+
+  let lenient = Context::default()
+    .with_common(Common::default().without_flag(Flags::ERR_ON_DUPLICATED_MAP_KEYS));
+  let mut cx = DecodeCx::new(&lenient);
+  <BTreeMap<u32, u32> as Grow<'_, Brina, (u32, u32)>>::grow(&mut map, (1, 20), 7, record, &mut cx)
+    .unwrap();
+  assert_eq!(map, Some(BTreeMap::from([(1, 20)])));
+
+  #[derive(Debug)]
+  struct Keyed(u32, u32);
+  impl PartialEq for Keyed {
+    fn eq(&self, other: &Self) -> bool {
+      self.0 == other.0
+    }
+  }
+  impl Eq for Keyed {}
+  impl PartialOrd for Keyed {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+      Some(self.cmp(other))
+    }
+  }
+  impl Ord for Keyed {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+      self.0.cmp(&other.0)
+    }
+  }
+
+  let mut cx = DecodeCx::new(&strict);
+  let mut set = Some(BTreeSet::from([Keyed(1, 10)]));
+  let refused =
+    <BTreeSet<Keyed> as Grow<'_, Brina, Keyed>>::grow(&mut set, Keyed(1, 20), 9, record, &mut cx);
+  assert_eq!(refused, Err(DecodeError::new(DuplicateElement, 9)));
+  let kept = set.as_ref().unwrap().first().unwrap();
+  assert_eq!((kept.0, kept.1), (1, 10));
+}
