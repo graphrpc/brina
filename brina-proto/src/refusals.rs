@@ -1168,8 +1168,11 @@ pub enum ACowerOfBytesWithoutALabel {}
 ///   selector::Hold,
 /// };
 /// #[derive(Clone)]
-/// struct Mine;
-/// impl SameAlloc<Global> for Mine {
+/// struct Mine<A>(A);
+/// impl<A: Clone> SameAlloc<Global> for Mine<A>
+/// where
+///   Mine<A>: Allocator,
+/// {
 ///   fn read_held<S, H>(
 ///     _: &mut H,
 ///     _: &mut Reader<'_>,
