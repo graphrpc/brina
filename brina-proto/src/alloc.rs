@@ -19,10 +19,10 @@
 //! or give a handle that has no size.
 //!
 //! **What does not answer.** A tree, an `Rc` and an `Arc` end the process where memory is refused,
-//! because std has no stable function there that could say so. A `Clone` does too, by its form;
-//! decoded values never share, so converting a shared `Rc` or `Arc` clones without asking the
-//! budget. [`to_owned_shape`](crate::shape::IntoOwnedShape::to_owned_shape) is the copy that
-//! answers.
+//! because std has no stable function there that could say so. A `Clone` and `Numbers::to_vec` do
+//! too, by their form; decoded values never share, so converting a shared `Rc` or `Arc` clones
+//! without asking the budget. [`to_owned_shape`](crate::shape::IntoOwnedShape::to_owned_shape) is
+//! the copy that answers.
 //!
 //! A writer takes the caller's allocator for lengths behind the sixteenth, and where that gives
 //! none the list ends with no error. A selector and its report take their memory from the

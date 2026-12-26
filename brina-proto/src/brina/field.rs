@@ -276,9 +276,9 @@ const fn one_value(form: Form, at: usize) -> Result<(), DecodeError> {
   Err(DecodeError::new(kind, at))
 }
 
-/// What a null element is to a message without a type parameter. `tags` are those of all its places, the
-/// reserved ones too, and `at` gives the field at a place. `None` for every other record, and where no
-/// field has the tag.
+/// What a null element is to a message without a type parameter. `tags` are the ascending tags of
+/// all its places, the reserved ones too, and `at` gives the field at a place. `None` for every
+/// other record, and where no field has the tag.
 ///
 /// A null element is one under every tag, and then the function that reads the field takes it or refuses
 /// it.
@@ -367,7 +367,7 @@ pub struct Taken(());
 ///
 /// | `Refuse` | `LastWins` | `ProtobufMerge` |
 /// |---|---|---|
-/// | [`DuplicateField`](DecodeErrorKind::DuplicateField) | it takes the place | it is read into the first one by [`Decode::merge`]. A borrowed shape refuses it, as `Refuse` does, unless it [takes the place](Marker::MERGES) anyway |
+/// | [`DuplicateField`](DecodeErrorKind::DuplicateField) | it takes the place | where the marker [merges](Marker::MERGES), it is read into the first one by [`Decode::merge`]; otherwise it takes the place by [`Decode::decode`]. A borrowed shape refuses it, as `Refuse` does, unless it takes the place anyway |
 ///
 /// A message has a container either as one packed record or as any number of elements:
 ///
@@ -420,7 +420,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   ///
   /// # Errors
   ///
-  /// As for [`value`](Self::value).
+  /// As for [`value`](Self::value), and those of [`skip`](Self::skip).
   pub fn value_through<M, T>(
     mut self,
     slot: &mut Option<T>,
@@ -460,7 +460,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   ///
   /// # Errors
   ///
-  /// As for [`value`](Self::value).
+  /// As for [`value`](Self::value), and those of [`skip`](Self::skip).
   pub fn value_ref_through<T>(
     mut self,
     slot: &mut Option<T::PartialRefValue<'de>>,
@@ -482,7 +482,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   ///
   /// # Errors
   ///
-  /// As for [`value`](Self::value).
+  /// As for [`value`](Self::value), and those of [`skip`](Self::skip).
   pub fn value_ref_as<M, T>(
     mut self,
     slot: &mut Option<T>,
@@ -523,7 +523,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   ///
   /// # Errors
   ///
-  /// As for [`list`](Self::list).
+  /// As for [`list`](Self::list), and those of [`skip`](Self::skip).
   pub fn list_through<MC, M, C, E>(
     mut self,
     ids: &StreamIds,
@@ -571,7 +571,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   ///
   /// # Errors
   ///
-  /// As for [`list`](Self::list).
+  /// As for [`list`](Self::list), and those of [`skip`](Self::skip).
   pub fn list_ref_through<C, E>(
     mut self,
     ids: &StreamIds,
@@ -625,7 +625,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   ///
   /// # Errors
   ///
-  /// As for [`map`](Self::map).
+  /// As for [`map`](Self::map), and those of [`skip`](Self::skip).
   pub fn map_through<MC, KM, VM, C, K, V>(
     mut self,
     ids: &StreamIds,
@@ -686,7 +686,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   ///
   /// # Errors
   ///
-  /// As for [`map`](Self::map).
+  /// As for [`map`](Self::map), and those of [`skip`](Self::skip).
   pub fn map_ref_through<C, K, V>(
     mut self,
     ids: &StreamIds,
