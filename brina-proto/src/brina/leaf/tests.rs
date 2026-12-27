@@ -666,7 +666,6 @@ fn packvec_lists_under_list_marker() {
     codec::{EachRef, PartialDecode, Whole},
     context::{Common, DuplicateFieldPolicy},
     limits::{Budget, Limits},
-    selector::Selector,
     shape::{Complete, Keep},
     testing::both_ways,
   };
@@ -760,20 +759,19 @@ fn packvec_lists_under_list_marker() {
       0
     )
   );
-  let all = <FixedU32 as crate::marker::Marker>::Selector::ALL;
   let partial_merged = {
     let cx = &mut DecodeCx::new(&context);
     let first =
       <packvec::Vec<u32, DefaultSize> as PartialDecode<'_, Brina, FixedU32>>::partial_decode(
         &mut Reader::new(&fixed_bytes),
-        &all,
+        &(),
         cx,
       )
       .unwrap();
     <packvec::Vec<u32, DefaultSize> as PartialDecode<'_, Brina, FixedU32>>::partial_merge(
       first,
       &mut Reader::new(&fixed_bytes),
-      &all,
+      &(),
       cx,
     )
     .unwrap()

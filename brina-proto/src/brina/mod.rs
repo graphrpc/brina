@@ -40,10 +40,12 @@ pub type SingleOf<T> = <T as Encodable<Brina>>::Single;
 #[doc(hidden)]
 pub type ValueOf<T> = <T as Encodable<Brina>>::Value;
 
+type MetaPhantom<'a, A> = (&'a [u8], fn() -> A);
+
 /// What a borrowed message keeps beside its fields: the lifetime of its input, and the allocator
 /// parameter of the message where no field of the borrowed shape names it.
 #[doc(hidden)]
-pub struct Meta<'a, A = Global>(PhantomData<(&'a [u8], fn() -> A)>);
+pub struct Meta<'a, A = Global>(PhantomData<MetaPhantom<'a, A>>);
 
 impl<A> Meta<'_, A> {
   /// Of a message that was just read.
