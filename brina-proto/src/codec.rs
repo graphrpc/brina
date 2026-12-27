@@ -11,14 +11,17 @@ use crate::{
 
 /// Writes a value as `M` under the flavor `F`.
 ///
-/// The two passes have to agree: [`encode`](Self::encode) writes as many bytes (and, for a
-/// container, the same elements) as [`encoded_len`](Self::encoded_len) measured. Across the two
-/// passes the writer checks the aggregate written byte length against
-/// [`encoded_len`](Self::encoded_len) (not each individual element's `encoded_len` separately, and
-/// not element counts across passes); within the writing pass a container also checks that the
-/// number of elements written matches the count placed in its header. Any detected disagreement
-/// returns [`EncodeError::SizeMismatch`], and never more than an error. Custom encoders must keep
-/// element counts consistent across passes themselves.
+/// The two passes have to agree: [`encode`](Self::encode) must write as many bytes (and, for a
+/// container, the same elements) as [`encoded_len`](Self::encoded_len) measured. Brina's message
+/// writers check the aggregate written byte length against the measured total, and
+/// [`WriteCx::delimited`] checks a length-delimited body's total bytes when a measured length was
+/// cached (not each individual element's `encoded_len` separately, and not element counts across
+/// passes); within the writing pass a container checks that the number of elements written matches
+/// the count placed in its header. [`WriteCx::finish`] checks only length-request consumption, so
+/// direct callers of [`encode`](Self::encode) must compare the change in the writer's cursor (for
+/// Brina, [`Out::mark`](crate::brina::Out::mark)) against [`encoded_len`](Self::encoded_len)
+/// themselves. Any detected disagreement returns [`EncodeError::SizeMismatch`], and never more than
+/// an error; custom encoders must keep element counts consistent across passes themselves.
 pub trait Encode<F: Flavor, M: Wire<F>> {
   /// `false` only for `None` under [`NullMarker`](crate::marker::NullMarker). Whoever writes a value
   /// asks this first.
