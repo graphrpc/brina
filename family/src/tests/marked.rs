@@ -911,3 +911,60 @@ fn bookmark_shape_under_global() {
   is_shape::<Bookmark>();
   is_shape::<Bookmark<Global>>();
 }
+
+/// `Price` owns no memory and decodes/completes under allocators that do not implement `Clone`.
+#[test]
+fn price_decodes_and_completes_under_non_clone_allocator() {
+  use brina_proto::{
+    codec::{Decode, PartialDecode},
+    marker::ObjectMarker,
+  };
+
+  fn exercise<A: Allocator>(
+    wire: &[u8],
+    context: &Context,
+    a1: A,
+    a2: A,
+    a3: A,
+    a4: A,
+    a5: A,
+    a6: A,
+  ) -> Price {
+    let whole = Price::decode_in(wire, context, a1).unwrap();
+    let part: PartialPrice = partial_decode_in(wire, &PriceSelector::ALL, context, a2).unwrap();
+    let from_part = part.complete_in(a3).unwrap();
+    assert_eq!(from_part, whole);
+    let back_part = whole.clone().into_partial_in(a4).unwrap();
+    assert_eq!(back_part.mantissa, Some(whole.mantissa));
+    assert_eq!(back_part.exponent, whole.exponent);
+
+    let mut cx5 = DecodeCx::<Brina, A>::new_in(context, a5);
+    let decoded = <Price as Decode<'_, Brina, ObjectMarker<Price>, A>>::decode(
+      &mut Reader::new(wire),
+      &mut cx5,
+    )
+    .unwrap();
+    assert_eq!(decoded, whole);
+
+    let mut cx6 = DecodeCx::<Brina, A>::new_in(context, a6);
+    let partial =
+      <PartialPrice as PartialDecode<'_, Brina, ObjectMarker<Price>, A>>::partial_decode(
+        &mut Reader::new(wire),
+        &PriceSelector::ALL,
+        &mut cx6,
+      )
+      .unwrap();
+    assert_eq!(partial, back_part);
+    whole
+  }
+
+  let context = Context::default();
+  let price = sample_price();
+  let wire = to_vec(&price, &context).unwrap();
+  assert_eq!(
+    exercise(
+      &wire, &context, Global, Global, Global, Global, Global, Global
+    ),
+    price
+  );
+}

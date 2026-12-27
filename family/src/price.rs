@@ -94,7 +94,7 @@ impl OwnedShape for Price {
   type PartialValue = PartialPrice;
 }
 
-impl<A: Allocator + Clone> Complete<A> for Price {
+impl<A: Allocator> Complete<A> for Price {
   fn into_partial(self, budget: &mut Budget<A>) -> Result<Self::Partial, CompleteError> {
     Ok(PartialPrice {
       mantissa: Complete::into_partial_value(self.mantissa, budget)?,
@@ -126,7 +126,7 @@ impl<A: Allocator + Clone> Complete<A> for Price {
 
 brina_proto::message_parts! {
   [] Price, PartialPrice;
-  for [A: Allocator + Clone] in A {
+  for [A: Allocator] in A {
     mantissa, exponent,
   }
 }
@@ -237,7 +237,7 @@ impl WriteFields<PriceSelector> for PartialPriceRef<'_> {
 impl Price {
   /// `old` is what an earlier body of the message gave.
   #[deny(unused_variables)]
-  fn __read<A: Allocator + Clone>(
+  fn __read<A: Allocator>(
     old: Option<Self>,
     r: &mut Reader<'_>,
     cx: &mut DecodeCx<'_, Brina, A>,
@@ -264,7 +264,7 @@ impl Price {
   }
 }
 
-impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for Price {
+impl<'de, A: Allocator> DecodeBody<'de, A> for Price {
   fn decode_body(
     r: &mut Reader<'de>,
     cx: &mut DecodeCx<'_, Brina, A>,
@@ -281,7 +281,7 @@ impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for Price {
   }
 }
 
-impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, PriceSelector, A> for PartialPrice {
+impl<'de, A: Allocator> PartialDecodeBody<'de, PriceSelector, A> for PartialPrice {
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &PriceSelector,
@@ -352,8 +352,13 @@ impl<'a, A: Allocator + Clone> PartialDecodeBody<'a, PriceSelector, A> for Parti
 
 brina_proto::brina_codec! {
   message [] Price;
-  shapes [] for [A: Allocator + Clone] in A: 'a
+  shape [] for [A: Allocator + Clone] in A: 'a
     Price = PartialPrice, PriceRef<'a>, PartialPriceRef<'a>;
+  read ['a,] for [A: Allocator] in A: 'a Price as Price;
+  write [] PartialPrice as Price;
+  read_part ['a,] for [A: Allocator] in A: 'a PartialPrice as Price;
+  write ['a] PriceRef<'a> as Price;
+  write ['a] PartialPriceRef<'a> as Price;
 }
 
 impl Price {
@@ -371,7 +376,7 @@ impl Price {
   /// # Errors
   ///
   /// Those of [`brina_proto::brina::decode_in`].
-  pub fn decode_in<A: Allocator + Clone>(
+  pub fn decode_in<A: Allocator>(
     input: &[u8],
     context: &Context,
     alloc: A,
