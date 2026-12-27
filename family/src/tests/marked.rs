@@ -968,3 +968,37 @@ fn price_decodes_and_completes_under_non_clone_allocator() {
     price
   );
 }
+
+/// `Url` is its own partial shape, so `Sheet<Url>` reuses its `Vec` buffers in place on
+/// `into_partial` and `complete` without allocating.
+#[test]
+fn sheet_of_url_reuses_vectors_on_partial_roundtrip() {
+  use brina_proto::{
+    limits::{Budget, Limits},
+    shape::Complete,
+  };
+
+  let sheet: Sheet<Url> = Sheet {
+    items: vec![
+      Url::new("https://a.example/one"),
+      Url::new("https://b.example/two"),
+    ],
+    maybe: Url::new("https://m.example"),
+    first: Url::new("https://f.example"),
+    feed: vec![Url::new("https://c.example/three")],
+  };
+  let expected = sheet.clone();
+  let items_ptr = sheet.items.as_ptr();
+  let feed_ptr = sheet.feed.as_ptr();
+
+  let mut zero = Budget::new(Limits::DEFAULT.with_element_memory(0));
+  let part = <Sheet<Url> as Complete>::into_partial(sheet, &mut zero).unwrap();
+  assert_eq!(part.items.as_ref().unwrap().as_ptr(), items_ptr);
+  assert_eq!(part.feed.as_ref().unwrap().as_ptr(), feed_ptr);
+
+  let mut zero = Budget::new(Limits::DEFAULT.with_element_memory(0));
+  let back = <Sheet<Url> as Complete>::complete(part, &mut zero).unwrap();
+  assert_eq!(back.items.as_ptr(), items_ptr);
+  assert_eq!(back.feed.as_ptr(), feed_ptr);
+  assert_eq!(back, expected);
+}

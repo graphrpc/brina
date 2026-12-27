@@ -66,6 +66,19 @@ impl Complete for Url {
   fn complete_value(partial: Self::PartialValue, _: &mut Budget) -> Result<Self, CompleteError> {
     Ok(partial)
   }
+
+  #[inline]
+  fn list_into_partial(
+    list: Vec<Self>,
+    _: &mut Budget,
+  ) -> Result<Vec<Self::Partial>, CompleteError> {
+    Ok(list)
+  }
+
+  #[inline]
+  fn complete_list(list: Vec<Self::Partial>, _: &mut Budget) -> Result<Vec<Self>, CompleteError> {
+    Ok(list)
+  }
 }
 
 impl Encodable<Brina> for Url {
