@@ -50,7 +50,8 @@ impl Limits {
   ///
   /// That outermost message does not count. So with a limit of 100 a chain of 101 messages is read,
   /// and one of 102 is refused. A union or an interface around a message counts as one with it.
-  /// Selectors that stand inside each other are counted in the same way.
+  /// Selectors that stand inside each other count as one level each, whatever their number of
+  /// places.
   ///
   /// A message lies on the stack while it is read. So it counts as one level for each KiB that its type
   /// takes, rounded up, and most types take less than that. With the default a release build then needs

@@ -32,7 +32,8 @@ mod tests;
 /// What is wanted of a value.
 ///
 /// `()` is the selector of a leaf. A leaf has no parts to choose from, and whether it is wanted at
-/// all is a bit in the selector of the message around it.
+/// all is a bit in the selector of the message around it. After a panic while changing a selector,
+/// it remains safe to drop and use, though its selection means nothing.
 pub trait Selector: Clone + Eq + Hash + Debug {
   /// Everything, what a later version of the type adds included.
   const ALL: Self;
@@ -49,6 +50,10 @@ pub trait Selector: Clone + Eq + Hash + Debug {
   fn is_none(&self) -> bool;
 
   /// Adds what `other` wants. Its parts move, and nothing is allocated.
+  ///
+  /// In a generated selector, merging parts never yields [`ALL`](Self::ALL); a hand-written
+  /// selector whose `merge` can yield everything keeps it stored as a part unless its holder widens
+  /// it.
   fn merge(&mut self, other: Self);
 
   /// Wants what it left out of this version of the type, and lets go of what it wanted.
@@ -112,6 +117,11 @@ impl<S> ReadAlloc for InPlace<S> {
 }
 
 /// How a part of a field gets its place, from `A` where it takes memory. Sealed through [`Held`].
+#[diagnostic::on_unimplemented(
+  message = "a part of `{S}` that is held as `{Self}` takes no memory from `{A}`",
+  note = "the selector of a message keeps what is wanted of a message inside it behind a pointer. Where the message is not marked, that pointer is `Global`'s, so its selector is read under `Global` alone",
+  note = "such a selector cannot stand in one that takes an allocator (`[; A]`), nor in one that stands in place (`inside`): mark the message that it belongs to"
+)]
 pub trait Hold<S, A = Global>: Held<S> {
   /// Holds a part, which is not everything, taking memory from `alloc` where it needs any.
   ///

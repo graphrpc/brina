@@ -905,3 +905,409 @@ pub enum AnArenaThatIsGone {}
 /// ```
 #[cfg(any(feature = "std", feature = "alloc"))]
 pub enum ASetterForAnotherAllocator {}
+
+/// A shared list of messages has no partial form of its own, because a shared handle cannot be
+/// edited in place. Use `Vec<Leg, A>` for a list of messages.
+///
+/// ```
+/// use brina_proto::{
+///   alloc::{Allocator, Global},
+///   error::Edited,
+///   shape::{Keep, Never, OwnedShape, Selectable},
+/// };
+/// brina_proto::message_selector! {
+///   /// Selector for `Leg`.
+///   pub LegSelector [] LegIndex 1 { id want_id set_id: () = Id 0 }
+/// }
+/// struct Leg;
+/// struct PartialLeg;
+/// impl Selectable for Leg {
+///   type Selector = LegSelector;
+///   type Null = Never;
+/// }
+/// impl Keep<LegSelector> for PartialLeg {
+///   fn keep(&mut self, _: &LegSelector) -> Result<(), Edited> {
+///     Ok(())
+///   }
+/// }
+/// impl OwnedShape for Leg {
+///   type Partial = PartialLeg;
+///   type PartialValue = PartialLeg;
+/// }
+/// fn partial<T: OwnedShape>() {}
+/// fn order<A: Allocator>() {
+///   partial::<Vec<Leg, A>>();
+/// }
+/// order::<Global>();
+/// ```
+///
+/// ```compile_fail,E0271
+/// use brina_proto::{
+///   alloc::{Allocator, Global},
+///   error::Edited,
+///   shape::{Keep, Never, OwnedShape, Selectable},
+/// };
+/// use packvec::DefaultSize;
+/// brina_proto::message_selector! {
+///   /// Selector for `Leg`.
+///   pub LegSelector [] LegIndex 1 { id want_id set_id: () = Id 0 }
+/// }
+/// struct Leg;
+/// struct PartialLeg;
+/// impl Selectable for Leg {
+///   type Selector = LegSelector;
+///   type Null = Never;
+/// }
+/// impl Keep<LegSelector> for PartialLeg {
+///   fn keep(&mut self, _: &LegSelector) -> Result<(), Edited> {
+///     Ok(())
+///   }
+/// }
+/// impl OwnedShape for Leg {
+///   type Partial = PartialLeg;
+///   type PartialValue = PartialLeg;
+/// }
+/// fn partial<T: OwnedShape>() {}
+/// fn order<A: Allocator>() {
+///   partial::<packvec::Vec<Leg, DefaultSize, A>>();
+/// }
+/// order::<Global>();
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum APackedListOfMessages {}
+
+/// A `packvec::Vec<T, S, A>` under `list(..)` is read under its own allocator alone.
+///
+/// ```
+/// use brina_proto::{
+///   alloc::Allocator,
+///   codec::Decode,
+///   brina::{Brina, encoding::Fixed32},
+///   marker::{ListMarker, ScalarMarker},
+/// };
+/// use packvec::DefaultSize;
+/// type Numbers = ListMarker<ScalarMarker<u32, Fixed32>>;
+/// fn read<'de, T: Decode<'de, Brina, Numbers, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<packvec::Vec<u32, DefaultSize, A>, A>();
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   alloc::Allocator,
+///   codec::Decode,
+///   brina::{Brina, encoding::Fixed32},
+///   marker::{ListMarker, ScalarMarker},
+/// };
+/// use packvec::DefaultSize;
+/// type Numbers = ListMarker<ScalarMarker<u32, Fixed32>>;
+/// fn read<'de, T: Decode<'de, Brina, Numbers, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<packvec::Vec<u32, DefaultSize>, A>();
+/// }
+/// ```
+#[cfg(all(any(feature = "std", feature = "alloc"), target_has_atomic = "ptr"))]
+pub enum APackedListInAnotherAllocator {}
+
+/// Without a label, `packvec::Vec<u8, S, A>` is bytes, so `packvec::Vec<T, S, A>` has no default
+/// encoding for other element types: name `list(..)` on the field.
+///
+/// ```
+/// use brina_proto::{brina::Brina, shape::Encodable};
+/// use packvec::DefaultSize;
+/// fn encodable<T: Encodable<Brina>>() {}
+/// encodable::<packvec::Vec<u8, DefaultSize>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{brina::Brina, shape::Encodable};
+/// use packvec::DefaultSize;
+/// fn encodable<T: Encodable<Brina>>() {}
+/// encodable::<packvec::Vec<u32, DefaultSize>>();
+/// ```
+pub enum APackedListWithoutALabel {}
+
+/// `bytes::Bytes` takes its memory from `Global` alone. `packvec::Bytes<A>` is bytes under any
+/// allocator.
+///
+/// ```
+/// use brina_proto::{alloc::{Allocator, Global}, codec::Decode, brina::Brina, marker::BytesMarker};
+/// fn read<'de, T: Decode<'de, Brina, BytesMarker, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<bytes_1::Bytes, Global>();
+///   read::<packvec::Bytes<A>, A>();
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, marker::BytesMarker};
+/// fn read<'de, T: Decode<'de, Brina, BytesMarker, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<bytes_1::Bytes, A>();
+/// }
+/// ```
+#[cfg(all(feature = "bytes_1", any(feature = "std", feature = "alloc")))]
+pub enum ABytesInAnArena {}
+
+/// The same under `list(..)`: `bytes::Bytes` is read under `Global` alone.
+///
+/// ```
+/// use brina_proto::{
+///   alloc::{Allocator, Global},
+///   codec::Decode,
+///   brina::{Brina, encoding::Fixed8},
+///   marker::{ListMarker, ScalarMarker},
+/// };
+/// type Octets = ListMarker<ScalarMarker<u8, Fixed8>>;
+/// fn read<'de, T: Decode<'de, Brina, Octets, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<bytes_1::Bytes, Global>();
+///   read::<Vec<u8, A>, A>();
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   alloc::Allocator,
+///   codec::Decode,
+///   brina::{Brina, encoding::Fixed8},
+///   marker::{ListMarker, ScalarMarker},
+/// };
+/// type Octets = ListMarker<ScalarMarker<u8, Fixed8>>;
+/// fn read<'de, T: Decode<'de, Brina, Octets, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<bytes_1::Bytes, A>();
+/// }
+/// ```
+#[cfg(all(feature = "bytes_1", any(feature = "std", feature = "alloc")))]
+pub enum ABytesListInAnArena {}
+
+/// `cower::Cow<'_, str, DefaultPolicy>` owns a `String`, so it is read under `Global` alone. A
+/// policy whose owned text takes `A` is read under `A`.
+///
+/// ```
+/// use core::marker::PhantomData;
+/// use brina_proto::{alloc::{Allocator, Global}, codec::Decode, brina::Brina, marker::StringMarker};
+/// struct Packed<A>(PhantomData<A>);
+/// impl<A: Allocator> cower_0_1::ToOwned<Packed<A>> for str {
+///   type Owned = packvec::Utf8Bytes<A>;
+///   type Storage<'a> = cower_0_1::CowRepr<'a, Self, Packed<A>>;
+/// }
+/// fn read<'de, T: Decode<'de, Brina, StringMarker, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<cower_0_1::Cow<'static, str>, Global>();
+///   read::<cower_0_1::Cow<'static, str, Packed<A>>, A>();
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, marker::StringMarker};
+/// fn read<'de, T: Decode<'de, Brina, StringMarker, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<cower_0_1::Cow<'static, str>, A>();
+/// }
+/// ```
+#[cfg(all(feature = "cower_0_1", any(feature = "std", feature = "alloc")))]
+pub enum ACowerTextInAnArena {}
+
+/// `cower::Cow<'_, [u8], DefaultPolicy>` owns a `Vec<u8>`, so it is read under `Global` alone.
+///
+/// ```
+/// use core::marker::PhantomData;
+/// use brina_proto::{alloc::{Allocator, Global}, codec::Decode, brina::Brina, marker::BytesMarker};
+/// struct Packed<A>(PhantomData<A>);
+/// impl<A: Allocator> cower_0_1::ToOwned<Packed<A>> for [u8] {
+///   type Owned = packvec::Bytes<A>;
+///   type Storage<'a> = cower_0_1::CowRepr<'a, Self, Packed<A>>;
+/// }
+/// fn read<'de, T: Decode<'de, Brina, BytesMarker, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<cower_0_1::Cow<'static, [u8]>, Global>();
+///   read::<cower_0_1::Cow<'static, [u8], Packed<A>>, A>();
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, marker::BytesMarker};
+/// fn read<'de, T: Decode<'de, Brina, BytesMarker, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<cower_0_1::Cow<'static, [u8]>, A>();
+/// }
+/// ```
+#[cfg(all(feature = "cower_0_1", any(feature = "std", feature = "alloc")))]
+pub enum ACowerBytesInAnArena {}
+
+/// A `cower::Cow` whose policy cannot own decoded bytes, such as `StaticPolicy`, is written and
+/// not read.
+///
+/// ```
+/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, marker::StringMarker};
+/// fn read<'de, T: Decode<'de, Brina, StringMarker, Global>>() {}
+/// read::<cower_0_1::Cow<'static, str>>();
+/// ```
+///
+/// ```compile_fail
+/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, marker::StringMarker};
+/// fn read<'de, T: Decode<'de, Brina, StringMarker, Global>>() {}
+/// read::<cower_0_1::Cow<'static, str, cower_0_1::StaticPolicy>>();
+/// ```
+#[cfg(all(feature = "cower_0_1", any(feature = "std", feature = "alloc")))]
+pub enum ACowerWithAStaticPolicy {}
+
+/// A `cower::Cow` with `BorrowedPolicy` has no owned storage, so it is written and not read.
+///
+/// ```
+/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, marker::StringMarker};
+/// fn read<'de, T: Decode<'de, Brina, StringMarker, Global>>() {}
+/// read::<cower_0_1::Cow<'static, str>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, marker::StringMarker};
+/// fn read<'de, T: Decode<'de, Brina, StringMarker, Global>>() {}
+/// read::<cower_0_1::Cow<'static, str, cower_0_1::BorrowedPolicy>>();
+/// ```
+#[cfg(all(feature = "cower_0_1", any(feature = "std", feature = "alloc")))]
+pub enum ACowerWithABorrowedPolicy {}
+
+/// `cower::Cow<'_, [u8], P>` has no default marker: a field that holds one names `bytes`.
+///
+/// ```
+/// use brina_proto::{brina::Brina, shape::Encodable};
+/// fn encodable<T: Encodable<Brina>>() {}
+/// encodable::<cower_0_1::Cow<'static, str>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{brina::Brina, shape::Encodable};
+/// fn encodable<T: Encodable<Brina>>() {}
+/// encodable::<cower_0_1::Cow<'static, [u8]>>();
+/// ```
+#[cfg(feature = "cower_0_1")]
+pub enum ACowerOfBytesWithoutALabel {}
+
+/// `SameAlloc` is sealed to the allocator type itself, so no external type can implement it for
+/// another allocator.
+///
+/// ```
+/// use brina_proto::{
+///   alloc::{Allocator, Global},
+///   brina::selector::SameAlloc,
+/// };
+/// fn same<A: Allocator + Clone, B: Allocator + Clone>()
+/// where
+///   A: SameAlloc<B>,
+/// {
+/// }
+/// same::<Global, Global>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   alloc::{Allocator, Global},
+///   context::DecodeCx,
+///   error::DecodeError,
+///   brina::{
+///     Brina, Reader,
+///     selector::{ReadSelector, SameAlloc, UnknownPart},
+///   },
+///   selector::Hold,
+/// };
+/// #[derive(Clone)]
+/// struct Mine<A>(A);
+/// impl<A: Clone> SameAlloc<Global> for Mine<A>
+/// where
+///   Mine<A>: Allocator,
+/// {
+///   fn read_held<S, H>(
+///     _: &mut H,
+///     _: &mut Reader<'_>,
+///     _: &mut UnknownPart<Self>,
+///     _: &mut DecodeCx<'_, Brina, Self>,
+///   ) -> Result<(), DecodeError>
+///   where
+///     S: ReadSelector<Global>,
+///     H: Hold<S, Self>,
+///   {
+///     unreachable!()
+///   }
+/// }
+/// ```
+pub enum ASameAllocOfAUsersOwn {}
+
+/// An `inside` selector holds no boxes, so every field selector inside it must also stand in place
+/// (a leaf or another `inside` selector), checked where it is declared.
+///
+/// ```
+/// brina_proto::message_selector! {
+///   /// Stands in place.
+///   tagged inside pub InnerSel [] InnerIndex 1 {
+///     a want_a set_a: () = A 0,
+///   }
+/// }
+/// brina_proto::message_selector! {
+///   /// Holds an `inside` field in place.
+///   tagged inside pub OuterSel [] OuterIndex 1 {
+///     inner want_inner set_inner: InnerSel = Inner 0,
+///   }
+/// }
+/// let _ = OuterSel::ALL;
+/// ```
+///
+/// ```compile_fail,E0277
+/// brina_proto::message_selector! {
+///   /// Held behind a pointer (`Part`).
+///   tagged pub BoxedSel [] BoxedIndex 1 {
+///     a want_a set_a: () = A 0,
+///   }
+/// }
+/// brina_proto::message_selector! {
+///   /// Rejected at declaration because `BoxedSel` stands behind a pointer.
+///   tagged inside pub BadInside [] BadInsideIndex 1 {
+///     boxed want_boxed set_boxed: BoxedSel = Boxed 0,
+///   }
+/// }
+/// ```
+pub enum AnInsideSelectorOverABox {}
+
+/// An allocator-generic selector (`[; A]`) cannot hold an unmarked selector whose parts sit behind
+/// a `Global` pointer; mark the inner message or hold an `inside` selector instead.
+///
+/// ```
+/// brina_proto::message_selector! {
+///   /// Stands in place and takes no allocator.
+///   tagged inside pub InnerSel [] InnerIndex 1 {
+///     a want_a set_a: () = A 0,
+///   }
+/// }
+/// brina_proto::message_selector! {
+///   /// Allocator-generic selector over an `inside` field.
+///   tagged pub OuterSel [; A] OuterIndex 1 {
+///     inner want_inner set_inner set_inner_in: InnerSel = Inner 0,
+///   }
+/// }
+/// let _ = OuterSel::ALL;
+/// ```
+///
+/// ```compile_fail,E0277
+/// brina_proto::message_selector! {
+///   /// Unmarked selector holding a boxed sub-selector in `Global`.
+///   tagged pub LeafSel [] LeafIndex 1 {
+///     a want_a set_a: () = A 0,
+///   }
+/// }
+/// brina_proto::message_selector! {
+///   /// Unmarked selector with a `Global` box.
+///   tagged pub UnmarkedSel [] UnmarkedIndex 1 {
+///     leaf want_leaf set_leaf: LeafSel = Leaf 0,
+///   }
+/// }
+/// brina_proto::message_selector! {
+///   /// Rejected because `UnmarkedSel` holds a `Global` box.
+///   tagged pub BadOuter [; A] BadOuterIndex 1 {
+///     child want_child set_child set_child_in: UnmarkedSel = Child 0,
+///   }
+/// }
+/// ```
+pub enum AMarkedSelectorOverAnUnmarkedOne {}
