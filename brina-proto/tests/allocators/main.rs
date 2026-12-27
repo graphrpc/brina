@@ -1473,3 +1473,762 @@ fn a_list_that_ends() {
   }
   assert!(saw_refusal);
 }
+
+#[cfg(any(target_has_atomic = "ptr", feature = "bytes_1"))]
+macro_rules! global_refusals {
+  ($what:expr, $go:expr, |$made:ident| $is:expr) => {{
+    let count = (0..)
+      .take_while(|&n| {
+        let (made, _) = heap_granting(n, || -> Result<_, Refused> { Ok($go) });
+        match made.map(|$made| $is) {
+          Ok(is) => {
+            assert!(is, "{}, granting {n}", $what);
+            false
+          }
+          Err(refused) => {
+            assert_eq!(refused, Refused::NoMemory, "{}, granting {n}", $what);
+            true
+          }
+        }
+      })
+      .count();
+    assert!(count > 0, "{} takes no memory", $what);
+    count
+  }};
+}
+
+#[cfg(any(target_has_atomic = "ptr", feature = "bytes_1"))]
+#[derive(Clone, Copy)]
+struct At<const N: u32>;
+
+#[cfg(any(target_has_atomic = "ptr", feature = "bytes_1"))]
+impl<const N: u32> From<At<N>> for u32 {
+  fn from(_: At<N>) -> Self {
+    N
+  }
+}
+
+#[cfg(any(target_has_atomic = "ptr", feature = "bytes_1"))]
+impl<const N: u32> brina_proto::selector::Place for At<N> {
+  const PLACES: u32 = N + 1;
+}
+
+#[cfg(target_has_atomic = "ptr")]
+#[test]
+fn packvec_list_in_allocators() {
+  use brina_proto::{
+    brina::{
+      field::{list_form, read_fields},
+      stream::{StreamIds, list_len, write_list},
+    },
+    codec::PartialDecode,
+    marker::NullMarker,
+    shape::OwnedShape,
+  };
+
+  type PackedU32 = <u32 as Encodable<Brina>>::Element;
+  type FixedU32 = ListMarker<PackedU32>;
+  type NullU32 = ListMarker<NullMarker<PackedU32>>;
+  type Texts = ListMarker<StringMarker>;
+
+  let numbers = vec![1_u32, 2, 300, 4, 5];
+  let nullable = vec![Some(1_u32), None, Some(300)];
+  let mut num_slot = [MaybeUninit::uninit(); 256];
+  let mut null_slot = [MaybeUninit::uninit(); 256];
+  let mut text_slot = [MaybeUninit::uninit(); 256];
+  let mut again = [MaybeUninit::uninit(); 256];
+  let num_bytes = written::<FixedU32>(&numbers, &mut num_slot);
+  let null_bytes = written::<NullU32>(&nullable, &mut null_slot);
+  let text_bytes = written::<Texts>(&vec![LONG, "short"], &mut text_slot);
+  let context = Context::default();
+
+  // Room for the header is charged and asked for with the elements, once, and cloning asks nobody.
+  let requests = refusals!(
+    "packvec::Vec<u32, U32>",
+    |alloc| {
+      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
+      let list = <packvec::Vec<u32, U32, _> as Decode<'_, Brina, FixedU32, _>>::decode(
+        &mut Reader::new(num_bytes),
+        cx,
+      )?;
+      let cloned = list.clone();
+      drop(cloned);
+      list
+    },
+    |made| written::<FixedU32>(&made, &mut again) == num_bytes
+  );
+  assert_eq!(requests, 1);
+
+  let requests_two = refusals!(
+    "packvec::Vec<u32, U16>",
+    |alloc| {
+      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
+      let list = <packvec::Vec<u32, U16, _> as Decode<'_, Brina, FixedU32, _>>::decode(
+        &mut Reader::new(num_bytes),
+        cx,
+      )?;
+      let cloned = list.clone();
+      drop(cloned);
+      list
+    },
+    |made| written::<FixedU32>(&made, &mut again) == num_bytes
+  );
+  assert_eq!(requests_two, 1);
+
+  refusals!(
+    "packvec::Vec<Option<u32>, U32>",
+    |alloc| {
+      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
+      <packvec::Vec<Option<u32>, U32, _> as Decode<'_, Brina, NullU32, _>>::decode(
+        &mut Reader::new(null_bytes),
+        cx,
+      )?
+    },
+    |made| written::<NullU32>(&made, &mut again) == null_bytes
+  );
+
+  // `packvec::Vec<T, S, A>` requires `T: Send + Sync`, so `Utf8Bytes<A>` needs a `Send + Sync`
+  // allocator (`Global` and `&Global`; `Arena` is single-threaded).
+  global_refusals!(
+    "packvec::Vec<Utf8Bytes<Global>, U32>",
+    {
+      let cx = &mut DecodeCx::<Brina>::new(&context);
+      <packvec::Vec<Utf8Bytes, U32> as Decode<'_, Brina, Texts>>::decode(
+        &mut Reader::new(text_bytes),
+        cx,
+      )?
+    },
+    |made| written::<Texts>(&made, &mut again) == text_bytes
+  );
+  global_refusals!(
+    "packvec::Vec<Utf8Bytes<&Global>, U32>",
+    {
+      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, &Global);
+      <packvec::Vec<Utf8Bytes<&Global>, U32, &Global> as Decode<'_, Brina, Texts, &Global>>::decode(
+        &mut Reader::new(text_bytes),
+        cx,
+      )?
+    },
+    |made| written::<Texts>(&made, &mut again) == text_bytes
+  );
+
+  // Zero-sized elements have no buffer tail, so `try_from_shared_vec` allocates the header block
+  // itself; refusing that allocation returns `OutOfMemory` rather than aborting.
+  #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+  struct Unit;
+  impl Encode<Brina, SingleOf<u8>> for Unit {
+    fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+      <u8 as Encode<Brina, SingleOf<u8>>>::encoded_len(&0_u8, cx)
+    }
+    fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+      <u8 as Encode<Brina, SingleOf<u8>>>::encode(&0_u8, out, cx)
+    }
+  }
+  impl<'de, A> Decode<'de, Brina, SingleOf<u8>, A> for Unit {
+    fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+      let _ = <u8 as Decode<'de, Brina, SingleOf<u8>, A>>::decode(r, cx)?;
+      Ok(Self)
+    }
+  }
+  type UnitList = ListMarker<SingleOf<u8>>;
+  let mut unit_slot = [MaybeUninit::uninit(); 32];
+  let unit_bytes = written::<UnitList>(&vec![Unit, Unit, Unit], &mut unit_slot);
+  let unit_requests = refusals!(
+    "packvec::Vec<Unit, U32>",
+    |alloc| {
+      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
+      <packvec::Vec<Unit, U32, _> as Decode<'_, Brina, UnitList, _>>::decode(
+        &mut Reader::new(unit_bytes),
+        cx,
+      )?
+    },
+    |made| made.len() == 3
+  );
+  assert_eq!(unit_requests, 1);
+
+  // `merge`, `partial_merge`, streamed `Grow`, and cross-allocator `IntoOwnedShape`.
+  let doubled_nums = [1_u32, 2, 300, 4, 5, 1, 2, 300, 4, 5];
+  refusals!(
+    "packvec::Vec merge",
+    |alloc| {
+      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
+      let first = <packvec::Vec<u32, U32, _> as Decode<'_, Brina, FixedU32, _>>::decode(
+        &mut Reader::new(num_bytes),
+        cx,
+      )?;
+      <packvec::Vec<u32, U32, _> as Decode<'_, Brina, FixedU32, _>>::merge(
+        first,
+        &mut Reader::new(num_bytes),
+        cx,
+      )?
+    },
+    |made| made.as_slice() == doubled_nums
+  );
+
+  let ids = StreamIds::list::<SingleOf<u32>>(3);
+  let streamed = {
+    let mut sizes = SizeCx::new(&context);
+    let len =
+      list_len::<SingleOf<u32>, u32, _, _>(&ids, &numbers, &brina_proto::codec::Whole, &mut sizes);
+    let mut out_bytes = vec![0_u8; len];
+    let mut cx = WriteCx::after(sizes).expect("sizes");
+    let mut out = Out::new(&mut out_bytes);
+    write_list::<SingleOf<u32>, u32, _, _>(
+      &ids,
+      &numbers,
+      &brina_proto::codec::Whole,
+      &mut out,
+      &mut cx,
+    )
+    .expect("write");
+    cx.finish().expect("finish");
+    assert_eq!(out.finish().len(), len);
+    out_bytes
+  };
+  let merging = merging();
+  let twice_streamed = [streamed.as_slice(), streamed.as_slice()].concat();
+  refusals!(
+    "packvec::Vec stream grow",
+    |alloc| {
+      let cx = &mut DecodeCx::<Brina, _>::new_in(&merging, alloc);
+      let mut slot: Option<packvec::Vec<u32, U32, _>> = None;
+      read_fields::<1, _, _>(
+        &mut Reader::new(&twice_streamed),
+        cx,
+        |key| {
+          list_form::<SingleOf<u32>>(key)
+            .filter(|_| key.tag() == 3)
+            .map(|form| (At::<0>, form))
+        },
+        |_, record| record.list::<FixedU32, SingleOf<u32>, _, _>(&ids, &mut slot),
+      )?;
+      slot.expect("streamed")
+    },
+    |made| made.as_slice() == doubled_nums
+  );
+  let packed_twice = [
+    ids.packed().as_bytes(),
+    num_bytes,
+    ids.packed().as_bytes(),
+    num_bytes,
+  ]
+  .concat();
+  refusals!(
+    "packvec::Vec packed join",
+    |alloc| {
+      let cx = &mut DecodeCx::<Brina, _>::new_in(&merging, alloc);
+      let mut slot: Option<packvec::Vec<u32, U32, _>> = None;
+      read_fields::<1, _, _>(
+        &mut Reader::new(&packed_twice),
+        cx,
+        |key| {
+          list_form::<SingleOf<u32>>(key)
+            .filter(|_| key.tag() == 3)
+            .map(|form| (At::<0>, form))
+        },
+        |_, record| record.list::<FixedU32, SingleOf<u32>, _, _>(&ids, &mut slot),
+      )?;
+      slot.expect("joined")
+    },
+    |made| made.as_slice() == doubled_nums
+  );
+
+  let source_arena = Arena::new();
+  let lent_numbers = Numbers::from_slice(&numbers);
+  let mut lent_texts: Vec<&str, &Arena> = Vec::new_in(&source_arena);
+  lent_texts.push(LONG);
+  lent_texts.push("short");
+  refusals!(
+    "packvec::Vec from Numbers",
+    |alloc| {
+      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
+      IntoOwnedShape::<Brina, packvec::Vec<u32, U32, _>, _>::to_owned_shape(&lent_numbers, cx)?
+    },
+    |made| made.as_slice() == numbers.as_slice()
+  );
+  global_refusals!(
+    "packvec::Vec<Utf8Bytes<Global>> from Vec",
+    {
+      let cx = &mut DecodeCx::<Brina>::new(&context);
+      IntoOwnedShape::<Brina, packvec::Vec<Utf8Bytes, U32>>::to_owned_shape(&lent_texts, cx)?
+    },
+    |made| written::<Texts>(&made, &mut again) == text_bytes
+  );
+  global_refusals!(
+    "packvec::Vec<Utf8Bytes<&Global>> from Vec",
+    {
+      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, &Global);
+      IntoOwnedShape::<Brina, packvec::Vec<Utf8Bytes<&Global>, U32, &Global>, &Global>::to_owned_shape(
+        &lent_texts,
+        cx,
+      )?
+    },
+    |made| written::<Texts>(&made, &mut again) == text_bytes
+  );
+
+  // `Budget` refuses `MemoryLimit` before asking the allocator, and `without_heap` passes.
+  let arena = Arena::new();
+  let before = arena.given();
+  let taken = {
+    let cx = &mut DecodeCx::<Brina, _>::new_in(&context, &arena);
+    let list = <packvec::Vec<u32, U32, _> as Decode<'_, Brina, FixedU32, _>>::decode(
+      &mut Reader::new(num_bytes),
+      cx,
+    )
+    .expect("decoded");
+    assert_eq!(list.as_slice(), numbers.as_slice());
+    arena.given() - before
+  };
+  assert!(taken > numbers.len() * size_of::<u32>());
+  let empty_arena = Arena::granting(0);
+  let refused = <packvec::Vec<u32, U32, _> as Decode<'_, Brina, FixedU32, _>>::decode(
+    &mut Reader::new(num_bytes),
+    &mut DecodeCx::new_in(&within(taken - 1), &empty_arena),
+  )
+  .err();
+  assert_eq!(
+    refused.map(|error| error.kind()),
+    Some(DecodeErrorKind::MemoryLimit)
+  );
+  assert_eq!(empty_arena.asked(), 0);
+
+  // Leaf `OwnedShape`, `Complete`, `Keep`, and `PartialDecode` ask no global heap.
+  let lane = Lane::open();
+  without_heap(|| {
+    let cx = &mut DecodeCx::<Brina, _>::new_in(&context, lane.clone());
+    let mut part: <packvec::Vec<u32, U32, Lane> as OwnedShape>::Partial =
+      <packvec::Vec<u32, U32, Lane> as PartialDecode<'_, Brina, FixedU32, _>>::partial_decode(
+        &mut Reader::new(num_bytes),
+        &(),
+        cx,
+      )
+      .expect("part");
+    part.keep(&()).expect("keep");
+    let budget = &mut Budget::new_in(Limits::DEFAULT, lane.clone());
+    let whole: packvec::Vec<u32, U32, Lane> = Complete::complete(part, budget).expect("whole");
+    let back = Complete::into_partial(whole, budget).expect("back");
+    assert_eq!(back.as_slice(), numbers.as_slice());
+  });
+  drop(lent_texts);
+  assert!(source_arena.is_even() && arena.is_even());
+}
+
+#[cfg(feature = "bytes_1")]
+#[test]
+fn bytes_crate_under_global_refusals() {
+  use brina_proto::brina::{
+    encoding::Fixed8,
+    field::{list_form, read_fields},
+    stream::{StreamIds, list_len, write_list},
+  };
+  use bytes_1::Bytes as ByteBuf;
+
+  type FixedU8 = ListMarker<ScalarMarker<u8, Fixed8>>;
+
+  let payload = [7_u8; 64];
+  let list_payload = [1_u8, 2, 3, 4, 5];
+  let mut bytes_slot = [MaybeUninit::uninit(); 128];
+  let mut list_slot = [MaybeUninit::uninit(); 64];
+  let wire_bytes = written::<BytesMarker>(&payload[..], &mut bytes_slot);
+  let wire_list = written::<FixedU8>(&list_payload[..], &mut list_slot);
+  let context = Context::default();
+
+  // `BytesMarker` decode: exactly 1 allocation, no `Box::new(Shared)` abort.
+  let requests = global_refusals!(
+    "bytes::Bytes as BytesMarker",
+    <ByteBuf as Decode<'_, Brina, BytesMarker>>::decode(
+      &mut Reader::new(wire_bytes),
+      &mut DecodeCx::new(&context),
+    )?,
+    |made| made.as_ref() == payload
+  );
+  assert_eq!(requests, 1);
+
+  // `ListMarker` decode and merge.
+  let requests = global_refusals!(
+    "bytes::Bytes as ListMarker",
+    <ByteBuf as Decode<'_, Brina, FixedU8>>::decode(
+      &mut Reader::new(wire_list),
+      &mut DecodeCx::new(&context),
+    )?,
+    |made| made.as_ref() == list_payload
+  );
+  assert_eq!(requests, 1);
+
+  global_refusals!(
+    "bytes::Bytes list merge",
+    {
+      let cx = &mut DecodeCx::new(&context);
+      let first = <ByteBuf as Decode<'_, Brina, FixedU8>>::decode(&mut Reader::new(wire_list), cx)?;
+      <ByteBuf as Decode<'_, Brina, FixedU8>>::merge(first, &mut Reader::new(wire_list), cx)?
+    },
+    |made| made.as_ref() == [1, 2, 3, 4, 5, 1, 2, 3, 4, 5]
+  );
+
+  // Streamed `Grow::grow` and `Grow::join`.
+  let ids = StreamIds::list::<SingleOf<u8>>(3);
+  let streamed = {
+    let mut sizes = SizeCx::new(&context);
+    let len = list_len::<SingleOf<u8>, u8, _, _>(
+      &ids,
+      &list_payload[..],
+      &brina_proto::codec::Whole,
+      &mut sizes,
+    );
+    let mut out_bytes = vec![0_u8; len];
+    let mut cx = WriteCx::after(sizes).expect("sizes");
+    let mut out = Out::new(&mut out_bytes);
+    write_list::<SingleOf<u8>, u8, _, _>(
+      &ids,
+      &list_payload[..],
+      &brina_proto::codec::Whole,
+      &mut out,
+      &mut cx,
+    )
+    .expect("write");
+    cx.finish().expect("finish");
+    assert_eq!(out.finish().len(), len);
+    out_bytes
+  };
+  let merging = merging();
+  let twice = [streamed.as_slice(), streamed.as_slice()].concat();
+  global_refusals!(
+    "bytes::Bytes stream grow",
+    {
+      let cx = &mut DecodeCx::new(&merging);
+      let mut slot: Option<ByteBuf> = None;
+      read_fields::<1, _, _>(
+        &mut Reader::new(&twice),
+        cx,
+        |key| {
+          list_form::<SingleOf<u8>>(key)
+            .filter(|_| key.tag() == 3)
+            .map(|form| (At::<0>, form))
+        },
+        |_, record| record.list::<FixedU8, SingleOf<u8>, _, _>(&ids, &mut slot),
+      )?;
+      slot.expect("streamed")
+    },
+    |made| made.as_ref() == [1, 2, 3, 4, 5, 1, 2, 3, 4, 5]
+  );
+  let packed_twice = [
+    ids.packed().as_bytes(),
+    wire_list,
+    ids.packed().as_bytes(),
+    wire_list,
+  ]
+  .concat();
+  global_refusals!(
+    "bytes::Bytes packed join",
+    {
+      let cx = &mut DecodeCx::new(&merging);
+      let mut slot: Option<ByteBuf> = None;
+      read_fields::<1, _, _>(
+        &mut Reader::new(&packed_twice),
+        cx,
+        |key| {
+          list_form::<SingleOf<u8>>(key)
+            .filter(|_| key.tag() == 3)
+            .map(|form| (At::<0>, form))
+        },
+        |_, record| record.list::<FixedU8, SingleOf<u8>, _, _>(&ids, &mut slot),
+      )?;
+      slot.expect("joined")
+    },
+    |made| made.as_ref() == [1, 2, 3, 4, 5, 1, 2, 3, 4, 5]
+  );
+
+  // `IntoOwnedShape` from `&[u8]`, `Numbers<'_, u8>`, and an arena `Vec<u8, &Arena>`.
+  let arena = Arena::new();
+  let mut in_arena: Vec<u8, &Arena> = Vec::new_in(&arena);
+  in_arena.extend_from_slice(&list_payload);
+  let view = Numbers::from_slice(&list_payload);
+  global_refusals!(
+    "bytes::Bytes from &[u8]",
+    IntoOwnedShape::<Brina, ByteBuf>::to_owned_shape(&&payload[..], &mut DecodeCx::new(&context),)?,
+    |made| made.as_ref() == payload
+  );
+  global_refusals!(
+    "bytes::Bytes from Numbers",
+    IntoOwnedShape::<Brina, ByteBuf>::to_owned_shape(&view, &mut DecodeCx::new(&context))?,
+    |made| made.as_ref() == list_payload
+  );
+  global_refusals!(
+    "bytes::Bytes from arena Vec",
+    IntoOwnedShape::<Brina, ByteBuf>::to_owned_shape(&in_arena, &mut DecodeCx::new(&context))?,
+    |made| made.as_ref() == list_payload
+  );
+  drop(in_arena);
+  assert!(arena.is_even());
+
+  // `MemoryLimit` refuses before asking `Global`.
+  let (refused, asked) = heap_granting(0, || {
+    <ByteBuf as Decode<'_, Brina, BytesMarker>>::decode(
+      &mut Reader::new(wire_bytes),
+      &mut DecodeCx::new(&within(payload.len() - 1)),
+    )
+  });
+  assert_eq!(
+    refused.err().map(|error| error.kind()),
+    Some(DecodeErrorKind::MemoryLimit)
+  );
+  assert_eq!(asked, 0);
+}
+
+#[cfg(feature = "cower_0_1")]
+#[test]
+fn cower_under_policy_allocator() {
+  use core::marker::PhantomData;
+  use cower_0_1::{Cow as CowerCow, CowRepr, ToOwned as CowerToOwned};
+
+  struct PackedPolicy<A>(PhantomData<A>);
+  impl<A: Allocator> CowerToOwned<PackedPolicy<A>> for str {
+    type Owned = Utf8Bytes<A>;
+    type Storage<'a> = CowRepr<'a, Self, PackedPolicy<A>>;
+  }
+  impl<A: Allocator> CowerToOwned<PackedPolicy<A>> for [u8] {
+    type Owned = Bytes<A>;
+    type Storage<'a> = CowRepr<'a, Self, PackedPolicy<A>>;
+  }
+
+  let mut text_slot = [MaybeUninit::uninit(); 128];
+  let mut bytes_slot = [MaybeUninit::uninit(); 128];
+  let text_wire = written::<StringMarker>(LONG, &mut text_slot);
+  let bytes_wire = written::<BytesMarker>(LONG.as_bytes(), &mut bytes_slot);
+  let context = Context::default();
+
+  // Policy owning `packvec` handles reads under that handle's allocator with zero global heap use.
+  refusals!(
+    "cower::Cow<str, PackedPolicy>",
+    |alloc| {
+      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
+      <CowerCow<'static, str, PackedPolicy<_>> as Decode<'_, Brina, StringMarker, _>>::decode(
+        &mut Reader::new(text_wire),
+        cx,
+      )?
+    },
+    |made| made.is_owned() && made.as_ref() == LONG
+  );
+  refusals!(
+    "cower::Cow<[u8], PackedPolicy>",
+    |alloc| {
+      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
+      <CowerCow<'static, [u8], PackedPolicy<_>> as Decode<'_, Brina, BytesMarker, _>>::decode(
+        &mut Reader::new(bytes_wire),
+        cx,
+      )?
+    },
+    |made| made.is_owned() && made.as_ref() == LONG.as_bytes()
+  );
+  refusals!(
+    "cower::Cow<str, PackedPolicy> copy",
+    |alloc| {
+      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
+      IntoOwnedShape::<Brina, CowerCow<'static, str, PackedPolicy<_>>, _>::to_owned_shape(
+        &LONG, cx,
+      )?
+    },
+    |made| made.is_owned() && made.as_ref() == LONG
+  );
+  refusals!(
+    "cower::Cow<[u8], PackedPolicy> copy",
+    |alloc| {
+      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
+      IntoOwnedShape::<Brina, CowerCow<'static, [u8], PackedPolicy<_>>, _>::to_owned_shape(
+        &LONG.as_bytes(),
+        cx,
+      )?
+    },
+    |made| made.is_owned() && made.as_ref() == LONG.as_bytes()
+  );
+
+  // Default policy (`String` / `Vec<u8>`) reads under `Global` and answers `OutOfMemory`.
+  for n in 0..=1 {
+    let (made, _) = heap_granting(n, || {
+      <CowerCow<'static, str> as Decode<'_, Brina, StringMarker>>::decode(
+        &mut Reader::new(text_wire),
+        &mut DecodeCx::new(&context),
+      )
+    });
+    if n == 0 {
+      assert_eq!(
+        made.err().map(|error| error.kind()),
+        Some(DecodeErrorKind::OutOfMemory)
+      );
+    } else {
+      let value = made.expect("decoded");
+      assert!(value.is_owned() && value.as_ref() == LONG);
+    }
+
+    let (made, _) = heap_granting(n, || {
+      <CowerCow<'static, [u8]> as Decode<'_, Brina, BytesMarker>>::decode(
+        &mut Reader::new(bytes_wire),
+        &mut DecodeCx::new(&context),
+      )
+    });
+    if n == 0 {
+      assert_eq!(
+        made.err().map(|error| error.kind()),
+        Some(DecodeErrorKind::OutOfMemory)
+      );
+    } else {
+      let value = made.expect("decoded");
+      assert!(value.is_owned() && value.as_ref() == LONG.as_bytes());
+    }
+  }
+}
+
+/// Decoding a `packvec::Vec<T, S, A>` list makes exactly one allocation request across element
+/// alignments and lengths, guarding the `header_room` tail-capacity estimate against private
+/// header growth in newer `packvec` releases.
+#[cfg(target_has_atomic = "ptr")]
+#[test]
+fn packvec_header_room_one_request_per_alignment() {
+  #[repr(C)]
+  #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+  struct Odd3([u8; 3]);
+
+  #[repr(C, align(8))]
+  #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+  struct Align8(u8);
+
+  #[repr(C, align(16))]
+  #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+  struct Align16(u8);
+
+  #[repr(C, align(32))]
+  #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+  struct Align32(u8);
+
+  macro_rules! byte_element {
+    ($ty:ty, |$v:ident| $to:expr, |$b:ident| $from:expr) => {
+      impl Encode<Brina, SingleOf<u8>> for $ty {
+        fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+          let $v = self;
+          let byte: u8 = $to;
+          <u8 as Encode<Brina, SingleOf<u8>>>::encoded_len(&byte, cx)
+        }
+
+        fn encode(
+          &self,
+          out: &mut Out<'_>,
+          cx: &mut WriteCx<'_, Brina>,
+        ) -> Result<(), EncodeError> {
+          let $v = self;
+          let byte: u8 = $to;
+          <u8 as Encode<Brina, SingleOf<u8>>>::encode(&byte, out, cx)
+        }
+      }
+
+      impl<'de, A> Decode<'de, Brina, SingleOf<u8>, A> for $ty {
+        fn decode(
+          r: &mut Reader<'de>,
+          cx: &mut DecodeCx<'_, Brina, A>,
+        ) -> Result<Self, DecodeError> {
+          let $b = <u8 as Decode<'de, Brina, SingleOf<u8>, A>>::decode(r, cx)?;
+          Ok($from)
+        }
+      }
+    };
+  }
+
+  byte_element!(Odd3, |v| v.0[0], |b| Odd3([
+    b,
+    b.wrapping_add(1),
+    b.wrapping_add(2)
+  ]));
+  byte_element!(Align8, |v| v.0, |b| Align8(b));
+  byte_element!(Align16, |v| v.0, |b| Align16(b));
+  byte_element!(Align32, |v| v.0, |b| Align32(b));
+
+  const {
+    assert!(align_of::<u8>() == 1 && size_of::<u8>() == 1);
+    assert!(align_of::<Odd3>() == 1 && size_of::<Odd3>() == 3);
+    assert!(align_of::<u16>() == 2 && size_of::<u16>() == 2);
+    assert!(align_of::<u32>() == 4 && size_of::<u32>() == 4);
+    assert!(align_of::<Align8>() == 8);
+    assert!(align_of::<Align16>() == 16);
+    assert!(align_of::<Align32>() == 32);
+  }
+
+  fn check_one<T, M, S>(sample: T)
+  where
+    T: Copy + core::fmt::Debug + PartialEq + Send + Sync + Encode<Brina, M>,
+    T: for<'de> Decode<'de, Brina, M, Global>,
+    T: for<'de, 'a> Decode<'de, Brina, M, &'a Arena>,
+    T: for<'de, 'a> Decode<'de, Brina, M, Wide<'a, 3>>,
+    M: Wire<Brina>,
+    S: packvec::InlineSize,
+  {
+    let context = Context::default();
+    let lengths: &[usize] = if cfg!(miri) {
+      &[1, 2, 3, 5, 7, 16]
+    } else {
+      &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+    };
+    let mut slot = [MaybeUninit::uninit(); 512];
+    for &len in lengths {
+      let expected = vec![sample; len];
+      let wire = written::<ListMarker<M>>(&expected, &mut slot);
+
+      let arena = Arena::granting(1);
+      without_heap(|| {
+        let cx = &mut DecodeCx::<Brina, _>::new_in(&context, &arena);
+        let list = <packvec::Vec<T, S, &Arena> as Decode<'_, Brina, ListMarker<M>, _>>::decode(
+          &mut Reader::new(wire),
+          cx,
+        )
+        .expect("one request in &Arena");
+        assert_eq!(list.as_slice(), expected.as_slice());
+        let cloned = list.clone();
+        drop(cloned);
+        drop(list);
+      });
+      assert_eq!(arena.asked(), 1);
+      assert!(arena.is_even());
+
+      let wide_arena = Arena::granting(1);
+      without_heap(|| {
+        let cx = &mut DecodeCx::<Brina, _>::new_in(&context, Wide(&wide_arena, [0; 3]));
+        let list =
+          <packvec::Vec<T, S, Wide<'_, 3>> as Decode<'_, Brina, ListMarker<M>, _>>::decode(
+            &mut Reader::new(wire),
+            cx,
+          )
+          .expect("one request in Wide");
+        assert_eq!(list.as_slice(), expected.as_slice());
+        let cloned = list.clone();
+        drop(cloned);
+        drop(list);
+      });
+      assert_eq!(wide_arena.asked(), 1);
+      assert!(wide_arena.is_even());
+
+      let (made, asked) = heap_granting(1, || {
+        <packvec::Vec<T, S> as Decode<'_, Brina, ListMarker<M>>>::decode(
+          &mut Reader::new(wire),
+          &mut DecodeCx::new(&context),
+        )
+      });
+      let list = made.expect("one request in Global");
+      assert_eq!(asked, 1);
+      assert_eq!(list.as_slice(), expected.as_slice());
+    }
+  }
+
+  macro_rules! check_type {
+    ($ty:ty, $marker:ty, $sample:expr) => {
+      check_one::<$ty, $marker, U32>($sample);
+      check_one::<$ty, $marker, U16>($sample);
+    };
+  }
+
+  check_type!(u8, <u8 as Encodable<Brina>>::Element, 7_u8);
+  check_type!(Odd3, SingleOf<u8>, Odd3([7, 8, 9]));
+  check_type!(u16, <u16 as Encodable<Brina>>::Element, 7_u16);
+  check_type!(u32, <u32 as Encodable<Brina>>::Element, 7_u32);
+  check_type!(u64, <u64 as Encodable<Brina>>::Element, 7_u64);
+  check_type!(Align8, SingleOf<u8>, Align8(7));
+  check_type!(Align16, SingleOf<u8>, Align16(7));
+  check_type!(Align32, SingleOf<u8>, Align32(7));
+}

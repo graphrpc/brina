@@ -13,7 +13,8 @@
 //! | `4n + 3` | of an interface, by type | the ids of `n` types in ascending order, each a varint of 32 bits: its distance from the one before it, and the first from 0. Then the selector for every type that is not named, and one for each of the `n` |
 //!
 //! No rule asks how many fields a message has. So what is wanted has one encoding under every version
-//! of a schema that can name it, and every reader refuses the same bytes, whatever it knows.
+//! of a schema that can name it, and every reader refuses the same forms, whatever it knows; one
+//! that knows a field to be a leaf refuses a part of it as well.
 
 #[cfg(not(any(feature = "std", feature = "alloc")))]
 use core::marker::PhantomData;
@@ -118,15 +119,16 @@ pub trait ReadSelector<A: Allocator + Clone = Global>: WireSelector {
 }
 
 mod sealed {
-  pub trait Sealed {}
+  /// `Self` is `T`: the one impl says so, and nobody else can write one.
+  pub trait Sealed<T> {}
 
-  impl<A: crate::alloc::Allocator + Clone> Sealed for A {}
+  impl<A: crate::alloc::Allocator + Clone> Sealed<A> for A {}
 }
 
 /// Type-equality witness (`Self == T`) used by [`message_selector!`](crate::message_selector)
 /// when reading a field whose held storage fixes its allocator.
 #[doc(hidden)]
-pub trait SameAlloc<T: Allocator + Clone>: sealed::Sealed + Allocator + Clone {
+pub trait SameAlloc<T: Allocator + Clone>: sealed::Sealed<T> + Allocator + Clone {
   /// Reads a field's selector into `held` using `T`'s [`ReadSelector`] implementation.
   ///
   /// # Errors

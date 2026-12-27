@@ -85,8 +85,7 @@ fn room<T, A: Allocator>(alloc: A) -> Result<Box<MaybeUninit<T>, A>, AllocError>
 }
 
 /// Puts `value` into the `room` that a `T` has left. It stands there where the two types are laid
-/// out alike, and otherwise in room from the same allocator, for which the old one is given back
-/// first.
+/// out alike, and otherwise in room from a clone of it, for which the old one is given back first.
 ///
 /// So a value is taken out of its box with `Box::take`, made into another one by whatever can fail,
 /// and put back here. If something fails on the way, the room is dropped, and with it given back.

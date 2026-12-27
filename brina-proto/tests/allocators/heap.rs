@@ -103,7 +103,9 @@ pub struct Arena {
 }
 
 impl Arena {
-  const ALIGN: usize = 16;
+  /// At least the largest alignment a test asks for, so Miri's symbolic alignment check sees the
+  /// backing allocation aligned to every block handed out from it.
+  const ALIGN: usize = 64;
 
   pub fn new() -> Self {
     Self::granting(usize::MAX)

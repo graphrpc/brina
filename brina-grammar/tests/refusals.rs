@@ -974,7 +974,7 @@ fn row_01_the_words_of_a_type() {
     "#[brina(«bogus»)] struct S {}",
     &[
       "unknown word `bogus`. A type takes: `flavors`, `lazy`, `unknown_inline`, `crate`, `id`, \
-       `repr`, `reserved`, `keep_source`, `interface` and `implementors`",
+       `repr`, `reserved`, `keep_source`, `interface`, `implementors`, `allocator` and `needs`",
     ],
   );
   let entries = [word("lazy", 7, Value::Bare)];
@@ -1450,4 +1450,218 @@ fn words_nest_no_deeper_than_a_type() {
   let words = format!("tag = 1, {}{}", "list(".repeat(40), ")".repeat(40));
   let error = common::parse_src(&one(&words, "u32")).expect_err("too deep");
   assert_eq!(error.to_string(), "the words nest too deeply");
+}
+
+#[test]
+fn allocator_and_needs_refusals() {
+  let wrong_alloc = "`allocator` takes nothing, a type parameter, or a path: `allocator`, \
+                     `allocator = A`, or `allocator = some::Lane`";
+  let wrong_needs = "`needs` takes types in parentheses: `needs(User, Post)`";
+  let alloc_on_enum = "`allocator` is for a type that may hold memory, and an enum is read under \
+                       every allocator already";
+  let needs_on_enum = "`needs(..)` carries allocator bounds forward, and an enum is read under \
+                       every allocator already";
+  let needs_without = "`needs(..)` carries allocator bounds forward: write `allocator` or \
+                       `allocator = A` beside it";
+  let needs_fixed = "`needs(..)` carries bounds over an allocator parameter, and this type names \
+                     a fixed allocator";
+
+  // Duplicate `allocator` or `needs` is refused at the second word.
+  check(
+    "#[brina(allocator, «allocator»)] struct S {}",
+    &["`allocator` stands twice"],
+  );
+  check(
+    "#[brina(allocator = A)] #[brina(«allocator» = B)] struct S<A, B> { #[brina(tag = 1)] x: Vec<u32, A> }",
+    &["`allocator` stands twice"],
+  );
+  check(
+    "#[brina(allocator, needs(Url), «needs»(Other))] struct S { #[brina(tag = 1)] u: Url }",
+    &["`needs` stands twice"],
+  );
+  check(
+    "#[brina(allocator, needs(Url))] #[brina(«needs»(Other))] struct S { #[brina(tag = 1)] u: Url }",
+    &["`needs` stands twice"],
+  );
+
+  // Wrong value shapes on `allocator` (one error per mistake, no cascading on `needs`).
+  for bad in [
+    "«allocator» = 1",
+    "«allocator» = \"A\"",
+    "«allocator»()",
+    "«allocator»(A)",
+    "«allocator»(1)",
+  ] {
+    check(&format!("#[brina({bad})] struct S<A> {{}}"), &[wrong_alloc]);
+  }
+  check(
+    "#[brina(«allocator» = 1, needs(Url))] struct S { #[brina(tag = 1)] u: Url }",
+    &[wrong_alloc],
+  );
+  check(
+    "#[brina(allocator «=»)] struct S {}",
+    &["expected a value: a number, a string, a word or a path"],
+  );
+
+  // `allocator` and `needs` on an enum.
+  check(
+    "#[brina(«allocator»)] enum E { #[brina(number = 0)] A }",
+    &[alloc_on_enum],
+  );
+  check(
+    "#[brina(«allocator» = A)] enum E<A> { #[brina(number = 0)] A }",
+    &[alloc_on_enum],
+  );
+  check(
+    "#[brina(«needs»(Url))] enum E { #[brina(number = 0)] A }",
+    &[needs_on_enum],
+  );
+  check(
+    "#[brina(«allocator», «needs»(Url))] enum E {}",
+    &[alloc_on_enum, needs_on_enum],
+  );
+
+  // `allocator = A` where no kept field or union member mentions `A`.
+  let unused_field =
+    "no field takes memory from `A`. Take the parameter away, and write `#[brina(allocator)]`";
+  let unused_member =
+    "no member takes memory from `A`. Take the parameter away, and write `#[brina(allocator)]`";
+  check("#[brina(allocator = «A»)] struct S<A> {}", &[unused_field]);
+  check(
+    "#[brina(allocator = «A»)] struct S<A> { #[brina(tag = 1)] id: u32 }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct S<A> { #[brina(tag = 1)] id: u32, #[brina(skip)] m: PhantomData<A> }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct S<A> { #[brina(tag = 1)] x: Vec<u32, my::A> }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct S<A> { #[brina(tag = 1)] x: buf!(my::A) }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct M<A> { \
+     #[brina(tag = 1)] data: [u8; SIZES.A], \
+     #[brina(skip)] marker: core::marker::PhantomData<A> }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct M<A> { #[brina(tag = 1)] data: [u8; Sizes { A: 4 }.A] }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct M<A> { #[brina(tag = 1)] data: [u8; foo.A()] }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct M<A> { \
+     #[brina(tag = 1)] data: [u8; { type A = u16; core::mem::size_of::<A>() }] }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct M<A> { #[brina(tag = 1)] data: [u8; stringify!('A).len()] }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct M<A> { #[brina(tag = 1)] data: buf!('A) }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] struct M<A> { #[brina(tag = 1)] data: buf!(SIZES.A) }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(interface, allocator = «A», implementors(Foo<A>))] struct N<A> { #[brina(tag = 1)] id: u64 }",
+    &[unused_field],
+  );
+  check(
+    "#[brina(allocator = «A»)] enum U<A> { #[brina(number = 1)] First(Foo) }",
+    &[unused_member],
+  );
+  check(
+    "#[brina(allocator = «A»)] #[non_exhaustive] enum U<A> { #[brina(unknown)] Unknown(u32, Bytes) }",
+    &[unused_member],
+  );
+
+  // `needs(..)` without `allocator` or beside a fixed allocator.
+  check(
+    "#[brina(«needs»(Url))] struct S { #[brina(tag = 1)] u: Url }",
+    &[needs_without],
+  );
+  check("#[brina(«needs»())] struct S {}", &[needs_without]);
+  check(
+    "#[brina(allocator = Lane, «needs»(Url))] struct S { #[brina(tag = 1)] u: Url }",
+    &[needs_fixed],
+  );
+  check(
+    "#[brina(allocator = crate::Lane, «needs»(Url))] struct S { #[brina(tag = 1)] u: Url }",
+    &[needs_fixed],
+  );
+
+  // Wrong value shapes and invalid items in `needs(..)`.
+  for bad in ["«needs»", "«needs» = Url", "«needs»()", "«needs»(1)"] {
+    check(
+      &format!("#[brina(allocator, {bad})] struct S {{}}"),
+      &[wrong_needs],
+    );
+  }
+  check(
+    "#[brina(allocator, needs(Url, «1»))] struct S {}",
+    &["expected a value: a number, a string, a word or a path"],
+  );
+
+  // Bare type parameters inside `needs(..)`.
+  check(
+    "#[brina(allocator = A, needs(«T»))] struct S<T, A> { #[brina(tag = 1)] x: Vec<T, A> }",
+    &[
+      "`T` is a type parameter. `needs(..)` names concrete field types, not parameters of this type",
+    ],
+  );
+  check(
+    "#[brina(allocator = A, needs(«A»))] struct S<A> { #[brina(tag = 1)] x: Vec<u32, A> }",
+    &[
+      "`A` is a type parameter. `needs(..)` names concrete field types, not parameters of this type",
+    ],
+  );
+  check(
+    "#[brina(allocator = A, needs(«T»::NonNull))] struct S<T, A> { #[brina(tag = 1)] x: Vec<T, A> }",
+    &[
+      "`T` is a type parameter. `needs(..)` names concrete field types, not parameters of this type",
+    ],
+  );
+  check(
+    "#[brina(allocator, needs(«r#A»))] struct S<A> { #[brina(tag = 1)] x: u32 }",
+    &[
+      "`A` is a type parameter. `needs(..)` names concrete field types, not parameters of this type",
+    ],
+  );
+  check(
+    "#[brina(allocator, needs(«r#T»::r#NonNull))] struct S<T> { #[brina(tag = 1)] x: u32 }",
+    &[
+      "`T` is a type parameter. `needs(..)` names concrete field types, not parameters of this type",
+    ],
+  );
+  check(
+    "#[brina(allocator = «r#A»)] struct S<A> { #[brina(tag = 1)] x: u32 }",
+    &[unused_field],
+  );
+
+  // Schema `type_words` rejects `allocator` and `needs` as unknown words.
+  for name in ["allocator", "needs"] {
+    let entries = [word(name, 7, Value::Bare)];
+    assert_eq!(
+      schema_type(ItemKind::Message, &entries),
+      [(
+        7,
+        format!(
+          "unknown word `{name}`. A type takes: `reserved`, `unknownInline`, `keepSource`, `repr` \
+           and `nonExhaustive`"
+        )
+      )]
+    );
+  }
 }

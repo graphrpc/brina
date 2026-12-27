@@ -92,7 +92,7 @@ pub trait PartialBody<S>: Body {
 }
 
 /// A message through a selector. It is a [`Body`], so every entry point takes it:
-/// `to_vec(&Projection::new(&user, &sel), &context)`.
+/// `to_vec(&Projection::new(&user, &sel), &context)` (or `encode` without a heap).
 #[derive(Debug)]
 pub struct Projection<'m, T: ?Sized, S> {
   message: &'m T,
@@ -424,12 +424,16 @@ fn two_bodies(r: &Reader<'_>) -> DecodeError {
 /// A line that reads can name the allocator that the message is read under, with `in`. Without it
 /// that is the default one. Where the parameter for it is none of the message's own, as with one
 /// that owns no memory, it stands behind `for`. No impl that writes may have it. If there are
-/// generics in front of it, they end with a comma.
+/// generics in front of it, they end with a comma. Predicates that name a `for` parameter stand in
+/// `where [..]` directly after `for [..]`, and apply only to the `Shape`, `Decode`, and
+/// `PartialDecode` impls; a trailing `where [..]` applies to every generated impl, including
+/// `Encode` and `PartialEncode`.
 ///
 /// | Line | From | It writes |
 /// |---|---|---|
 /// | `message` | the message | `Encodable`, and what `write` does |
-/// | `shapes` | the lifetime of the input, the message, and its three other shapes | `Shape`, and what the lines below do for all of them |
+/// | `shapes` | the lifetime of the input, the message, and its three other shapes | `Shape`, `read` for the message, `read_part` for its partial shape, and `write` for all three other shapes |
+/// | `shape` | the same | `Shape` alone |
 /// | `write` | `Body` and `PartialBody` | `Encode` and `PartialEncode` |
 /// | `read` | the lifetime of the input, and `DecodeBody` | `Decode` |
 /// | `read_part` | the same, and `PartialDecodeBody` | `PartialDecode` |
@@ -468,52 +472,139 @@ macro_rules! brina_codec {
   };
   (
     shapes [$($generics:tt)*] $a:lifetime
-      $message:ty = $part:ty, $lent:ty, $lent_part:ty;
+      $message:ty = $part:ty, $lent:ty, $lent_part:ty $(where [$($where:tt)*])?;
     $($rest:tt)*
   ) => {
     $crate::brina_codec! {
-      shapes [$($generics)*] in $crate::alloc::Global: $a $message = $part, $lent, $lent_part;
+      shapes [$($generics)*] in $crate::alloc::Global: $a $message = $part, $lent, $lent_part $(where [$($where)*])?;
       $($rest)*
     }
   };
   (
-    shapes [$($generics:tt)*] $(for [$($reader:tt)*])? in $alloc:ty: $a:lifetime
-      $message:ty = $part:ty, $lent:ty, $lent_part:ty;
-    $($rest:tt)*
-  ) => {
-    $crate::brina_codec! {
-      @shape [$($generics)*] $(for [$($reader)*])? in $alloc: $a $message = $part, $lent, $lent_part;
-      read [$a, $($generics)*] for [$($($reader)*)?] in $alloc: $a $message as $message;
-      write [$($generics)*] $part as $message;
-      read_part [$a, $($generics)*] for [$($($reader)*)?] in $alloc: $a $part as $message;
-      write [$a, $($generics)*] $lent as $message;
-      write [$a, $($generics)*] $lent_part as $message;
-      $($rest)*
-    }
-  };
-  (
-    shapes [$($generics:tt)*] $(for [$($reader:tt)*])? in $alloc:ty: $a:lifetime
+    shapes [$($generics:tt)*] $a:lifetime
       $message:ty = $part:ty, $lent:ty, $lent_part:ty
-      as [$($sel:tt)*] $marker:ty;
+      as [$($sel:tt)*] $marker:ty $(where [$($where:tt)*])?;
     $($rest:tt)*
   ) => {
     $crate::brina_codec! {
-      @shape [$($generics)*] $(for [$($reader)*])? in $alloc: $a $message = $part, $lent, $lent_part;
-      read [$a, $($generics)*] for [$($($reader)*)?] in $alloc: $a $message as $message;
-      write [$($generics)* $($sel)*] $part as $marker;
-      read_part [$a, $($generics)* $($sel)*] for [$($($reader)*)?] in $alloc: $a $part as $marker;
-      write [$a, $($generics)* $($sel)*] $lent as $marker;
-      write [$a, $($generics)* $($sel)*] $lent_part as $marker;
+      shapes [$($generics)*] in $crate::alloc::Global: $a $message = $part, $lent, $lent_part
+        as [$($sel)*] $marker $(where [$($where)*])?;
       $($rest)*
     }
   };
   (
-    @shape [$($generics:tt)*] $(for [$($reader:tt)*])? in $alloc:ty: $a:lifetime
-      $message:ty = $part:ty, $lent:ty, $lent_part:ty;
+    shapes [$($generics:tt)*] $(for [$($reader:tt)*] $(where [$($reader_where:tt)*])?)? in $alloc:ty: $a:lifetime
+      $message:ty = $part:ty, $lent:ty, $lent_part:ty $(where [$($where:tt)*])?;
     $($rest:tt)*
   ) => {
-    impl<$($generics)* $($($reader)*)?> $crate::shape::Shape<$crate::brina::Brina, $alloc>
+    $crate::brina_codec! {
+      @join_where [] [$($($where)*)?] [$($($($reader_where)*)?)?] => {
+        @shapes_expanded [$($generics)*] [$($($reader)*)?] in $alloc: $a
+          $message = $part, $lent, $lent_part
+          as [] $message,
+          shared [$($($where)*)?],
+      };
+      $($rest)*
+    }
+  };
+  (
+    shapes [$($generics:tt)*] $(for [$($reader:tt)*] $(where [$($reader_where:tt)*])?)? in $alloc:ty: $a:lifetime
+      $message:ty = $part:ty, $lent:ty, $lent_part:ty
+      as [$($sel:tt)*] $marker:ty $(where [$($where:tt)*])?;
+    $($rest:tt)*
+  ) => {
+    $crate::brina_codec! {
+      @join_where [] [$($($where)*)?] [$($($($reader_where)*)?)?] => {
+        @shapes_expanded [$($generics)*] [$($($reader)*)?] in $alloc: $a
+          $message = $part, $lent, $lent_part
+          as [$($sel)*] $marker,
+          shared [$($($where)*)?],
+      };
+      $($rest)*
+    }
+  };
+  (
+    @join_where [] [$($a:tt)*] [] => { $($head:tt)* };
+    $($rest:tt)*
+  ) => {
+    $crate::brina_codec! { $($head)* where [$($a)*]; $($rest)* }
+  };
+  (
+    @join_where [] [] [$($b:tt)+] => { $($head:tt)* };
+    $($rest:tt)*
+  ) => {
+    $crate::brina_codec! { $($head)* where [$($b)+]; $($rest)* }
+  };
+  (
+    @join_where [$($acc:tt)*] [,] [$($b:tt)+] => { $($head:tt)* };
+    $($rest:tt)*
+  ) => {
+    $crate::brina_codec! { $($head)* where [$($acc)*, $($b)+]; $($rest)* }
+  };
+  (
+    @join_where [$($acc:tt)*] [$last:tt] [$($b:tt)+] => { $($head:tt)* };
+    $($rest:tt)*
+  ) => {
+    $crate::brina_codec! { $($head)* where [$($acc)* $last, $($b)+]; $($rest)* }
+  };
+  (
+    @join_where [$($acc:tt)*] [$first:tt $($more:tt)+] [$($b:tt)+] => { $($head:tt)* };
+    $($rest:tt)*
+  ) => {
+    $crate::brina_codec! {
+      @join_where [$($acc)* $first] [$($more)+] [$($b)+] => { $($head)* };
+      $($rest)*
+    }
+  };
+  (
+    @shapes_expanded [$($generics:tt)*] [$($reader:tt)*] in $alloc:ty: $a:lifetime
+      $message:ty = $part:ty, $lent:ty, $lent_part:ty
+      as [$($sel:tt)*] $marker:ty,
+      shared [$($shared:tt)*],
+      where [$($read_where:tt)*];
+    $($rest:tt)*
+  ) => {
+    $crate::brina_codec! {
+      @shape_impl [$($generics)*] [$($reader)*] in $alloc: $a $message = $part, $lent, $lent_part where [$($read_where)*];
+      @read_impl [$a, $($generics)*] [$($reader)*] in $alloc: $a $message as $message where [$($read_where)*];
+      write [$($generics)* $($sel)*] $part as $marker where [$($shared)*];
+      @read_part_impl [$a, $($generics)* $($sel)*] [$($reader)*] in $alloc: $a $part as $marker where [$($read_where)*];
+      write [$a, $($generics)* $($sel)*] $lent as $marker where [$($shared)*];
+      write [$a, $($generics)* $($sel)*] $lent_part as $marker where [$($shared)*];
+      $($rest)*
+    }
+  };
+  (
+    shape [$($generics:tt)*] $a:lifetime
+      $message:ty = $part:ty, $lent:ty, $lent_part:ty $(where [$($where:tt)*])?;
+    $($rest:tt)*
+  ) => {
+    $crate::brina_codec! {
+      shape [$($generics)*] in $crate::alloc::Global: $a $message = $part, $lent, $lent_part $(where [$($where)*])?;
+      $($rest)*
+    }
+  };
+  (
+    shape [$($generics:tt)*] $(for [$($reader:tt)*] $(where [$($reader_where:tt)*])?)? in $alloc:ty: $a:lifetime
+      $message:ty = $part:ty, $lent:ty, $lent_part:ty $(where [$($where:tt)*])?;
+    $($rest:tt)*
+  ) => {
+    $crate::brina_codec! {
+      @join_where [] [$($($where)*)?] [$($($($reader_where)*)?)?] => {
+        @shape_impl [$($generics)*] [$($($reader)*)?] in $alloc: $a $message = $part, $lent, $lent_part
+      };
+      $($rest)*
+    }
+  };
+  (
+    @shape_impl [$($generics:tt)*] [$($reader:tt)*] in $alloc:ty: $a:lifetime
+      $message:ty = $part:ty, $lent:ty, $lent_part:ty where [$($where:tt)*];
+    $($rest:tt)*
+  ) => {
+    impl<$($generics)* $($reader)*> $crate::shape::Shape<$crate::brina::Brina, $alloc>
       for $message
+    where
+      $($where)*
     {
       type Ref<$a>
         = $lent
@@ -617,11 +708,12 @@ macro_rules! brina_codec {
 
     $crate::brina_codec! { $($rest)* }
   };
-  (write [$($generics:tt)*] $shape:ty as $message:ty; $($rest:tt)*) => {
+  (write [$($generics:tt)*] $shape:ty as $message:ty $(where [$($where:tt)*])?; $($rest:tt)*) => {
     // `shapes` gives the lifetime of the input to each of these, and an impl can name it once alone.
     #[allow(single_use_lifetimes)]
     impl<$($generics)*>
       $crate::codec::Encode<$crate::brina::Brina, $crate::marker::ObjectMarker<$message>> for $shape
+    $(where $($where)*)?
     {
       fn encoded_len(
         &self,
@@ -643,6 +735,7 @@ macro_rules! brina_codec {
     impl<$($generics)*>
       $crate::codec::PartialEncode<$crate::brina::Brina, $crate::marker::ObjectMarker<$message>>
       for $shape
+    $(where $($where)*)?
     {
       fn partial_encoded_len(
         &self,
@@ -666,25 +759,39 @@ macro_rules! brina_codec {
 
     $crate::brina_codec! { $($rest)* }
   };
-  (read [$($generics:tt)*] $de:lifetime $shape:ty as $message:ty; $($rest:tt)*) => {
+  (read [$($generics:tt)*] $de:lifetime $shape:ty as $message:ty $(where [$($where:tt)*])?; $($rest:tt)*) => {
     $crate::brina_codec! {
-      read [$($generics)*] in $crate::alloc::Global: $de $shape as $message;
+      read [$($generics)*] in $crate::alloc::Global: $de $shape as $message $(where [$($where)*])?;
       $($rest)*
     }
   };
   (
-    read [$($generics:tt)*] $(for [$($reader:tt)*])? in $alloc:ty: $de:lifetime
-      $shape:ty as $message:ty;
+    read [$($generics:tt)*] $(for [$($reader:tt)*] $(where [$($reader_where:tt)*])?)? in $alloc:ty: $de:lifetime
+      $shape:ty as $message:ty $(where [$($where:tt)*])?;
+    $($rest:tt)*
+  ) => {
+    $crate::brina_codec! {
+      @join_where [] [$($($where)*)?] [$($($($reader_where)*)?)?] => {
+        @read_impl [$($generics)*] [$($($reader)*)?] in $alloc: $de $shape as $message
+      };
+      $($rest)*
+    }
+  };
+  (
+    @read_impl [$($generics:tt)*] [$($reader:tt)*] in $alloc:ty: $de:lifetime
+      $shape:ty as $message:ty where [$($where:tt)*];
     $($rest:tt)*
   ) => {
     #[allow(single_use_lifetimes)]
-    impl<$($generics)* $($($reader)*)?>
+    impl<$($generics)* $($reader)*>
       $crate::codec::Decode<
         $de,
         $crate::brina::Brina,
         $crate::marker::ObjectMarker<$message>,
         $alloc,
       > for $shape
+    where
+      $($where)*
     {
       fn decode(
         r: &mut $crate::brina::Reader<$de>,
@@ -706,25 +813,39 @@ macro_rules! brina_codec {
 
     $crate::brina_codec! { $($rest)* }
   };
-  (read_part [$($generics:tt)*] $de:lifetime $shape:ty as $message:ty; $($rest:tt)*) => {
+  (read_part [$($generics:tt)*] $de:lifetime $shape:ty as $message:ty $(where [$($where:tt)*])?; $($rest:tt)*) => {
     $crate::brina_codec! {
-      read_part [$($generics)*] in $crate::alloc::Global: $de $shape as $message;
+      read_part [$($generics)*] in $crate::alloc::Global: $de $shape as $message $(where [$($where)*])?;
       $($rest)*
     }
   };
   (
-    read_part [$($generics:tt)*] $(for [$($reader:tt)*])? in $alloc:ty: $de:lifetime
-      $shape:ty as $message:ty;
+    read_part [$($generics:tt)*] $(for [$($reader:tt)*] $(where [$($reader_where:tt)*])?)? in $alloc:ty: $de:lifetime
+      $shape:ty as $message:ty $(where [$($where:tt)*])?;
+    $($rest:tt)*
+  ) => {
+    $crate::brina_codec! {
+      @join_where [] [$($($where)*)?] [$($($($reader_where)*)?)?] => {
+        @read_part_impl [$($generics)*] [$($($reader)*)?] in $alloc: $de $shape as $message
+      };
+      $($rest)*
+    }
+  };
+  (
+    @read_part_impl [$($generics:tt)*] [$($reader:tt)*] in $alloc:ty: $de:lifetime
+      $shape:ty as $message:ty where [$($where:tt)*];
     $($rest:tt)*
   ) => {
     #[allow(single_use_lifetimes)]
-    impl<$($generics)* $($($reader)*)?>
+    impl<$($generics)* $($reader)*>
       $crate::codec::PartialDecode<
         $de,
         $crate::brina::Brina,
         $crate::marker::ObjectMarker<$message>,
         $alloc,
       > for $shape
+    where
+      $($where)*
     {
       fn partial_decode(
         r: &mut $crate::brina::Reader<$de>,
