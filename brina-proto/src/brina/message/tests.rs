@@ -804,12 +804,234 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
       Ping = PartialPing, PingRef<'a>, PartialPingRef<'a>;
   }
 
-  fn assert_shape<A: Allocator + Clone>()
-  where
-    Ping: Shape<Brina, A>,
-  {
+  // Exercise the remaining four macro forms using phantom-tagged wrappers over `Ping`:
+  // 1) default-allocator `shapes` with trailing `where`;
+  // 2) default-allocator `shape`;
+  // 3) standalone `shape` with `for [..] where [..]` + trailing `where`;
+  // 4) standalone `read` and `read_part` with `for [..] where [..]` + trailing `where`.
+  macro_rules! ping_wrapper {
+    ($name:ident, $part:ident, $ref_ty:ident, $part_ref:ident) => {
+      #[derive(Debug, Clone, PartialEq, Eq)]
+      struct $name<T>(Ping, core::marker::PhantomData<T>);
+      #[derive(Debug, Clone, PartialEq, Eq)]
+      struct $part<T>(PartialPing, core::marker::PhantomData<T>);
+      #[derive(Debug, Clone)]
+      struct $ref_ty<'a, T>(PingRef<'a>, core::marker::PhantomData<T>);
+      #[derive(Debug, Clone)]
+      struct $part_ref<'a, T>(PartialPingRef<'a>, core::marker::PhantomData<T>);
+
+      impl<T> Selectable for $name<T> {
+        type Selector = PingSelector;
+        type Null = Never;
+      }
+      impl<T> Message for $name<T> {
+        type Index = PingIndex;
+        const NAME: &'static str = stringify!($name);
+        const TAGS: &'static [u32] = ascending(&[1]);
+        fn selects(sel: &Self::Selector, field: PingIndex) -> bool {
+          sel.contains(field)
+        }
+      }
+      impl<T> OwnedShape for $name<T> {
+        type Partial = $part<T>;
+        type PartialValue = $part<T>;
+      }
+      impl<T, A> Complete<A> for $name<T> {
+        fn into_partial(self, budget: &mut Budget<A>) -> Result<$part<T>, CompleteError> {
+          Ok($part(
+            self.0.into_partial(budget)?,
+            core::marker::PhantomData,
+          ))
+        }
+        fn into_partial_value(
+          self,
+          budget: &mut Budget<A>,
+        ) -> Result<Option<$part<T>>, CompleteError> {
+          Complete::into_partial(self, budget).map(Some)
+        }
+        fn complete(partial: $part<T>, budget: &mut Budget<A>) -> Result<Self, CompleteError> {
+          Ok(Self(
+            Ping::complete(partial.0, budget)?,
+            core::marker::PhantomData,
+          ))
+        }
+        fn complete_value(
+          partial: $part<T>,
+          budget: &mut Budget<A>,
+        ) -> Result<Self, CompleteError> {
+          Self::complete(partial, budget)
+        }
+      }
+      impl<T> Keep<PingSelector> for $part<T> {
+        fn keep(&mut self, sel: &PingSelector) -> Result<(), crate::error::Edited> {
+          self.0.keep(sel)
+        }
+      }
+      impl<T> Keep<PingSelector> for $part_ref<'_, T> {
+        fn keep(&mut self, sel: &PingSelector) -> Result<(), crate::error::Edited> {
+          self.0.keep(sel)
+        }
+      }
+      impl<T> Whole for $name<T> {
+        type Selector = PingSelector;
+      }
+      impl<T> WriteFields<PingSelector> for $name<T> {
+        fn write_fields<P: crate::brina::Pass>(
+          &self,
+          sel: &PingSelector,
+          to: &mut P,
+        ) -> Result<(), P::Stop> {
+          self.0.write_fields(sel, to)
+        }
+      }
+      impl<T> Whole for $part<T> {
+        type Selector = PingSelector;
+      }
+      impl<T> WriteFields<PingSelector> for $part<T> {
+        fn write_fields<P: crate::brina::Pass>(
+          &self,
+          sel: &PingSelector,
+          to: &mut P,
+        ) -> Result<(), P::Stop> {
+          self.0.write_fields(sel, to)
+        }
+      }
+      impl<T> Whole for $ref_ty<'_, T> {
+        type Selector = PingSelector;
+      }
+      impl<T> WriteFields<PingSelector> for $ref_ty<'_, T> {
+        fn write_fields<P: crate::brina::Pass>(
+          &self,
+          sel: &PingSelector,
+          to: &mut P,
+        ) -> Result<(), P::Stop> {
+          self.0.write_fields(sel, to)
+        }
+      }
+      impl<T> Whole for $part_ref<'_, T> {
+        type Selector = PingSelector;
+      }
+      impl<T> WriteFields<PingSelector> for $part_ref<'_, T> {
+        fn write_fields<P: crate::brina::Pass>(
+          &self,
+          sel: &PingSelector,
+          to: &mut P,
+        ) -> Result<(), P::Stop> {
+          self.0.write_fields(sel, to)
+        }
+      }
+      impl<'de, T, A> DecodeBody<'de, A> for $name<T> {
+        fn decode_body(
+          r: &mut Reader<'de>,
+          cx: &mut DecodeCx<'_, Brina, A>,
+        ) -> Result<Self, DecodeError> {
+          Ok(Self(Ping::decode_body(r, cx)?, core::marker::PhantomData))
+        }
+      }
+      impl<'de, T, A> PartialDecodeBody<'de, PingSelector, A> for $part<T> {
+        fn partial_decode_body(
+          r: &mut Reader<'de>,
+          sel: &PingSelector,
+          cx: &mut DecodeCx<'_, Brina, A>,
+        ) -> Result<Self, DecodeError> {
+          Ok(Self(
+            PartialPing::partial_decode_body(r, sel, cx)?,
+            core::marker::PhantomData,
+          ))
+        }
+      }
+      impl<'a, T, A: Allocator + Clone> DecodeBody<'a, A> for $ref_ty<'a, T> {
+        fn decode_body(
+          r: &mut Reader<'a>,
+          cx: &mut DecodeCx<'_, Brina, A>,
+        ) -> Result<Self, DecodeError> {
+          Ok(Self(
+            PingRef::decode_body(r, cx)?,
+            core::marker::PhantomData,
+          ))
+        }
+      }
+      impl<'a, T, A: Allocator + Clone> PartialDecodeBody<'a, PingSelector, A>
+        for $part_ref<'a, T>
+      {
+        fn partial_decode_body(
+          r: &mut Reader<'a>,
+          sel: &PingSelector,
+          cx: &mut DecodeCx<'_, Brina, A>,
+        ) -> Result<Self, DecodeError> {
+          Ok(Self(
+            PartialPingRef::partial_decode_body(r, sel, cx)?,
+            core::marker::PhantomData,
+          ))
+        }
+      }
+      impl<T, B> IntoOwnedShape<Brina, $name<T>, B> for $ref_ty<'_, T> {
+        fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, B>) -> Result<$name<T>, DecodeError> {
+          Ok($name(self.0.to_owned_shape(cx)?, core::marker::PhantomData))
+        }
+      }
+      impl<T, B> IntoOwnedShape<Brina, $part<T>, B> for $part_ref<'_, T> {
+        fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, B>) -> Result<$part<T>, DecodeError> {
+          Ok($part(self.0.to_owned_shape(cx)?, core::marker::PhantomData))
+        }
+      }
+    };
   }
-  assert_shape::<crate::alloc::Global>();
+
+  ping_wrapper!(
+    DefaultShapes,
+    PartialDefaultShapes,
+    DefaultShapesRef,
+    PartialDefaultShapesRef
+  );
+  crate::brina_codec! {
+    message [T] DefaultShapes<T>;
+    shapes [T] 'a DefaultShapes<T> = PartialDefaultShapes<T>, DefaultShapesRef<'a, T>, PartialDefaultShapesRef<'a, T>
+      where [T: Copy + core::fmt::Debug];
+  }
+
+  ping_wrapper!(
+    DefaultShape,
+    PartialDefaultShape,
+    DefaultShapeRef,
+    PartialDefaultShapeRef
+  );
+  crate::brina_codec! {
+    message [T] DefaultShape<T>;
+    shape [T] 'a DefaultShape<T> = PartialDefaultShape<T>, DefaultShapeRef<'a, T>, PartialDefaultShapeRef<'a, T>
+      where [T: Copy + core::fmt::Debug];
+    read ['a, T] 'a DefaultShape<T> as DefaultShape<T> where [T: Copy + core::fmt::Debug];
+    write [T] PartialDefaultShape<T> as DefaultShape<T> where [T: Copy + core::fmt::Debug];
+    read_part ['a, T] 'a PartialDefaultShape<T> as DefaultShape<T> where [T: Copy + core::fmt::Debug];
+    write ['a, T] DefaultShapeRef<'a, T> as DefaultShape<T> where [T: Copy + core::fmt::Debug];
+    write ['a, T] PartialDefaultShapeRef<'a, T> as DefaultShape<T> where [T: Copy + core::fmt::Debug];
+  }
+
+  ping_wrapper!(
+    ReaderShape,
+    PartialReaderShape,
+    ReaderShapeRef,
+    PartialReaderShapeRef
+  );
+  crate::brina_codec! {
+    message [T] ReaderShape<T>;
+    shape [T,] for [A: Allocator] where [A: Clone] in A: 'a
+      ReaderShape<T> = PartialReaderShape<T>, ReaderShapeRef<'a, T>, PartialReaderShapeRef<'a, T>
+      where [T: Copy + core::fmt::Debug,];
+    read ['a, T,] for [A] where [A: Allocator] in A: 'a
+      ReaderShape<T> as ReaderShape<T> where [T: Copy + core::fmt::Debug,];
+    write [T] PartialReaderShape<T> as ReaderShape<T> where [T: Copy + core::fmt::Debug];
+    read_part ['a, T,] for [A] where [A: Allocator] in A: 'a
+      PartialReaderShape<T> as ReaderShape<T> where [T: Copy + core::fmt::Debug];
+    write ['a, T] ReaderShapeRef<'a, T> as ReaderShape<T> where [T: Copy + core::fmt::Debug];
+    write ['a, T] PartialReaderShapeRef<'a, T> as ReaderShape<T> where [T: Copy + core::fmt::Debug];
+  }
+
+  fn assert_shape<M: Shape<Brina, A>, A: Allocator + Clone>() {}
+  assert_shape::<Ping, crate::alloc::Global>();
+  assert_shape::<DefaultShapes<u8>, crate::alloc::Global>();
+  assert_shape::<DefaultShape<u8>, crate::alloc::Global>();
+  assert_shape::<ReaderShape<u8>, crate::alloc::Global>();
   let context = Context::default();
   let wire = to_vec(&Ping { v: 7 }, &context).unwrap();
   let back: Ping = decode(&wire, &context).unwrap();
