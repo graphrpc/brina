@@ -916,19 +916,17 @@ fn bookmark_shape_under_global() {
 #[test]
 fn price_decodes_and_completes_under_non_clone_allocator() {
   use brina_proto::{
-    codec::{Decode, PartialDecode},
+    brina::Out,
+    codec::{Decode, Encode, PartialDecode},
+    context::{SizeCx, WriteCx},
     marker::ObjectMarker,
   };
 
   fn exercise<A: Allocator>(
     wire: &[u8],
+    object_wire: &[u8],
     context: &Context,
-    a1: A,
-    a2: A,
-    a3: A,
-    a4: A,
-    a5: A,
-    a6: A,
+    [a1, a2, a3, a4, a5, a6]: [A; 6],
   ) -> Price {
     let whole = Price::decode_in(wire, context, a1).unwrap();
     let part: PartialPrice = partial_decode_in(wire, &PriceSelector::ALL, context, a2).unwrap();
@@ -940,7 +938,7 @@ fn price_decodes_and_completes_under_non_clone_allocator() {
 
     let mut cx5 = DecodeCx::<Brina, A>::new_in(context, a5);
     let decoded = <Price as Decode<'_, Brina, ObjectMarker<Price>, A>>::decode(
-      &mut Reader::new(wire),
+      &mut Reader::new(object_wire),
       &mut cx5,
     )
     .unwrap();
@@ -949,7 +947,7 @@ fn price_decodes_and_completes_under_non_clone_allocator() {
     let mut cx6 = DecodeCx::<Brina, A>::new_in(context, a6);
     let partial =
       <PartialPrice as PartialDecode<'_, Brina, ObjectMarker<Price>, A>>::partial_decode(
-        &mut Reader::new(wire),
+        &mut Reader::new(object_wire),
         &PriceSelector::ALL,
         &mut cx6,
       )
@@ -961,12 +959,15 @@ fn price_decodes_and_completes_under_non_clone_allocator() {
   let context = Context::default();
   let price = sample_price();
   let wire = to_vec(&price, &context).unwrap();
-  assert_eq!(
-    exercise(
-      &wire, &context, Global, Global, Global, Global, Global, Global
-    ),
-    price
-  );
+  let mut sizes = SizeCx::new(&context);
+  let len = <Price as Encode<Brina, ObjectMarker<Price>>>::encoded_len(&price, &mut sizes);
+  let mut object_wire = vec![0_u8; len];
+  let mut wcx = WriteCx::after(sizes).unwrap();
+  let mut out = Out::new(&mut object_wire);
+  <Price as Encode<Brina, ObjectMarker<Price>>>::encode(&price, &mut out, &mut wcx).unwrap();
+  wcx.finish().unwrap();
+  assert_eq!(out.mark(), len);
+  assert_eq!(exercise(&wire, &object_wire, &context, [Global; 6]), price);
 }
 
 /// `Url` is its own partial shape, so `Sheet<Url>` reuses its `Vec` buffers in place on
