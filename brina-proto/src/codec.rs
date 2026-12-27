@@ -11,10 +11,14 @@ use crate::{
 
 /// Writes a value as `M` under the flavor `F`.
 ///
-/// The two passes have to agree: [`encode`](Self::encode) writes as many bytes as
-/// [`encoded_len`](Self::encoded_len) said. The check runs against the container's total written
-/// length and element count (not each individual element's `encoded_len` separately), returning
-/// [`EncodeError::SizeMismatch`] when the aggregate disagrees, and never more than an error.
+/// The two passes have to agree: [`encode`](Self::encode) writes as many bytes (and, for a
+/// container, the same elements) as [`encoded_len`](Self::encoded_len) measured. Across the two
+/// passes the writer checks the aggregate written byte length against
+/// [`encoded_len`](Self::encoded_len) (not each individual element's `encoded_len` separately, and
+/// not element counts across passes); within the writing pass a container also checks that the
+/// number of elements written matches the count placed in its header. Any detected disagreement
+/// returns [`EncodeError::SizeMismatch`], and never more than an error. Custom encoders must keep
+/// element counts consistent across passes themselves.
 pub trait Encode<F: Flavor, M: Wire<F>> {
   /// `false` only for `None` under [`NullMarker`](crate::marker::NullMarker). Whoever writes a value
   /// asks this first.
@@ -436,10 +440,14 @@ pub trait EachEntry<K, V> {
 pub trait ReadList<'a, F: Flavor, M: Wire<F>, R, A = Global>: Sized {
   /// The whole list, as one value. `one` reads an element, and `null` makes a null one.
   ///
-  /// A view such as [`Numbers`](crate::numbers::Numbers) keeps the validated input bytes rather
-  /// than the values `one` returns and reconstructs each element later through
-  /// [`Number::from_raw`](crate::numbers::Number::from_raw); a custom `one` callback must
-  /// therefore accept only raw encodings that `from_raw` accepts.
+  /// A view such as [`Numbers`](crate::numbers::Numbers) keeps the input bytes rather than the
+  /// values `one` or `null` return, and reconstructs each element later through
+  /// [`Number::from_raw`](crate::numbers::Number::from_raw). When the marker is fixed-width and
+  /// [`Number::EVERY_PATTERN`](crate::numbers::Number::EVERY_PATTERN) holds, the view skips `one`
+  /// altogether and calls `null` only to test whether null entries are permitted; otherwise `one`
+  /// and `null` are used solely for validation and their returned values are discarded. A custom
+  /// `one` callback must therefore accept only raw encodings that `from_raw` accepts, and callers
+  /// needing additional element constraints beyond raw validity must enforce them separately.
   ///
   /// # Errors
   ///

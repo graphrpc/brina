@@ -261,12 +261,15 @@ pub trait Encodable<F: Flavor>:
   /// Inside a packed container.
   type Element: Wire<F, Selector = <Self as Selectable>::Selector>;
 
-  /// `Some` for a container alone, and for what points to one: the element marker's wire type.
+  /// `Some` for a container, and for wrappers that forward it (such as `Option` or pointers): for
+  /// a list or set, the wire type of the element's [`Single`](Self::Single) marker
+  /// (`<<T as Encodable<F>>::Single as Wire<F>>::WIRE_TYPE`, not [`Element`](Self::Element)); for
+  /// a map, `Some(F::MAP)` (see [`Flavor::MAP`](crate::flavor::Flavor::MAP)).
   ///
-  /// A flavor can translate that wire type when an element stands behind its own identifier (for
-  /// example, brina writes a streamed map entry or nested container as `LengthDelimited` even
-  /// though `STREAM_ELEMENT` reports `Packed`); callers comparing identifiers directly should use
-  /// the flavor's own form classifier.
+  /// That wire type is recorded before any flavor-specific translation: a flavor can translate it
+  /// when an element stands behind its own identifier (for example, brina writes a streamed map
+  /// entry or nested container as `LengthDelimited` even though `STREAM_ELEMENT` reports `Packed`).
+  /// Callers comparing identifiers directly should use the flavor's own form classifier.
   ///
   /// Where a container fills a type parameter, a reader refuses such an element by it. So it has no
   /// default: a container that forgot it would lose a list without an error.
