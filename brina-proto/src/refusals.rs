@@ -364,18 +364,17 @@ pub enum AByteInFourBytes {}
 /// ```
 pub enum ThePartsOfAViewWithoutAZero {}
 
-/// An opaque value without its label. Without one an array of bytes is a list of numbers.
+/// An opaque value without its label. Without one an array of bytes is a list of numbers, and a
+/// list cannot stand as a map's key or a set's element.
 ///
 /// ```
-/// use brina_proto::{brina::Brina, shape::Encodable};
-/// fn encodable<T: Encodable<Brina>>() {}
-/// encodable::<u128>();
+/// use brina_proto::{brina::encoding::Fixed128, marker::{ScalarMarker, key}};
+/// const _: () = key::<ScalarMarker<[u8; 16], Fixed128>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{brina::Brina, shape::Encodable};
-/// fn encodable<T: Encodable<Brina>>() {}
-/// encodable::<[u8; 16]>();
+/// use brina_proto::{brina::Brina, marker::key, shape::Encodable};
+/// const _: () = key::<<[u8; 16] as Encodable<Brina>>::Element>();
 /// ```
 pub enum AnArrayWithoutItsLabel {}
 
@@ -1186,6 +1185,194 @@ pub enum ACowerWithABorrowedPolicy {}
 /// ```
 #[cfg(feature = "cower_0_1")]
 pub enum ACowerOfBytesWithoutALabel {}
+
+/// `VecDeque<T>` is written as a list and not read.
+///
+/// ```
+/// use std::collections::VecDeque;
+/// use brina_proto::{brina::Brina, shape::Encodable};
+/// fn encodable<T: Encodable<Brina>>() {}
+/// encodable::<VecDeque<u32>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use std::collections::VecDeque;
+/// use brina_proto::{codec::Decode, brina::Brina, shape::Encodable};
+/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single>>() {}
+/// read::<VecDeque<u32>>();
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum AVecDequeThatIsRead {}
+
+/// A fixed-length array `[T; N]` cannot hold a half-filled value between streamed records, so it
+/// does not implement `Grow`. Use `Vec<T, A>` or `arrayvec::ArrayVec<T, N>` where elements may
+/// arrive as a stream.
+///
+/// ```
+/// use brina_proto::{codec::Grow, brina::Brina};
+/// fn grows<'a, C: Grow<'a, Brina, u32>>() {}
+/// grows::<Vec<u32>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{codec::Grow, brina::Brina};
+/// fn grows<'a, C: Grow<'a, Brina, u32>>() {}
+/// grows::<[u32; 4]>();
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum AnArrayCannotGrow {}
+
+/// `HashMap` takes its memory from `Global` alone.
+///
+/// ```
+/// use std::collections::HashMap;
+/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, shape::Encodable};
+/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// read::<HashMap<u32, u32>, Global>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use std::collections::HashMap;
+/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, shape::Encodable};
+/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<HashMap<u32, u32>, A>();
+/// }
+/// ```
+#[cfg(feature = "std")]
+pub enum AHashMapInAnArena {}
+
+/// `HashSet` takes its memory from `Global` alone.
+///
+/// ```
+/// use std::collections::HashSet;
+/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, shape::Encodable};
+/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// read::<HashSet<u32>, Global>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use std::collections::HashSet;
+/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, shape::Encodable};
+/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<HashSet<u32>, A>();
+/// }
+/// ```
+#[cfg(feature = "std")]
+pub enum AHashSetInAnArena {}
+
+/// `Box<[T], A>` is read under its own allocator `A` alone.
+///
+/// ```
+/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, shape::Encodable};
+/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<Box<[u32], A>, A>();
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, shape::Encodable};
+/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// fn under<A: Allocator + Clone, B: Allocator + Clone>() {
+///   read::<Box<[u32], A>, B>();
+/// }
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum ABoxedSliceInTheWrongAllocator {}
+
+/// `Rc<[T]>` takes its memory from `Global` alone.
+///
+/// ```
+/// use std::rc::Rc;
+/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, shape::Encodable};
+/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// read::<Rc<[u32]>, Global>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use std::rc::Rc;
+/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, shape::Encodable};
+/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<Rc<[u32]>, A>();
+/// }
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum ASharedSliceInAnArena {}
+
+/// `half::f16` is a float and cannot stand as a map's key or a set's element.
+///
+/// ```
+/// use brina_proto::{brina::encoding::Fixed16, marker::{ScalarMarker, key}};
+/// const _: () = key::<ScalarMarker<u16, Fixed16>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{brina::encoding::Fixed16, marker::{ScalarMarker, key}};
+/// const _: () = key::<ScalarMarker<half_2::f16, Fixed16>>();
+/// ```
+#[cfg(feature = "half_2")]
+pub enum AHalfFloatAsAKey {}
+
+/// `SmallVec` takes its spilled heap memory from `Global` alone.
+///
+/// ```
+/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, shape::Encodable};
+/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// read::<smallvec_1::SmallVec<[u32; 4]>, Global>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, shape::Encodable};
+/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<smallvec_1::SmallVec<[u32; 4]>, A>();
+/// }
+/// ```
+#[cfg(all(feature = "smallvec_1", any(feature = "std", feature = "alloc")))]
+pub enum ASmallVecInAnArena {}
+
+/// `IndexMap` takes its memory from `Global` alone.
+///
+/// ```
+/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, shape::Encodable};
+/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// read::<indexmap_2::IndexMap<u32, u32>, Global>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, shape::Encodable};
+/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<indexmap_2::IndexMap<u32, u32>, A>();
+/// }
+/// ```
+#[cfg(all(feature = "indexmap_2", feature = "std"))]
+pub enum AnIndexMapInAnArena {}
+
+/// `triomphe::Arc` takes its memory from `Global` alone.
+///
+/// ```
+/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, shape::Encodable};
+/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// read::<triomphe_0_1::Arc<u32>, Global>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, shape::Encodable};
+/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<triomphe_0_1::Arc<u32>, A>();
+/// }
+/// ```
+#[cfg(all(
+  feature = "triomphe_0_1",
+  any(feature = "std", feature = "alloc"),
+  target_has_atomic = "ptr"
+))]
+pub enum ATriompheArcInAnArena {}
 
 /// `SameAlloc` is sealed to the allocator type itself, so no external type can implement it for
 /// another allocator.

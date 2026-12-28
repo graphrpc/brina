@@ -2,6 +2,10 @@
 //!
 //! Without a label it is bytes; under `list(..)` it is a list of `u8`. `bytes::Bytes` always takes
 //! its memory from `Global`, so it is read under `Global` alone.
+//!
+//! Under `list(..)`, a list that a peer may stream is a `Vec<u8>`; `Bytes` is for lists that come
+//! whole, because growing or joining allocates a new buffer and copies every existing byte, and
+//! every room that is made is charged whole against the memory limit.
 
 use bytes_1::Bytes;
 
@@ -95,15 +99,21 @@ mod owned {
     },
   };
 
-  /// Turns `bytes` into a `Bytes` without extra allocation: `From<Vec<u8>>` keeps the buffer
-  /// directly only when `len == capacity`, and otherwise calls infallible `Box::new`.
-  fn into_bytes(bytes: Vec<u8>, at: usize) -> Result<Bytes, DecodeError> {
+  /// Turns `bytes` into a `Bytes` without extra allocation when `len == capacity` (`From<Vec<u8>>`
+  /// keeps the buffer directly only then, and otherwise calls infallible `Box::new`); when a fresh
+  /// exact-capacity copy is needed, it is charged whole before allocating.
+  fn into_bytes(
+    bytes: Vec<u8>,
+    at: usize,
+    budget: &mut Budget<Global>,
+  ) -> Result<Bytes, DecodeError> {
     if bytes.is_empty() {
       return Ok(Bytes::new());
     }
     if bytes.len() == bytes.capacity() {
       return Ok(Bytes::from(bytes));
     }
+    budget.charge_elements(bytes.len(), 1, at)?;
     let mut exact = Vec::new();
     exact
       .try_reserve_exact(bytes.len())
@@ -113,11 +123,10 @@ mod owned {
   }
 
   /// Copies `first` followed by `second` into one exact-capacity buffer so wrapping in `Bytes`
-  /// makes no further allocation. `paid` bytes were charged already.
+  /// makes no further allocation, charging the whole new room before allocating.
   fn concat(
     first: &[u8],
     second: &[u8],
-    paid: usize,
     at: usize,
     budget: &mut Budget<Global>,
   ) -> Result<Bytes, DecodeError> {
@@ -125,7 +134,7 @@ mod owned {
       .len()
       .checked_add(second.len())
       .ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, at))?;
-    budget.charge_elements(total.saturating_sub(paid), 1, at)?;
+    budget.charge_elements(total, 1, at)?;
     let mut joined = Vec::new();
     joined
       .try_reserve_exact(total)
@@ -145,7 +154,7 @@ mod owned {
       let mut copy = Vec::new();
       cx.budget().make_exact_room(&mut copy, bytes.len(), at)?;
       copy.extend_from_slice(bytes);
-      into_bytes(copy, at)
+      into_bytes(copy, at, cx.budget())
     }
   }
 
@@ -159,7 +168,7 @@ mod owned {
       let mut copy = Vec::new();
       cx.budget().make_exact_room(&mut copy, self.len(), 0)?;
       copy.extend_from_slice(self);
-      into_bytes(copy, 0)
+      into_bytes(copy, 0, cx.budget())
     }
   }
 
@@ -212,7 +221,7 @@ mod owned {
     fn decode(r: &mut F::Reader<'de>, cx: &mut DecodeCx<'_, F>) -> Result<Self, DecodeError> {
       let at = F::offset(r);
       let items = <Vec<u8> as Decode<'de, F, ListMarker<M>>>::decode(r, cx)?;
-      into_bytes(items, at)
+      into_bytes(items, at, cx.budget())
     }
 
     fn merge(self, r: &mut F::Reader<'de>, cx: &mut DecodeCx<'_, F>) -> Result<Self, DecodeError> {
@@ -222,10 +231,9 @@ mod owned {
         return Ok(self);
       }
       if self.is_empty() {
-        return into_bytes(more, at);
+        return into_bytes(more, at, cx.budget());
       }
-      let paid = self.len().saturating_add(more.capacity());
-      concat(&self, &more, paid, at, cx.budget())
+      concat(&self, &more, at, cx.budget())
     }
   }
 
@@ -242,7 +250,7 @@ mod owned {
     ) -> Result<Self, DecodeError> {
       let at = F::offset(r);
       let items = <Vec<u8> as PartialDecode<'de, F, ListMarker<M>>>::partial_decode(r, sel, cx)?;
-      into_bytes(items, at)
+      into_bytes(items, at, cx.budget())
     }
 
     fn partial_merge(
@@ -257,10 +265,9 @@ mod owned {
         return Ok(self);
       }
       if self.is_empty() {
-        return into_bytes(more, at);
+        return into_bytes(more, at, cx.budget());
       }
-      let paid = self.len().saturating_add(more.capacity());
-      concat(&self, &more, paid, at, cx.budget())
+      concat(&self, &more, at, cx.budget())
     }
   }
 
@@ -273,10 +280,8 @@ mod owned {
       cx: &mut DecodeCx<'_, F>,
     ) -> Result<(), DecodeError> {
       let grown = match container {
-        Some(existing) if !existing.is_empty() => {
-          concat(existing, &[item], existing.len(), at, cx.budget())?
-        }
-        _ => concat(&[], &[item], 0, at, cx.budget())?,
+        Some(existing) if !existing.is_empty() => concat(existing, &[item], at, cx.budget())?,
+        _ => concat(&[], &[item], at, cx.budget())?,
       };
       *container = Some(grown);
       Ok(())
@@ -295,8 +300,7 @@ mod owned {
       if self.is_empty() {
         return Ok(more);
       }
-      let paid = self.len().saturating_add(more.len());
-      concat(&self, &more, paid, at, cx.budget())
+      concat(&self, &more, at, cx.budget())
     }
   }
 
@@ -309,7 +313,7 @@ mod owned {
       let mut items = Vec::new();
       cx.budget().make_exact_room(&mut items, count, 0)?;
       self.each_owned(cx, |item| push(&mut items, item, 0))?;
-      into_bytes(items, 0)
+      into_bytes(items, 0, cx.budget())
     }
   }
 }
