@@ -27,6 +27,53 @@ pub enum AnOptionInAnOption {}
 /// ```
 pub enum ANullBehindAReference {}
 
+/// A second [`NullMarker`](crate::marker::NullMarker) over one that is nullable already.
+///
+/// ```
+/// use brina_proto::marker::{Marker, NullMarker, StringMarker};
+/// fn marker<M: Marker>() {}
+/// marker::<NullMarker<StringMarker>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::marker::{Marker, NullMarker, StringMarker};
+/// fn marker<M: Marker>() {}
+/// marker::<NullMarker<NullMarker<StringMarker>>>();
+/// ```
+pub enum ADoubleNullMarker {}
+
+/// A nullable-element list shape of a type that is nullable already.
+///
+/// ```
+/// use brina_proto::{brina::Brina, shape::Shape};
+/// fn list(_: <u32 as Shape<Brina>>::NullListRef<'static>) {}
+/// fn boxed(_: <Box<u32> as Shape<Brina>>::NullListRef<'static>) {}
+/// let _ = (list, boxed);
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{brina::Brina, shape::Shape};
+/// fn list(_: <Option<u32> as Shape<Brina>>::NullListRef<'static>) {}
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum ANullableListOfNullables {}
+
+/// A nullable-element partial list shape of a type that is nullable already.
+///
+/// ```
+/// use brina_proto::{brina::Brina, shape::Shape};
+/// fn list(_: <u32 as Shape<Brina>>::NullPartialListRef<'static>) {}
+/// fn boxed(_: <Box<u32> as Shape<Brina>>::NullPartialListRef<'static>) {}
+/// let _ = (list, boxed);
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{brina::Brina, shape::Shape};
+/// fn list(_: <Option<u32> as Shape<Brina>>::NullPartialListRef<'static>) {}
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum ANullablePartialListOfNullables {}
+
 /// The partial form of a borrow. It has one form, its own.
 ///
 /// ```
@@ -1411,6 +1458,271 @@ pub enum APresenceOfAnOption {}
 /// let _ = len_presence::<M, _, _>(&HEAD, &CLEAR, Presence::<&Option<u32>>::Null, &Whole, &mut SizeCx::new(&ctx));
 /// ```
 pub enum APresenceWithNullMarker {}
+
+/// A foreign type without a newtype has no `Encodable` or `Shape` of its own, so it cannot fill a
+/// generic position; use `as = Proxy` at a concrete field or wrap it with `leaf!`.
+///
+/// ```
+/// use brina_proto::{brina::Brina, shape::Encodable};
+/// fn encodable<T: Encodable<Brina>>() {}
+/// encodable::<u64>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{brina::Brina, shape::Encodable};
+/// fn encodable<T: Encodable<Brina>>() {}
+/// encodable::<core::time::Duration>();
+/// ```
+pub enum AForeignTypeAtAGenericPosition {}
+
+/// `WithWire` refuses an encoding that the scalar does not support (`wire = fixed32` on `u64`,
+/// `wire = fixed64` on `String`).
+///
+/// ```
+/// use brina_proto::{
+///   brina::{Brina, encoding::Fixed64},
+///   marker::WithWire,
+///   shape::Encodable,
+/// };
+/// type Ok = <<u64 as Encodable<Brina>>::Single as WithWire<Fixed64>>::Out;
+/// let _ = core::marker::PhantomData::<Ok>;
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   brina::{Brina, encoding::Fixed32},
+///   marker::WithWire,
+///   shape::Encodable,
+/// };
+/// type Bad = <<u64 as Encodable<Brina>>::Single as WithWire<Fixed32>>::Out;
+/// let _ = core::marker::PhantomData::<Bad>;
+/// ```
+pub enum AnUnsupportedWireOption {}
+
+/// `WithPacked` refuses `packed = varint` on scalars outside 16-, 32-, and 64-bit integers.
+///
+/// ```
+/// use brina_proto::{
+///   brina::{Brina, encoding::Varint},
+///   marker::WithPacked,
+///   shape::Encodable,
+/// };
+/// type Ok = <<u32 as Encodable<Brina>>::Element as WithPacked<Varint>>::Out;
+/// let _ = core::marker::PhantomData::<Ok>;
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   brina::{Brina, encoding::Varint},
+///   marker::WithPacked,
+///   shape::Encodable,
+/// };
+/// type Bad = <<u8 as Encodable<Brina>>::Element as WithPacked<Varint>>::Out;
+/// let _ = core::marker::PhantomData::<Bad>;
+/// ```
+pub enum AnUnsupportedPackedOption {}
+
+/// `Repacked` refuses a map marker at the field level because a map has two packed elements (keys
+/// and values): write `map(key(packed = varint))` or `map(value(packed = varint))`.
+///
+/// ```
+/// use brina_proto::{
+///   brina::{Brina, encoding::Varint},
+///   marker::Repacked,
+///   shape::Encodable,
+/// };
+/// type Ok = <<Vec<u32> as Encodable<Brina>>::Single as Repacked<Varint>>::Out;
+/// let _ = core::marker::PhantomData::<Ok>;
+/// ```
+///
+/// ```compile_fail,E0277
+/// use std::collections::BTreeMap;
+/// use brina_proto::{
+///   brina::{Brina, encoding::Varint},
+///   marker::Repacked,
+///   shape::Encodable,
+/// };
+/// type Bad = <<BTreeMap<u32, u64> as Encodable<Brina>>::Single as Repacked<Varint>>::Out;
+/// let _ = core::marker::PhantomData::<Bad>;
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum AMapRepackedAtFieldLevel {}
+
+/// A `Proxy` whose `Repr` is read under `Global` alone (such as `String`) cannot decode `Via`
+/// under an arena allocator.
+///
+/// ```
+/// use brina_proto::{
+///   alloc::Global,
+///   codec::Decode,
+///   error::Rejected,
+///   brina::Brina,
+///   marker::StringMarker,
+///   proxy::{Proxy, Via},
+/// };
+/// struct Label(String);
+/// struct AsText;
+/// impl Proxy for AsText {
+///   type For = Label;
+///   type Repr = String;
+///   fn to_repr(value: &Label) -> String { value.0.clone() }
+///   fn from_repr(repr: String) -> Result<Label, Rejected> { Ok(Label(repr)) }
+/// }
+/// fn read<'de, T: Decode<'de, Brina, StringMarker, A>, A>() {}
+/// read::<Via<AsText, Label>, Global>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   alloc::Allocator,
+///   codec::Decode,
+///   error::Rejected,
+///   brina::Brina,
+///   marker::StringMarker,
+///   proxy::{Proxy, Via},
+/// };
+/// struct Label(String);
+/// struct AsText;
+/// impl Proxy for AsText {
+///   type For = Label;
+///   type Repr = String;
+///   fn to_repr(value: &Label) -> String { value.0.clone() }
+///   fn from_repr(repr: String) -> Result<Label, Rejected> { Ok(Label(repr)) }
+/// }
+/// fn read<'de, T: Decode<'de, Brina, StringMarker, A>, A>() {}
+/// fn under<A: Allocator + Clone>() {
+///   read::<Via<AsText, Label>, A>();
+/// }
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum AGlobalProxyInAnArena {}
+
+/// `Proxy::Repr` must not be nullable (`Selectable<Null = Never>`): wrap the field in `Option`
+/// and use [`NullableOf`](crate::proxy::NullableOf) for nullable foreign values.
+///
+/// ```
+/// use brina_proto::{
+///   codec::ItemWriter,
+///   error::Rejected,
+///   brina::{Brina, encoding::Varint},
+///   marker::{NullMarker, ScalarMarker},
+///   proxy::{NullableOf, Proxy, ViaItem},
+/// };
+/// struct Wrap(u32);
+/// struct AsU32;
+/// impl Proxy for AsU32 {
+///   type For = Wrap;
+///   type Repr = u32;
+///   fn to_repr(value: &Wrap) -> u32 { value.0 }
+///   fn from_repr(repr: u32) -> Result<Wrap, Rejected> { Ok(Wrap(repr)) }
+/// }
+/// type M = ScalarMarker<u32, Varint>;
+/// let writer: NullableOf<M, ViaItem<AsU32>> = NullableOf::new(ViaItem::new());
+/// assert!(!ItemWriter::<Brina, NullMarker<M>, Option<Wrap>>::present(&writer, &None));
+/// assert!(ItemWriter::<Brina, NullMarker<M>, Option<Wrap>>::present(&writer, &Some(Wrap(7))));
+/// ```
+///
+/// ```compile_fail,E0271
+/// use brina_proto::{error::Rejected, proxy::Proxy};
+/// struct MaybeNum(Option<u32>);
+/// struct AsOption;
+/// impl Proxy for AsOption {
+///   type For = MaybeNum;
+///   type Repr = Option<u32>;
+///   fn to_repr(value: &MaybeNum) -> Option<u32> { value.0 }
+///   fn from_repr(repr: Option<u32>) -> Result<MaybeNum, Rejected> { Ok(MaybeNum(repr)) }
+/// }
+/// ```
+pub enum ANullableProxyRepr {}
+
+/// `leaf!` refuses byte arrays `[u8; 16]` and `[u8; 32]` because an unlabelled byte array is a
+/// list; use `as = P, wire = fixed128` (or `wire = fixed256`) on the field instead.
+///
+/// ```
+/// use brina_proto::{error::Rejected, proxy::Proxy};
+/// #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// struct GoodId(u64);
+/// impl Proxy for GoodId {
+///   type For = Self;
+///   type Repr = u64;
+///   fn to_repr(value: &Self) -> u64 { value.0 }
+///   fn from_repr(repr: u64) -> Result<Self, Rejected> { Ok(Self(repr)) }
+/// }
+/// brina_proto::leaf!(GoodId: Brina);
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{error::Rejected, proxy::Proxy};
+/// #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// struct Digest16([u8; 16]);
+/// impl Proxy for Digest16 {
+///   type For = Self;
+///   type Repr = [u8; 16];
+///   fn to_repr(value: &Self) -> [u8; 16] { value.0 }
+///   fn from_repr(repr: [u8; 16]) -> Result<Self, Rejected> { Ok(Self(repr)) }
+/// }
+/// brina_proto::leaf!(Digest16: Brina);
+/// ```
+pub enum ALeafOverByteArray {}
+
+/// `Via::merge` and `Via::partial_merge` refuse merging container or message markers: put the
+/// proxy on the element (`list(as = P)`) instead.
+///
+/// ```
+/// use brina_proto::{
+///   codec::Decode,
+///   context::DecodeCx,
+///   error::Rejected,
+///   brina::{Context, Brina, Reader, encoding::Varint},
+///   marker::ScalarMarker,
+///   proxy::{Proxy, Via},
+/// };
+/// #[derive(Debug, PartialEq, Eq)]
+/// struct Wrap(u32);
+/// struct AsU32;
+/// impl Proxy for AsU32 {
+///   type For = Wrap;
+///   type Repr = u32;
+///   fn to_repr(value: &Wrap) -> u32 { value.0 }
+///   fn from_repr(repr: u32) -> Result<Wrap, Rejected> { Ok(Wrap(repr)) }
+/// }
+/// type M = ScalarMarker<u32, Varint>;
+/// let ctx = Context::default();
+/// let merged = <Via<AsU32, Wrap> as Decode<'_, Brina, M>>::merge(
+///   Via::new(Wrap(1)),
+///   &mut Reader::new(&[2]),
+///   &mut DecodeCx::new(&ctx),
+/// ).unwrap();
+/// assert_eq!(merged.into_inner(), Wrap(2));
+/// ```
+///
+/// ```compile_fail,E0080
+/// use brina_proto::{
+///   codec::Decode,
+///   context::DecodeCx,
+///   error::Rejected,
+///   brina::{Context, Brina, Reader},
+///   proxy::{Proxy, Via},
+///   shape::Encodable,
+/// };
+/// struct Bucket(Vec<u32>);
+/// struct AsBucket;
+/// impl Proxy for AsBucket {
+///   type For = Bucket;
+///   type Repr = Vec<u32>;
+///   fn to_repr(value: &Bucket) -> Vec<u32> { value.0.clone() }
+///   fn from_repr(repr: Vec<u32>) -> Result<Bucket, Rejected> { Ok(Bucket(repr)) }
+/// }
+/// type BucketList = <Vec<u32> as Encodable<Brina>>::Single;
+/// let ctx = Context::default();
+/// let _ = <Via<AsBucket, Bucket> as Decode<'_, Brina, BucketList>>::merge(
+///   Via::new(Bucket(Vec::new())),
+///   &mut Reader::new(&[]),
+///   &mut DecodeCx::new(&ctx),
+/// );
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum AViaMergeOnAContainer {}
 
 /// `SameAlloc` is sealed to the allocator type itself, so no external type can implement it for
 /// another allocator.

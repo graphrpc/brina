@@ -37,10 +37,21 @@ thread_local! {
   static ALLOCATED: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
   /// Whether this thread gets no memory.
   static REFUSED: Cell<bool> = const { Cell::new(false) };
+  /// If `Some(n)`, refuse once `ALLOCATED.0 >= n`.
+  static REFUSE_AFTER: Cell<Option<usize>> = const { Cell::new(None) };
 }
 
 fn refusing() -> bool {
-  REFUSED.try_with(Cell::get).unwrap_or(false)
+  if REFUSED.try_with(Cell::get).unwrap_or(false) {
+    return true;
+  }
+  let Some(limit) = REFUSE_AFTER.try_with(Cell::get).ok().flatten() else {
+    return false;
+  };
+  ALLOCATED
+    .try_with(|allocated| allocated.get().0)
+    .unwrap_or(0)
+    >= limit
 }
 
 fn count(bytes: usize) {
@@ -899,6 +910,314 @@ fn completing_an_index_map() {
     counted(|| <IndexMap<u32, Row>>::complete(partial, &mut budget(usize::MAX)));
   assert_eq!(whole.unwrap().len(), 300);
   assert_eq!(completed, reserved);
+}
+
+#[cfg(feature = "std")]
+mod full_table_repeats {
+  use super::*;
+  use brina_proto::{
+    brina::{
+      encoding::Varint,
+      field::{list_form, map_form, read_fields},
+      stream::StreamIds,
+    },
+    codec::Grow,
+    context::{DuplicateFieldPolicy, Flags},
+  };
+
+  struct RefuseAfterGuard;
+
+  impl RefuseAfterGuard {
+    fn arm(limit: usize) -> Self {
+      REFUSE_AFTER.set(Some(limit));
+      Self
+    }
+  }
+
+  impl Drop for RefuseAfterGuard {
+    fn drop(&mut self) {
+      REFUSE_AFTER.set(None);
+    }
+  }
+
+  fn allowing_repeats(memory: usize) -> Context {
+    let common = Common::default()
+      .with_limits(Limits::DEFAULT.with_element_memory(memory))
+      .without_flag(Flags::ERR_ON_DUPLICATED_KEYS)
+      .without_flag(Flags::ERR_ON_DUPLICATED_MAP_KEYS)
+      .with_duplicates(DuplicateFieldPolicy::ProtobufMerge);
+    Context::default().with_common(common)
+  }
+
+  type U64Varint = ScalarMarker<u64, Varint>;
+
+  const SET_THREE: &[u8] = &[0x10, 0x00, 0x10, 0x01, 0x10, 0x02];
+  const SET_REPEAT: &[u8] = &[0x10, 0x00, 0x10, 0x01, 0x10, 0x02, 0x10, 0x00];
+  const SET_FOURTH: &[u8] = &[0x10, 0x00, 0x10, 0x01, 0x10, 0x02, 0x10, 0x03];
+
+  const MAP_THREE: &[u8] = &[
+    0x12, 4, 0x08, 0, 0x10, 10, // (0, 10)
+    0x12, 4, 0x08, 1, 0x10, 20, // (1, 20)
+    0x12, 4, 0x08, 2, 0x10, 30, // (2, 30)
+  ];
+  const MAP_REPEAT: &[u8] = &[
+    0x12, 4, 0x08, 0, 0x10, 10, // (0, 10)
+    0x12, 4, 0x08, 1, 0x10, 20, // (1, 20)
+    0x12, 4, 0x08, 2, 0x10, 30, // (2, 30)
+    0x12, 4, 0x08, 0, 0x10, 99, // (0, 99)
+  ];
+  const MAP_FOURTH: &[u8] = &[
+    0x12, 4, 0x08, 0, 0x10, 10, // (0, 10)
+    0x12, 4, 0x08, 1, 0x10, 20, // (1, 20)
+    0x12, 4, 0x08, 2, 0x10, 30, // (2, 30)
+    0x12, 4, 0x08, 3, 0x10, 40, // (3, 40)
+  ];
+
+  fn read_set_stream<S>(bytes: &[u8], context: &Context) -> Result<S, DecodeError>
+  where
+    S: Encodable<Brina>
+      + for<'de> Decode<'de, Brina, SetMarker<U64Varint>>
+      + for<'de> Grow<'de, Brina, u64>,
+  {
+    const IDS: StreamIds = StreamIds::list::<U64Varint>(2);
+    let mut slot: Option<S> = None;
+    read_fields::<1, _, _>(
+      &mut Reader::new(bytes),
+      &mut DecodeCx::new(context),
+      |key| {
+        list_form::<U64Varint>(key)
+          .filter(|_| key.tag() == 2)
+          .map(|form| (CommentIndex::Id, form))
+      },
+      |_, record| record.list::<SetMarker<U64Varint>, U64Varint, _, _>(&IDS, &mut slot),
+    )?;
+    Ok(slot.expect("stream produced a set"))
+  }
+
+  fn read_map_stream<M>(bytes: &[u8], context: &Context) -> Result<M, DecodeError>
+  where
+    M: Encodable<Brina>
+      + for<'de> Decode<'de, Brina, MapMarker<U64Varint, U64Varint>>
+      + for<'de> Grow<'de, Brina, (u64, u64)>,
+  {
+    const IDS: StreamIds = StreamIds::map(2);
+    let mut slot: Option<M> = None;
+    read_fields::<1, _, _>(
+      &mut Reader::new(bytes),
+      &mut DecodeCx::new(context),
+      |key| {
+        map_form(key)
+          .filter(|_| key.tag() == 2)
+          .map(|form| (CommentIndex::Id, form))
+      },
+      |_, record| {
+        record
+          .map::<MapMarker<U64Varint, U64Varint>, U64Varint, U64Varint, _, _, _>(&IDS, &mut slot)
+      },
+    )?;
+    Ok(slot.expect("stream produced a map"))
+  }
+
+  fn least_limit<T>(mut run: impl FnMut(usize) -> Result<T, DecodeError>) -> usize {
+    let mut lo = 0_usize;
+    let mut hi = 4096_usize;
+    assert!(run(hi).is_ok());
+    while lo < hi {
+      let mid = lo + (hi - lo) / 2;
+      if run(mid).is_ok() {
+        hi = mid;
+      } else {
+        lo = mid + 1;
+      }
+    }
+    assert_eq!(
+      run(lo - 1).map_err(|e| e.kind()).err(),
+      Some(DecodeErrorKind::MemoryLimit)
+    );
+    lo
+  }
+
+  fn check_set<S>(
+    capacity: impl Fn(&S) -> usize,
+    len: impl Fn(&S) -> usize,
+    has: impl Fn(&S, u64) -> bool,
+  ) where
+    S: Encodable<Brina>
+      + for<'de> Decode<'de, Brina, SetMarker<U64Varint>>
+      + for<'de> Grow<'de, Brina, u64>,
+  {
+    let first_limit = least_limit(|m| read_set_stream::<S>(SET_THREE, &allowing_repeats(m)));
+    let (base, (first_times, first_bytes)) =
+      counted(|| read_set_stream::<S>(SET_THREE, &allowing_repeats(first_limit)).unwrap());
+    let first_cap = capacity(&base);
+    assert_eq!(len(&base), 3);
+    assert_eq!(first_cap, 3);
+
+    // Repeating the first element at a full table must neither exceed the first table's memory
+    // limit nor ask the allocator for any further allocation.
+    let (set, alloc) = counted(|| {
+      let _guard = RefuseAfterGuard::arm(first_times);
+      read_set_stream::<S>(SET_REPEAT, &allowing_repeats(first_limit))
+    });
+    let set = set.unwrap();
+    assert_eq!(alloc, (first_times, first_bytes));
+    assert_eq!(capacity(&set), first_cap);
+    assert_eq!(len(&set), 3);
+    assert!(has(&set, 0) && has(&set, 1) && has(&set, 2));
+
+    // A fourth distinct element hits the tight memory limit, and under an open limit with the
+    // refusing allocator returns `OutOfMemory` without aborting.
+    assert_eq!(
+      read_set_stream::<S>(SET_FOURTH, &allowing_repeats(first_limit))
+        .map_err(|e| e.kind())
+        .err(),
+      Some(DecodeErrorKind::MemoryLimit)
+    );
+    let (oom, _) = counted(|| {
+      let _guard = RefuseAfterGuard::arm(first_times);
+      read_set_stream::<S>(SET_FOURTH, &allowing_repeats(usize::MAX))
+        .map_err(|e| e.kind())
+        .err()
+    });
+    assert_eq!(oom, Some(DecodeErrorKind::OutOfMemory));
+
+    // Merging a packed repeat record into a full set allocates only for the temporary decoded
+    // record and never grows the target table in `unite_sets`.
+    let packed_zero = written::<SetMarker<U64Varint>, _>(&vec![0_u64]);
+    let more_limit = least_limit(|m| {
+      <S as Decode<'_, Brina, SetMarker<U64Varint>>>::decode(
+        &mut Reader::new(&packed_zero),
+        &mut DecodeCx::new(&allowing_repeats(m)),
+      )
+    });
+    let (_, (more_times, more_bytes)) = counted(|| {
+      <S as Decode<'_, Brina, SetMarker<U64Varint>>>::decode(
+        &mut Reader::new(&packed_zero),
+        &mut DecodeCx::new(&allowing_repeats(more_limit)),
+      )
+      .unwrap()
+    });
+    let ctx = allowing_repeats(more_limit);
+    let (merged, merge_alloc) = counted(|| {
+      let _guard = RefuseAfterGuard::arm(more_times);
+      <S as Decode<'_, Brina, SetMarker<U64Varint>>>::merge(
+        set,
+        &mut Reader::new(&packed_zero),
+        &mut DecodeCx::new(&ctx),
+      )
+    });
+    let merged = merged.unwrap();
+    assert_eq!(merge_alloc, (more_times, more_bytes));
+    assert_eq!(capacity(&merged), first_cap);
+    assert_eq!(len(&merged), 3);
+  }
+
+  fn check_map<M>(
+    capacity: impl Fn(&M) -> usize,
+    len: impl Fn(&M) -> usize,
+    get: impl Fn(&M, u64) -> Option<u64>,
+  ) where
+    M: Encodable<Brina>
+      + for<'de> Decode<'de, Brina, MapMarker<U64Varint, U64Varint>>
+      + for<'de> Grow<'de, Brina, (u64, u64)>,
+  {
+    let first_limit = least_limit(|m| read_map_stream::<M>(MAP_THREE, &allowing_repeats(m)));
+    let (base, (first_times, first_bytes)) =
+      counted(|| read_map_stream::<M>(MAP_THREE, &allowing_repeats(first_limit)).unwrap());
+    let first_cap = capacity(&base);
+    assert_eq!(len(&base), 3);
+    assert_eq!(first_cap, 3);
+
+    // Repeating key 0 at a full table updates its value in place without growing or allocating.
+    let (map, alloc) = counted(|| {
+      let _guard = RefuseAfterGuard::arm(first_times);
+      read_map_stream::<M>(MAP_REPEAT, &allowing_repeats(first_limit))
+    });
+    let map = map.unwrap();
+    assert_eq!(alloc, (first_times, first_bytes));
+    assert_eq!(capacity(&map), first_cap);
+    assert_eq!(len(&map), 3);
+    assert_eq!(get(&map, 0), Some(99));
+    assert_eq!(get(&map, 1), Some(20));
+    assert_eq!(get(&map, 2), Some(30));
+
+    // A fourth distinct key hits the tight memory limit, and with an open limit plus refusing
+    // allocator returns `OutOfMemory` cleanly.
+    assert_eq!(
+      read_map_stream::<M>(MAP_FOURTH, &allowing_repeats(first_limit))
+        .map_err(|e| e.kind())
+        .err(),
+      Some(DecodeErrorKind::MemoryLimit)
+    );
+    let (oom, _) = counted(|| {
+      let _guard = RefuseAfterGuard::arm(first_times);
+      read_map_stream::<M>(MAP_FOURTH, &allowing_repeats(usize::MAX))
+        .map_err(|e| e.kind())
+        .err()
+    });
+    assert_eq!(oom, Some(DecodeErrorKind::OutOfMemory));
+
+    // Merging a packed repeat record into a full map replaces the value in place without growing
+    // the target table in `unite_maps`.
+    let packed_zero_77 = written::<MapMarker<U64Varint, U64Varint>, _>(&vec![(0_u64, 77_u64)]);
+    let more_limit = least_limit(|m| {
+      <M as Decode<'_, Brina, MapMarker<U64Varint, U64Varint>>>::decode(
+        &mut Reader::new(&packed_zero_77),
+        &mut DecodeCx::new(&allowing_repeats(m)),
+      )
+    });
+    let (_, (more_times, more_bytes)) = counted(|| {
+      <M as Decode<'_, Brina, MapMarker<U64Varint, U64Varint>>>::decode(
+        &mut Reader::new(&packed_zero_77),
+        &mut DecodeCx::new(&allowing_repeats(more_limit)),
+      )
+      .unwrap()
+    });
+    let ctx = allowing_repeats(more_limit);
+    let (merged, merge_alloc) = counted(|| {
+      let _guard = RefuseAfterGuard::arm(more_times);
+      <M as Decode<'_, Brina, MapMarker<U64Varint, U64Varint>>>::merge(
+        map,
+        &mut Reader::new(&packed_zero_77),
+        &mut DecodeCx::new(&ctx),
+      )
+    });
+    let merged = merged.unwrap();
+    assert_eq!(merge_alloc, (more_times, more_bytes));
+    assert_eq!(capacity(&merged), first_cap);
+    assert_eq!(len(&merged), 3);
+    assert_eq!(get(&merged, 0), Some(77));
+  }
+
+  #[test]
+  fn a_repeat_at_a_full_hash_set() {
+    use std::collections::HashSet;
+
+    check_set::<HashSet<u64>>(HashSet::capacity, HashSet::len, |s, k| s.contains(&k));
+  }
+
+  #[test]
+  fn a_repeat_at_a_full_hash_map() {
+    use std::collections::HashMap;
+
+    check_map::<HashMap<u64, u64>>(HashMap::capacity, HashMap::len, |m, k| m.get(&k).copied());
+  }
+
+  #[cfg(feature = "indexmap_2")]
+  #[test]
+  fn a_repeat_at_a_full_index_set() {
+    use indexmap_2::IndexSet;
+
+    check_set::<IndexSet<u64>>(IndexSet::capacity, IndexSet::len, |s, k| s.contains(&k));
+  }
+
+  #[cfg(feature = "indexmap_2")]
+  #[test]
+  fn a_repeat_at_a_full_index_map() {
+    use indexmap_2::IndexMap;
+
+    check_map::<IndexMap<u64, u64>>(IndexMap::capacity, IndexMap::len, |m, k| m.get(&k).copied());
+  }
 }
 
 #[test]

@@ -139,8 +139,15 @@ impl<'m, K, V, S> UniqueMap<'m, K, V, S> {
 
 impl<K: Eq + Hash, V, S: BuildHasher> UniqueMap<'_, K, V, S> {
   fn put_whole(&mut self, (key, value): (K, V), at: usize) -> Result<(), DecodeError> {
-    if self.map.len() == self.map.capacity() && !self.map.contains_key(&key) {
-      return Err(DecodeError::new(DecodeErrorKind::LengthMismatch, at));
+    if self.map.len() == self.map.capacity() {
+      let Some(slot) = self.map.get_mut(&key) else {
+        return Err(DecodeError::new(DecodeErrorKind::LengthMismatch, at));
+      };
+      if self.refuse {
+        return Err(DecodeError::new(DecodeErrorKind::DuplicateKey, at));
+      }
+      *slot = value;
+      return Ok(());
     }
     if self.map.insert(key, value).is_none() || !self.refuse {
       Ok(())
@@ -186,8 +193,15 @@ impl<K: Eq + Hash, V, S: BuildHasher> PutEntry<K, V> for UniqueMap<'_, K, V, S> 
 
   #[inline]
   fn put(&mut self, key: K, value: V, at: usize) -> Result<(), DecodeError> {
-    if self.map.len() == self.map.capacity() && !self.map.contains_key(&key) {
-      return Err(DecodeError::new(DecodeErrorKind::LengthMismatch, at));
+    if self.map.len() == self.map.capacity() {
+      let Some(slot) = self.map.get_mut(&key) else {
+        return Err(DecodeError::new(DecodeErrorKind::LengthMismatch, at));
+      };
+      if self.refuse {
+        return Err(DecodeError::new(DecodeErrorKind::DuplicateKey, at));
+      }
+      *slot = value;
+      return Ok(());
     }
     self.map.insert(key, value);
     Ok(())
@@ -236,7 +250,14 @@ fn unite_maps<F: Flavor, K: Eq + Hash, V, S: BuildHasher>(
     }
   }
   for (key, value) in more {
-    map.insert(key, value);
+    if map.len() == map.capacity() {
+      let Some(slot) = map.get_mut(&key) else {
+        return Err(DecodeError::new(DecodeErrorKind::LengthMismatch, at));
+      };
+      *slot = value;
+    } else {
+      map.insert(key, value);
+    }
   }
   Ok(map)
 }
@@ -540,8 +561,15 @@ impl<T: Eq + Hash, S: BuildHasher> Put<T> for UniqueSet<'_, T, S> {
 
   #[inline]
   fn put(&mut self, item: T, at: usize) -> Result<(), DecodeError> {
-    if self.set.len() == self.set.capacity() && !self.set.contains(&item) {
-      return Err(DecodeError::new(DecodeErrorKind::LengthMismatch, at));
+    if self.set.len() == self.set.capacity() {
+      if !self.set.contains(&item) {
+        return Err(DecodeError::new(DecodeErrorKind::LengthMismatch, at));
+      }
+      return if self.refuse {
+        Err(DecodeError::new(DecodeErrorKind::DuplicateElement, at))
+      } else {
+        Ok(())
+      };
     }
     if self.set.insert(item) || !self.refuse {
       Ok(())
@@ -593,7 +621,13 @@ fn unite_sets<F: Flavor, T: Eq + Hash, S: BuildHasher>(
     }
   }
   for item in more {
-    set.insert(item);
+    if set.len() == set.capacity() {
+      if !set.contains(&item) {
+        return Err(DecodeError::new(DecodeErrorKind::LengthMismatch, at));
+      }
+    } else {
+      set.insert(item);
+    }
   }
   Ok(set)
 }

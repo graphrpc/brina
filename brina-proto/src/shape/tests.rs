@@ -15,7 +15,7 @@ use super::*;
 use crate::{
   brina::{Brina, Context},
   context::Common,
-  error::DecodeErrorKind,
+  error::{DecodeErrorKind, Rejected},
   limits::Limits,
   marker::{Marker, StringMarker},
   testing::{Single, borrow, read, read_within, refusals, same, written, written_part},
@@ -507,7 +507,10 @@ fn arrays_and_vecdeque_and_slices() {
   );
   assert_eq!(
     read::<BytesMarker, [u8; 4]>(&[0x03, 1, 2, 3]),
-    Err((DecodeErrorKind::LengthMismatch, 0))
+    Err((
+      DecodeErrorKind::Rejected(Rejected::new("fewer elements than the array holds")),
+      0
+    ))
   );
 
   // Too many or too few elements on `[T; N]`.
@@ -519,11 +522,17 @@ fn arrays_and_vecdeque_and_slices() {
   );
   assert_eq!(
     read::<Single<[u32; 2]>, [u32; 2]>(&one),
-    Err((DecodeErrorKind::LengthMismatch, 1))
+    Err((
+      DecodeErrorKind::Rejected(Rejected::new("fewer elements than the array holds")),
+      1
+    ))
   );
   assert_eq!(
     read::<Single<[u32; 2]>, [u32; 2]>(&[0x01, 0x00]),
-    Err((DecodeErrorKind::LengthMismatch, 1))
+    Err((
+      DecodeErrorKind::Rejected(Rejected::new("fewer elements than the array holds")),
+      1
+    ))
   );
   // Merging empty into `[T; N]` succeeds; non-empty returns `CapacityExceeded`.
   let empty_list = [0x01, 0x00];
@@ -559,7 +568,10 @@ fn arrays_and_vecdeque_and_slices() {
   assert_eq!(
     IntoOwnedShape::<Brina, [u32; 2]>::to_owned_shape(&borrowed_one, &mut DecodeCx::new(&context))
       .map_err(|e| (e.kind(), e.offset())),
-    Err((DecodeErrorKind::LengthMismatch, 0))
+    Err((
+      DecodeErrorKind::Rejected(Rejected::new("fewer elements than the array holds")),
+      0
+    ))
   );
 
   // `VecDeque` encodes in logical order even when wrapped across two slices.

@@ -3,7 +3,7 @@
 //! Without a label an array is a list of its elements, and is read under every allocator because
 //! the array itself takes no heap memory. An input with more than `N` elements is refused with
 //! [`DecodeErrorKind::CapacityExceeded`], and one with fewer than `N` elements with
-//! [`DecodeErrorKind::LengthMismatch`].
+//! [`DecodeErrorKind::Rejected`].
 //!
 //! A fixed-length array cannot hold a half-filled value between streamed records, so it does not
 //! implement [`Grow`](crate::codec::Grow). Use `Vec<T, A>` or `arrayvec::ArrayVec<T, N>` (behind
@@ -13,7 +13,7 @@
 use crate::{
   codec::{Decode, Each, PartialDecode, Put},
   context::DecodeCx,
-  error::{CompleteError, DecodeError, DecodeErrorKind, Edited},
+  error::{CompleteError, DecodeError, DecodeErrorKind, Edited, Rejected},
   flavor::Flavor,
   limits::Budget,
   marker::{ListMarker, Wire},
@@ -102,7 +102,10 @@ impl<T, const N: usize> Put<T> for &mut ArraySink<T, N> {
       return Err(DecodeError::new(DecodeErrorKind::CapacityExceeded, at));
     }
     if n < N {
-      return Err(DecodeError::new(DecodeErrorKind::LengthMismatch, at));
+      return Err(DecodeError::new(
+        DecodeErrorKind::Rejected(Rejected::new("fewer elements than the array holds")),
+        at,
+      ));
     }
     Ok(())
   }
@@ -209,7 +212,10 @@ where
       return Err(DecodeError::new(DecodeErrorKind::CapacityExceeded, 0));
     }
     if count < N {
-      return Err(DecodeError::new(DecodeErrorKind::LengthMismatch, 0));
+      return Err(DecodeError::new(
+        DecodeErrorKind::Rejected(Rejected::new("fewer elements than the array holds")),
+        0,
+      ));
     }
     let mut sink = ArraySink::<T, N>::new();
     <L as IntoOwnedList<F, T, A>>::each_owned(self, cx, |item| (&mut sink).put(item, 0))?;
@@ -230,7 +236,7 @@ mod tests {
     brina::{Brina, Context, Out, Reader, encoding::Fixed32},
     codec::{Decode, Encode},
     context::{DecodeCx, SizeCx, WriteCx},
-    error::DecodeErrorKind,
+    error::{DecodeErrorKind, Rejected},
     marker::{BytesMarker, ListMarker, ScalarMarker},
   };
 
@@ -255,7 +261,7 @@ mod tests {
     .unwrap();
     assert_eq!(back, value);
 
-    // Too many elements -> CapacityExceeded; too few -> LengthMismatch.
+    // Too many elements -> CapacityExceeded; too few -> Rejected.
     let too_many = [0x0d, 0x03, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0];
     assert_eq!(
       <[u32; 2] as Decode<'_, Brina, M>>::decode(
@@ -272,7 +278,10 @@ mod tests {
         &mut DecodeCx::new(&context),
       )
       .map_err(|e| (e.kind(), e.offset())),
-      Err((DecodeErrorKind::LengthMismatch, 1))
+      Err((
+        DecodeErrorKind::Rejected(Rejected::new("fewer elements than the array holds")),
+        1
+      ))
     );
 
     // BytesMarker core-only.
@@ -297,7 +306,10 @@ mod tests {
         &mut DecodeCx::new(&context),
       )
       .map_err(|e| (e.kind(), e.offset())),
-      Err((DecodeErrorKind::LengthMismatch, 0))
+      Err((
+        DecodeErrorKind::Rejected(Rejected::new("fewer elements than the array holds")),
+        0
+      ))
     );
   }
 }

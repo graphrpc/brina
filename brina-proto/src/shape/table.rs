@@ -7,8 +7,58 @@
 //! `limits::header_and_items`. Neither crate promises this layout, so a test compares it with what
 //! an allocator is asked for.
 
-/// The width of one SIMD group of control bytes in hashbrown.
-const GROUP_WIDTH: usize = {
+/// The width of one SIMD group of control bytes in `std`'s hashbrown (built with `nightly`, so
+/// `loongarch64` with `lsx` uses 16-byte groups).
+#[cfg(feature = "std")]
+const STD_GROUP_WIDTH: usize = {
+  #[cfg(any(
+    all(
+      target_feature = "sse2",
+      any(target_arch = "x86", target_arch = "x86_64")
+    ),
+    all(target_arch = "loongarch64", target_feature = "lsx")
+  ))]
+  {
+    16
+  }
+  #[cfg(all(
+    not(any(
+      all(
+        target_feature = "sse2",
+        any(target_arch = "x86", target_arch = "x86_64")
+      ),
+      all(target_arch = "loongarch64", target_feature = "lsx")
+    )),
+    any(
+      target_pointer_width = "64",
+      target_arch = "aarch64",
+      target_arch = "x86_64",
+      target_arch = "wasm32"
+    )
+  ))]
+  {
+    8
+  }
+  #[cfg(not(any(
+    all(
+      target_feature = "sse2",
+      any(target_arch = "x86", target_arch = "x86_64")
+    ),
+    all(target_arch = "loongarch64", target_feature = "lsx"),
+    target_pointer_width = "64",
+    target_arch = "aarch64",
+    target_arch = "x86_64",
+    target_arch = "wasm32"
+  )))]
+  {
+    size_of::<usize>()
+  }
+};
+
+/// The width of one SIMD group of control bytes in `indexmap`'s hashbrown (built without
+/// `nightly`, so `loongarch64` uses 8-byte groups).
+#[cfg(all(feature = "indexmap_2", any(feature = "std", feature = "alloc")))]
+const INDEX_GROUP_WIDTH: usize = {
   #[cfg(all(
     target_feature = "sse2",
     any(target_arch = "x86", target_arch = "x86_64")
@@ -48,13 +98,14 @@ const GROUP_WIDTH: usize = {
   }
 };
 
-/// How many buckets a table of `cap` entries allocates. `None` when the count overflows.
-pub(crate) const fn buckets(cap: usize, elem_size: usize) -> Option<usize> {
+/// How many buckets a table of `cap` entries allocates for `group_width`. `None` when the count
+/// overflows.
+const fn buckets_for(cap: usize, elem_size: usize, group_width: usize) -> Option<usize> {
   if cap == 0 {
     return Some(0);
   }
   if cap < 15 {
-    let min_cap = match (GROUP_WIDTH, elem_size) {
+    let min_cap = match (group_width, elem_size) {
       (16, 0..=1) => 14,
       (16, 2..=3) | (8, 0..=1) => 7,
       _ => 3,
@@ -86,19 +137,19 @@ pub(crate) const fn bucket_capacity(buckets: usize) -> usize {
   }
 }
 
-/// How many bytes a hash table holding `count` entries of `T` allocates. `None` when the layout
-/// overflows `isize::MAX`.
-pub(crate) const fn memory<T>(count: usize) -> Option<usize> {
-  let Some(buckets) = buckets(count, size_of::<T>()) else {
+/// How many bytes a hash table holding `count` entries of `T` allocates for `group_width`. `None`
+/// when the layout overflows `isize::MAX`.
+const fn memory_for<T>(count: usize, group_width: usize) -> Option<usize> {
+  let Some(buckets) = buckets_for(count, size_of::<T>(), group_width) else {
     return None;
   };
   if buckets == 0 {
     return Some(0);
   }
-  let ctrl_align = if align_of::<T>() > GROUP_WIDTH {
+  let ctrl_align = if align_of::<T>() > group_width {
     align_of::<T>()
   } else {
-    GROUP_WIDTH
+    group_width
   };
   let Some(data) = size_of::<T>().checked_mul(buckets) else {
     return None;
@@ -107,7 +158,7 @@ pub(crate) const fn memory<T>(count: usize) -> Option<usize> {
     return None;
   };
   let ctrl_offset = aligned & !(ctrl_align - 1);
-  let Some(ctrl) = buckets.checked_add(GROUP_WIDTH) else {
+  let Some(ctrl) = buckets.checked_add(group_width) else {
     return None;
   };
   let Some(len) = ctrl_offset.checked_add(ctrl) else {
@@ -117,6 +168,13 @@ pub(crate) const fn memory<T>(count: usize) -> Option<usize> {
     return None;
   }
   Some(len)
+}
+
+/// How many bytes a `std` hash table holding `count` entries of `T` allocates. `None` when the
+/// layout overflows `isize::MAX`.
+#[cfg(feature = "std")]
+pub(crate) const fn memory<T>(count: usize) -> Option<usize> {
+  memory_for::<T>(count, STD_GROUP_WIDTH)
 }
 
 /// What the table takes more when one new entry comes to `len` others in a table of `capacity`.
@@ -154,7 +212,7 @@ pub(crate) const fn index_memory<K, V>(count: usize) -> Option<usize> {
   if count == 0 {
     return Some(0);
   }
-  let Some(indices) = memory::<usize>(count) else {
+  let Some(indices) = memory_for::<usize>(count, INDEX_GROUP_WIDTH) else {
     return None;
   };
   let Some(entries) = count.checked_mul(size_of::<IndexBucket<K, V>>()) else {
@@ -171,7 +229,7 @@ pub(crate) const fn index_reserved_memory<K, V>(count: usize) -> Option<usize> {
   if count == 0 {
     return Some(0);
   }
-  let Some(next_buckets) = buckets(count, size_of::<usize>()) else {
+  let Some(next_buckets) = buckets_for(count, size_of::<usize>(), INDEX_GROUP_WIDTH) else {
     return None;
   };
   let new_cap = bucket_capacity(next_buckets);
@@ -195,4 +253,22 @@ pub(crate) const fn index_growth<K, V>(capacity: usize, len: usize) -> Option<us
     return None;
   };
   Some(new.saturating_sub(old))
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn group_width_controls_small_table_layout() {
+    assert_eq!(buckets_for(1, size_of::<u8>(), 16), Some(16));
+    assert_eq!(buckets_for(1, size_of::<u8>(), 8), Some(8));
+    assert_eq!(memory_for::<u8>(1, 16), Some(48));
+    assert_eq!(memory_for::<u8>(1, 8), Some(24));
+
+    assert_eq!(buckets_for(1, size_of::<u64>(), 16), Some(4));
+    assert_eq!(buckets_for(1, size_of::<u64>(), 8), Some(4));
+    assert_eq!(memory_for::<u64>(1, 16), Some(52));
+    assert_eq!(memory_for::<u64>(1, 8), Some(44));
+  }
 }

@@ -8,7 +8,7 @@ use crate::{
   },
   codec::{Decode, Encode, PartialDecode, PartialEncode},
   context::{DecodeCx, SizeCx, WriteCx},
-  error::{DecodeError, DecodeErrorKind, EncodeError},
+  error::{DecodeError, DecodeErrorKind, EncodeError, Rejected},
   marker::{BytesMarker, Leaf, Wire},
   shape::leaf::leaf_partial_encode,
 };
@@ -93,7 +93,12 @@ impl<'de, const N: usize, A> Decode<'de, Brina, BytesMarker, A> for [u8; N] {
     if bytes.len() > N {
       return Err(DecodeError::new(DecodeErrorKind::CapacityExceeded, at));
     }
-    Self::try_from(bytes).map_err(|_| DecodeError::new(DecodeErrorKind::LengthMismatch, at))
+    Self::try_from(bytes).map_err(|_| {
+      DecodeError::new(
+        DecodeErrorKind::Rejected(Rejected::new("fewer elements than the array holds")),
+        at,
+      )
+    })
   }
 }
 
