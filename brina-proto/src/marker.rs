@@ -259,11 +259,11 @@ pub trait Repacked<W>: Marker {
   type Out: Marker<Selector = Self::Selector>;
 }
 
-impl<M: WithWire<W>, W> WithWire<W> for NullMarker<M> {
+impl<M: WithWire<W, Out: NonNullMarker> + NonNullMarker, W> WithWire<W> for NullMarker<M> {
   type Out = NullMarker<M::Out>;
 }
 
-impl<M: WithPacked<W>, W> WithPacked<W> for NullMarker<M> {
+impl<M: WithPacked<W, Out: NonNullMarker> + NonNullMarker, W> WithPacked<W> for NullMarker<M> {
   type Out = NullMarker<M::Out>;
 }
 
@@ -283,6 +283,6 @@ impl<M: WithPacked<W>, W> Repacked<W> for SetMarker<M> {
   type Out = SetMarker<M::Out>;
 }
 
-impl<M: Repacked<W>, W> Repacked<W> for NullMarker<M> {
+impl<M: Repacked<W, Out: NonNullMarker> + NonNullMarker, W> Repacked<W> for NullMarker<M> {
   type Out = NullMarker<M::Out>;
 }

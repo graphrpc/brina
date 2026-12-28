@@ -40,7 +40,7 @@ use crate::{
   context::{DecodeCx, SizeCx, WriteCx},
   error::{DecodeError, DecodeErrorKind, EncodeError, Rejected},
   flavor::Flavor,
-  marker::{ListMarker, NullMarker, SetMarker, Wire},
+  marker::{ListMarker, NonNullMarker, NullMarker, SetMarker, Wire},
   shape::{Never, Selectable},
 };
 
@@ -385,7 +385,7 @@ impl<M, W> NullableOf<M, W> {
 impl<F, M, E, W> ItemWriter<F, NullMarker<M>, Option<E>> for NullableOf<M, W>
 where
   F: Flavor,
-  M: Wire<F>,
+  M: Wire<F> + NonNullMarker,
   W: ItemWriter<F, M, E>,
 {
   #[inline]
