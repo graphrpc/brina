@@ -35,6 +35,11 @@ pub trait Marker: Sealed {
   const MERGES: bool;
 }
 
+/// A marker that is not already nullable, so [`NullMarker`] can wrap it once and never twice.
+///
+/// It is sealed: every marker but [`NullMarker`] has it.
+pub trait NonNullMarker: Marker {}
+
 /// What a map's key and a set's element may be: every leaf but a float. Two such values are equal
 /// exactly when their bytes are.
 ///
@@ -130,45 +135,53 @@ impl<S, W> Marker for ScalarMarker<S, W> {
   type Selector = ();
   const MERGES: bool = false;
 }
+impl<S, W> NonNullMarker for ScalarMarker<S, W> {}
 
 impl Marker for StringMarker {
   type Selector = ();
   const MERGES: bool = false;
 }
+impl NonNullMarker for StringMarker {}
 
 impl Marker for BytesMarker {
   type Selector = ();
   const MERGES: bool = false;
 }
+impl NonNullMarker for BytesMarker {}
 
 impl<E> Marker for EnumMarker<E> {
   type Selector = ();
   const MERGES: bool = false;
 }
+impl<E> NonNullMarker for EnumMarker<E> {}
 
 impl<T: Message> Marker for ObjectMarker<T> {
   type Selector = <T as Selectable>::Selector;
   const MERGES: bool = true;
 }
+impl<T: Message> NonNullMarker for ObjectMarker<T> {}
 
 impl<M: Marker> Marker for ListMarker<M> {
   type Selector = M::Selector;
   const MERGES: bool = true;
 }
+impl<M: Marker> NonNullMarker for ListMarker<M> {}
 
 /// A set is taken whole or not at all.
 impl<M: Marker> Marker for SetMarker<M> {
   type Selector = ();
   const MERGES: bool = true;
 }
+impl<M: Marker> NonNullMarker for SetMarker<M> {}
 
 /// A selector is about the values. A key is always whole.
 impl<K: Marker, V: Marker> Marker for MapMarker<K, V> {
   type Selector = V::Selector;
   const MERGES: bool = true;
 }
+impl<K: Marker, V: Marker> NonNullMarker for MapMarker<K, V> {}
 
-impl<M: Marker> Marker for NullMarker<M> {
+impl<M: NonNullMarker> Marker for NullMarker<M> {
   type Selector = M::Selector;
   const NULLABLE: bool = true;
   const MERGES: bool = M::MERGES;
@@ -186,7 +199,7 @@ impl<F: Flavor, K: Wire<F>, V: Wire<F>> Wire<F> for MapMarker<K, V> {
   const WIRE_TYPE: Option<F::WireType> = Some(F::MAP);
 }
 
-impl<F: Flavor, M: Wire<F>> Wire<F> for NullMarker<M> {
+impl<F: Flavor, M: Wire<F> + NonNullMarker> Wire<F> for NullMarker<M> {
   const WIRE_TYPE: Option<F::WireType> = M::WIRE_TYPE;
   const FIXED: Option<usize> = M::FIXED;
   const MIN_LEN: usize = M::MIN_LEN;

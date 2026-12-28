@@ -42,7 +42,9 @@ pub enum DuplicateFieldPolicy {
   /// itself. And a borrowed message refuses a second record, as
   /// [`DuplicateField`](crate::error::DecodeErrorKind::DuplicateField): it keeps one body, to be sent
   /// on from, and two bodies make none. In a borrowed message a container that fills a type parameter
-  /// refuses one too.
+  /// refuses one too. Without a heap, a borrowed numeric view ([`Numbers`](crate::numbers::Numbers))
+  /// cannot combine a second packed record either (nor a packed record with streamed elements) and
+  /// returns [`MixedDelivery`](crate::error::DecodeErrorKind::MixedDelivery) at the second record.
   ProtobufMerge,
 }
 
@@ -219,7 +221,9 @@ impl<'c, F: Flavor> WriteCx<'c, F> {
   ///
   /// # Errors
   ///
-  /// [`TooLong`](EncodeError::TooLong) when a length needs more than 32 bits.
+  /// [`TooLong`](EncodeError::TooLong) when a length needs more than 32 bits, or equals
+  /// `usize::MAX` (reserved as the overflow sentinel, which on 32-bit targets also refuses
+  /// `u32::MAX`).
   #[inline]
   pub fn after(sizes: SizeCx<'c, F>) -> Result<Self, EncodeError> {
     let SizeCx { context, lengths } = sizes;

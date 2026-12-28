@@ -11,9 +11,17 @@ use crate::{
 
 /// Writes a value as `M` under the flavor `F`.
 ///
-/// The two passes have to agree: [`encode`](Self::encode) writes as many bytes as
-/// [`encoded_len`](Self::encoded_len) said. A codec that does not is an
-/// [`EncodeError::SizeMismatch`] in the container around it, and never more than an error.
+/// The two passes have to agree: [`encode`](Self::encode) must write as many bytes (and, for a
+/// container, the same elements) as [`encoded_len`](Self::encoded_len) measured. Brina's message
+/// writers check the aggregate written byte length against the measured total, and
+/// [`WriteCx::delimited`] checks a length-delimited body's total bytes when a measured length was
+/// cached (not each individual element's `encoded_len` separately, and not element counts across
+/// passes); within the writing pass a container checks that the number of elements written matches
+/// the count placed in its header. [`WriteCx::finish`] checks only length-request consumption, so
+/// direct callers of [`encode`](Self::encode) must compare the change in the writer's cursor (for
+/// Brina, [`Out::mark`](crate::brina::Out::mark)) against [`encoded_len`](Self::encoded_len)
+/// themselves. Any detected disagreement returns [`EncodeError::SizeMismatch`], and never more than
+/// an error; custom encoders must keep element counts consistent across passes themselves.
 pub trait Encode<F: Flavor, M: Wire<F>> {
   /// `false` only for `None` under [`NullMarker`](crate::marker::NullMarker). Whoever writes a value
   /// asks this first.
@@ -66,13 +74,15 @@ pub trait PartialEncode<F: Flavor, M: Wire<F>>: Encode<F, M> {
   note = "here its memory would come from `{A}`. A type is read under the allocator that its own lists and boxes have, so whatever holds it needs the same one. A `String` and a tree of std are read under `Global` alone, and a `packvec::Utf8Bytes<A>` is a text under any"
 )]
 pub trait Decode<'de, F: Flavor, M: Wire<F>, A = Global>: Sized {
-  /// What a null becomes: an element whose slot begins at `at`, or a field that did not come, of the
-  /// message that begins there. `None` for every type that has no null.
+  /// What a null becomes: an element whose slot begins at `at`, a field that did not come of the
+  /// message that begins there, or an omitted value of a streamed map entry where `at` is the end
+  /// of the entry. `None` for every type that has no null.
   ///
   /// # Errors
   ///
-  /// [`MemoryLimit`](DecodeErrorKind::MemoryLimit) at `at`. A null in a `Box` takes memory, though it
-  /// costs next to nothing in the input.
+  /// [`MemoryLimit`](DecodeErrorKind::MemoryLimit) and
+  /// [`OutOfMemory`](DecodeErrorKind::OutOfMemory) at `at`. A null in a `Box` takes memory, though
+  /// it costs next to nothing in the input.
   #[inline]
   fn null(at: usize, cx: &mut DecodeCx<'_, F, A>) -> Result<Option<Self>, DecodeError> {
     let _ = (at, cx);
@@ -85,7 +95,8 @@ pub trait Decode<'de, F: Flavor, M: Wire<F>, A = Global>: Sized {
   ///
   /// One for each rule of the encoding that the input breaks, at the item that breaks it, one for
   /// each limit that it exceeds, and [`OutOfMemory`](DecodeErrorKind::OutOfMemory) where the
-  /// allocator has none.
+  /// allocator has none (except for `BTreeMap`, `BTreeSet`, `Rc`, and `Arc`, whose standard-library
+  /// allocations abort on failure; see [`crate::alloc`]).
   fn decode(r: &mut F::Reader<'de>, cx: &mut DecodeCx<'_, F, A>) -> Result<Self, DecodeError>;
 
   /// One more record of the same field, under [`ProtobufMerge`], where records add up. A container adds
@@ -101,7 +112,9 @@ pub trait Decode<'de, F: Flavor, M: Wire<F>, A = Global>: Sized {
   /// As for [`decode`](Self::decode). What two containers have in common is refused as
   /// [`DuplicateKey`](DecodeErrorKind::DuplicateKey) or
   /// [`DuplicateElement`](DecodeErrorKind::DuplicateElement) where the value of the record begins, and
-  /// so is a [`MemoryLimit`](DecodeErrorKind::MemoryLimit) for the two together.
+  /// so is a [`MemoryLimit`](DecodeErrorKind::MemoryLimit) for the two together. For `BTreeMap` and
+  /// `BTreeSet`, additional node memory is bounded as if the two containers had no keys or elements
+  /// in common.
   ///
   /// [`ProtobufMerge`]: crate::context::DuplicateFieldPolicy::ProtobufMerge
   #[inline]
@@ -115,13 +128,15 @@ pub trait Decode<'de, F: Flavor, M: Wire<F>, A = Global>: Sized {
 ///
 /// After an error the reader means nothing any more.
 pub trait PartialDecode<'de, F: Flavor, M: Wire<F>, A = Global>: Sized {
-  /// What a null becomes: an element whose slot begins at `at`, or a field that did not come, of the
-  /// message that begins there. `None` for every type that has no null.
+  /// What a null becomes: an element whose slot begins at `at`, a field that did not come of the
+  /// message that begins there, or an omitted value of a streamed map entry where `at` is the end
+  /// of the entry. `None` for every type that has no null.
   ///
   /// # Errors
   ///
-  /// [`MemoryLimit`](DecodeErrorKind::MemoryLimit) at `at`. A null in a `Box` takes memory, though it
-  /// costs next to nothing in the input.
+  /// [`MemoryLimit`](DecodeErrorKind::MemoryLimit) and
+  /// [`OutOfMemory`](DecodeErrorKind::OutOfMemory) at `at`. A null in a `Box` takes memory, though
+  /// it costs next to nothing in the input.
   #[inline]
   fn null(at: usize, cx: &mut DecodeCx<'_, F, A>) -> Result<Option<Self>, DecodeError> {
     let _ = (at, cx);
@@ -149,7 +164,9 @@ pub trait PartialDecode<'de, F: Flavor, M: Wire<F>, A = Global>: Sized {
   /// As for [`partial_decode`](Self::partial_decode). What two containers have in common is refused as
   /// [`DuplicateKey`](DecodeErrorKind::DuplicateKey) or
   /// [`DuplicateElement`](DecodeErrorKind::DuplicateElement) where the value of the record begins, and
-  /// so is a [`MemoryLimit`](DecodeErrorKind::MemoryLimit) for the two together.
+  /// so is a [`MemoryLimit`](DecodeErrorKind::MemoryLimit) for the two together. For `BTreeMap` and
+  /// `BTreeSet`, additional node memory is bounded as if the two containers had no keys or elements
+  /// in common.
   ///
   /// [`ProtobufMerge`]: crate::context::DuplicateFieldPolicy::ProtobufMerge
   #[inline]
@@ -258,8 +275,8 @@ pub trait Elements<'de, F: Flavor, A = Global> {
   ///
   /// # Errors
   ///
-  /// [`MemoryLimit`](DecodeErrorKind::MemoryLimit) when the elements need more memory
-  /// than is left.
+  /// [`MemoryLimit`](DecodeErrorKind::MemoryLimit) when the elements need more memory than is left,
+  /// and [`OutOfMemory`](DecodeErrorKind::OutOfMemory) when the allocator has none.
   fn begin(
     &mut self,
     count: Option<usize>,
@@ -272,8 +289,10 @@ pub trait Elements<'de, F: Flavor, A = Global> {
   ///
   /// # Errors
   ///
-  /// Those of the element's codec, and [`MemoryLimit`](DecodeErrorKind::MemoryLimit) when the element
-  /// needs more memory than is left.
+  /// Those of the element's codec, [`MemoryLimit`](DecodeErrorKind::MemoryLimit) when the element
+  /// needs more memory than is left, [`OutOfMemory`](DecodeErrorKind::OutOfMemory) when the
+  /// allocator has none, and [`DuplicateElement`](DecodeErrorKind::DuplicateElement) at the start
+  /// of a repeated element in a set.
   fn value(
     &mut self,
     r: &mut F::Reader<'de>,
@@ -286,8 +305,8 @@ pub trait Elements<'de, F: Flavor, A = Global> {
   /// # Errors
   ///
   /// [`UnexpectedNullElement`](DecodeErrorKind::UnexpectedNullElement) when the elements have no null,
-  /// and [`MemoryLimit`](DecodeErrorKind::MemoryLimit) when the element needs more memory than is
-  /// left.
+  /// [`MemoryLimit`](DecodeErrorKind::MemoryLimit) when the element needs more memory than is left,
+  /// and [`OutOfMemory`](DecodeErrorKind::OutOfMemory) when the allocator has none.
   fn null(&mut self, at: usize, cx: &mut DecodeCx<'_, F, A>) -> Result<(), DecodeError>;
 }
 
@@ -301,7 +320,8 @@ pub trait Entries<'de, F: Flavor, A = Global> {
   ///
   /// # Errors
   ///
-  /// [`MemoryLimit`](DecodeErrorKind::MemoryLimit) when the entries need more memory than is left.
+  /// [`MemoryLimit`](DecodeErrorKind::MemoryLimit) when the entries need more memory than is left,
+  /// and [`OutOfMemory`](DecodeErrorKind::OutOfMemory) when the allocator has none.
   fn begin(
     &mut self,
     count: Option<usize>,
@@ -315,8 +335,8 @@ pub trait Entries<'de, F: Flavor, A = Global> {
   /// # Errors
   ///
   /// Those of the key's codec, [`DuplicateKey`](DecodeErrorKind::DuplicateKey) at a key that was
-  /// there before, and [`MemoryLimit`](DecodeErrorKind::MemoryLimit) when the entry needs more memory
-  /// than is left.
+  /// there before, [`MemoryLimit`](DecodeErrorKind::MemoryLimit) when the entry needs more memory
+  /// than is left, and [`OutOfMemory`](DecodeErrorKind::OutOfMemory) when the allocator has none.
   fn key(&mut self, r: &mut F::Reader<'de>, cx: &mut DecodeCx<'_, F, A>)
   -> Result<(), DecodeError>;
 
@@ -336,7 +356,8 @@ pub trait Entries<'de, F: Flavor, A = Global> {
   /// # Errors
   ///
   /// [`UnexpectedNullElement`](DecodeErrorKind::UnexpectedNullElement) when the values have no null,
-  /// and [`MemoryLimit`](DecodeErrorKind::MemoryLimit) when the null needs more memory than is left.
+  /// [`MemoryLimit`](DecodeErrorKind::MemoryLimit) when the null needs more memory than is left,
+  /// and [`OutOfMemory`](DecodeErrorKind::OutOfMemory) when the allocator has none.
   fn null(&mut self, at: usize, cx: &mut DecodeCx<'_, F, A>) -> Result<(), DecodeError>;
 }
 
@@ -346,8 +367,9 @@ pub trait Entries<'de, F: Flavor, A = Global> {
 /// it too.
 ///
 /// What the container takes for an element is charged before it is taken, and it is taken in a way
-/// that can be refused. [`Budget::make_room`](crate::limits::Budget#method.make_room) does both for
-/// a `Vec`.
+/// that can be refused (except for `BTreeMap` and `BTreeSet`, whose standard-library allocations
+/// abort on failure; see [`crate::alloc`]). [`Budget::make_room`](crate::limits::Budget#method.make_room)
+/// does both for a `Vec`.
 pub trait Grow<'a, F: Flavor, E, A = Global>: Sized {
   /// Adds one element, and makes the container for the first one.
   ///
@@ -359,7 +381,9 @@ pub trait Grow<'a, F: Flavor, E, A = Global>: Sized {
   /// # Errors
   ///
   /// [`MemoryLimit`](DecodeErrorKind::MemoryLimit) when the element needs more memory than is left,
-  /// and [`DuplicateKey`](DecodeErrorKind::DuplicateKey) or
+  /// [`OutOfMemory`](DecodeErrorKind::OutOfMemory) when the allocator has none,
+  /// [`MixedDelivery`](DecodeErrorKind::MixedDelivery) when a heapless view cannot combine the
+  /// record with what it already holds, and [`DuplicateKey`](DecodeErrorKind::DuplicateKey) or
   /// [`DuplicateElement`](DecodeErrorKind::DuplicateElement) for one that was there before. Each is at
   /// `at`.
   fn grow(
@@ -374,7 +398,8 @@ pub trait Grow<'a, F: Flavor, E, A = Global>: Sized {
   /// `record` are as for [`grow`](Self::grow).
   ///
   /// Whoever read `more` has charged for what `more` holds in memory. So this charges only for what
-  /// neither of the two has paid for.
+  /// neither of the two has paid for. For `BTreeMap` and `BTreeSet`, that bound treats the two as
+  /// disjoint, charging an upper bound on additional nodes even when keys or elements overlap.
   ///
   /// # Errors
   ///
@@ -417,6 +442,15 @@ pub trait EachEntry<K, V> {
 /// How a borrowed list is read: `Vec<R>` collects, and a view of numbers keeps the bytes.
 pub trait ReadList<'a, F: Flavor, M: Wire<F>, R, A = Global>: Sized {
   /// The whole list, as one value. `one` reads an element, and `null` makes a null one.
+  ///
+  /// A view such as [`Numbers`](crate::numbers::Numbers) keeps the input bytes rather than the
+  /// values `one` or `null` return, and reconstructs each element later through
+  /// [`Number::from_raw`](crate::numbers::Number::from_raw). When the marker is fixed-width and
+  /// [`Number::EVERY_PATTERN`](crate::numbers::Number::EVERY_PATTERN) holds, the view skips `one`
+  /// altogether and calls `null` only to test whether null entries are permitted; otherwise `one`
+  /// and `null` are used solely for validation and their returned values are discarded. A custom
+  /// `one` callback must therefore accept only raw encodings that `from_raw` accepts, and callers
+  /// needing additional element constraints beyond raw validity must enforce them separately.
   ///
   /// # Errors
   ///

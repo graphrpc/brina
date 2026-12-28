@@ -9,8 +9,8 @@ use crate::{
 /// nothing else.
 ///
 /// `KM` and `VM` are the markers of a key and of a value behind an identifier of its own. `key` and
-/// `value` read them, and where the entry has no value, `null` answers as
-/// [`Decode::null`](crate::codec::Decode::null) does.
+/// `value` read them, and where the entry omits its value, `null` is called with the offset at the
+/// end of the entry and answers as [`Decode::null`](crate::codec::Decode::null) does.
 ///
 /// # Errors
 ///

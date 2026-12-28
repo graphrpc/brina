@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, vec::Vec};
+use std::{
+  collections::{BTreeMap, btree_map::Entry},
+  vec::Vec,
+};
 
 use crate::{
   alloc::{Allocator, Global},
@@ -215,10 +218,19 @@ impl<'m, K, V> Unique<'m, K, V> {
 impl<K: Ord, V> Unique<'_, K, V> {
   /// An entry of which the key and the value are both there, so one walk down the tree does.
   fn put_whole(&mut self, (key, value): (K, V), at: usize) -> Result<(), DecodeError> {
-    if self.map.insert(key, value).is_none() || !self.refuse {
-      Ok(())
-    } else {
-      Err(DecodeError::new(DecodeErrorKind::DuplicateKey, at))
+    match self.map.entry(key) {
+      Entry::Vacant(slot) => {
+        slot.insert(value);
+        Ok(())
+      }
+      Entry::Occupied(mut slot) => {
+        if self.refuse {
+          Err(DecodeError::new(DecodeErrorKind::DuplicateKey, at))
+        } else {
+          slot.insert(value);
+          Ok(())
+        }
+      }
     }
   }
 }
@@ -246,9 +258,8 @@ impl<K: Ord, V> PutEntry<K, V> for Unique<'_, K, V> {
   }
 
   #[inline]
-  fn put(&mut self, key: K, value: V, _: usize) -> Result<(), DecodeError> {
-    self.map.insert(key, value);
-    Ok(())
+  fn put(&mut self, key: K, value: V, at: usize) -> Result<(), DecodeError> {
+    self.put_whole((key, value), at)
   }
 }
 
@@ -408,8 +419,10 @@ impl<'a, F: Flavor, K: Ord, V> Grow<'a, F, (K, V)> for BTreeMap<K, V> {
   }
 }
 
-/// A repeat is refused at the offset 0, because a conversion reads no input. The list may lie in
-/// any allocator, and the tree lies in the default one.
+/// Obeys [`Flags::ERR_ON_DUPLICATED_MAP_KEYS`]: when set, a repeat is refused with
+/// [`DuplicateKey`](DecodeErrorKind::DuplicateKey) at offset 0 (because a conversion reads no
+/// input); when cleared, the last value for a repeated key stands. The list may lie in any
+/// allocator, and the tree lies in the default one.
 impl<F, K, V, KR, VR, A> IntoOwnedShape<F, BTreeMap<K, V>> for Vec<(KR, VR), A>
 where
   F: Flavor,

@@ -22,7 +22,7 @@ use crate::{
   error::{CompleteError, DecodeError, Edited},
   flavor::Flavor,
   limits::Budget,
-  marker::{ListMarker, NullMarker, SetMarker, Wire},
+  marker::{ListMarker, NonNullMarker, NullMarker, SetMarker, Wire},
   selector::Selector,
 };
 
@@ -188,8 +188,9 @@ pub trait Complete<A = Global>: OwnedShape {
     Ok(None)
   }
 
-  /// A whole list, each value as an element of a partial one. Where a value is its own part, as
-  /// each leaf is, this is the list itself.
+  /// A whole list, each value as an element of a partial one. Where an implementation overrides
+  /// this (as each leaf does), the list itself is returned; the default allocates a new `Vec` even
+  /// when `Self::Partial` is `Self` (such as for `BTreeSet` or `Option<u32>`).
   ///
   /// # Errors
   ///
@@ -207,7 +208,9 @@ pub trait Complete<A = Global>: OwnedShape {
     list::mapped(list, |item| item.into_partial(budget))
   }
 
-  /// The way back from [`list_into_partial`](Self::list_into_partial).
+  /// The way back from [`list_into_partial`](Self::list_into_partial). As with
+  /// [`list_into_partial`](Self::list_into_partial), only overriding implementations (such as
+  /// leaves) reuse the vector in place.
   ///
   /// # Errors
   ///
@@ -232,8 +235,9 @@ pub trait Keep<S> {
   ///
   /// # Errors
   ///
-  /// [`Edited`] for a borrowed message that was changed after it was decoded. A list may have let go
-  /// of something in the elements before it.
+  /// [`Edited`] for a borrowed message that was changed after it was decoded. A list, map, or
+  /// other container may already have let go of unselected fields in entries visited before the
+  /// one that failed.
   fn keep(&mut self, sel: &S) -> Result<(), Edited>;
 }
 
@@ -252,14 +256,21 @@ pub trait Encodable<F: Flavor>:
   + PartialEncode<F, <Self as Encodable<F>>::Single>
 {
   /// The schema type without its null.
-  type Value: Wire<F, Selector = <Self as Selectable>::Selector>;
+  type Value: Wire<F, Selector = <Self as Selectable>::Selector> + NonNullMarker;
   /// Behind an identifier of its own.
   type Single: Wire<F, Selector = <Self as Selectable>::Selector>;
   /// Inside a packed container.
   type Element: Wire<F, Selector = <Self as Selectable>::Selector>;
 
-  /// `Some` for a container alone, and for what points to one: the wire type of its elements behind an
-  /// identifier of their own.
+  /// `Some` for a container, and for wrappers that forward it (such as `Option` or pointers): for
+  /// a list or set, the wire type of the element's [`Single`](Self::Single) marker
+  /// (`<<T as Encodable<F>>::Single as Wire<F>>::WIRE_TYPE`, not [`Element`](Self::Element)); for
+  /// a map, `Some(F::MAP)` (see [`Flavor::MAP`](crate::flavor::Flavor::MAP)).
+  ///
+  /// That wire type is recorded before any flavor-specific translation: a flavor can translate it
+  /// when an element stands behind its own identifier (for example, brina writes a streamed map
+  /// entry or nested container as `LengthDelimited` even though `STREAM_ELEMENT` reports `Packed`).
+  /// Callers comparing identifiers directly should use the flavor's own form classifier.
   ///
   /// Where a container fills a type parameter, a reader refuses such an element by it. So it has no
   /// default: a container that forgot it would lose a list without an error.
@@ -272,7 +283,8 @@ pub trait Encodable<F: Flavor>:
 /// function to it, and each such function has a body.
 ///
 /// `A` is the allocator that the lists and boxes of each shape lie in. A type has its borrowed
-/// shapes under an allocator exactly where it is read under it itself.
+/// shapes under an allocator exactly where it is read under it itself, except that `Option<T>`
+/// implements `Shape` only when `std` or `alloc` is enabled.
 #[diagnostic::on_unimplemented(
   message = "`{Self}` has no borrowed and no lazy form under `{F}`",
   note = "a reference, or a type with a lifetime parameter, has one form, its own. It is written, whole or in part, and read where the input can lend what it holds",
@@ -315,7 +327,8 @@ pub trait Shape<F: Flavor, A = Global>:
   /// The same for a list whose elements may be null.
   type NullListRef<'a>: BorrowedList<'a, F, NullMarker<Self::Element>, Option<Self>, Option<Self::Ref<'a>>, A>
   where
-    Self: 'a;
+    Self: 'a,
+    Self::Element: NonNullMarker;
   /// How a list of `Self` borrows of which a part is wanted.
   type PartialListRef<'a>: BorrowedList<'a, F, Self::Element, <Self as OwnedShape>::Partial, Self::PartialRef<'a>, A>
     + Keep<<Self as Selectable>::Selector>
@@ -331,7 +344,8 @@ pub trait Shape<F: Flavor, A = Global>:
       A,
     > + Keep<<Self as Selectable>::Selector>
   where
-    Self: 'a;
+    Self: 'a,
+    Self::Element: NonNullMarker;
 
   /// For a null element, and for a field that did not come, as [`Decode::null`] is. `None`: the type
   /// has no null.
@@ -440,12 +454,22 @@ pub trait Shape<F: Flavor, A = Global>:
 pub trait IntoOwnedShape<F: Flavor, T, A = Global> {
   /// Copies what is borrowed.
   ///
+  /// Converting a borrowed map or set into `BTreeMap` or `BTreeSet` obeys
+  /// [`Flags::ERR_ON_DUPLICATED_MAP_KEYS`](crate::context::Flags::ERR_ON_DUPLICATED_MAP_KEYS) and
+  /// [`Flags::ERR_ON_DUPLICATED_KEYS`](crate::context::Flags::ERR_ON_DUPLICATED_KEYS): when set,
+  /// repeats are refused; when cleared, a map keeps the last value for a repeated key and a set
+  /// keeps the element once.
+  ///
   /// # Errors
   ///
   /// [`MemoryLimit`](crate::error::DecodeErrorKind::MemoryLimit) when the copy needs more memory
-  /// than is left, and [`OutOfMemory`](crate::error::DecodeErrorKind::OutOfMemory) when the
-  /// allocator has none. No byte of the input is at fault here, so such an error has no position.
-  /// Its offset is always 0, and says nothing.
+  /// than is left, [`OutOfMemory`](crate::error::DecodeErrorKind::OutOfMemory) when the allocator
+  /// has none, [`DuplicateKey`](crate::error::DecodeErrorKind::DuplicateKey) or
+  /// [`DuplicateElement`](crate::error::DecodeErrorKind::DuplicateElement) when converting into a
+  /// map or set with duplicate rejection enabled, and
+  /// [`Rejected`](crate::error::DecodeErrorKind::Rejected) when a borrowed value exceeds a bounded
+  /// target handle's capacity. No byte of the input is at fault here, so such an error has no
+  /// position. Its offset is always 0, and says nothing.
   fn to_owned_shape(&self, cx: &mut DecodeCx<'_, F, A>) -> Result<T, DecodeError>;
 }
 

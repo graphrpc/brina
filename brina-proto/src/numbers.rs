@@ -23,7 +23,11 @@ use crate::{
   error::WrongLength,
 };
 #[cfg(any(feature = "std", feature = "alloc"))]
-use crate::{error::DecodeError, limits::Budget, shape::list::push};
+use crate::{
+  error::{DecodeError, DecodeErrorKind},
+  limits::Budget,
+  shape::list::{add as add_vecs, push},
+};
 
 mod sealed {
   /// How a number stands in the input: its little-endian bytes, or a varint.
@@ -90,9 +94,12 @@ raw_bytes!(16, 32);
 /// [`from_raw`](Self::from_raw) gives the same answer each time for the same raw value. An iterator
 /// over a type that breaks this can be shorter than it says. It never reads wrongly.
 ///
-/// All codecs of a number are for one scalar of the schema. A view copies the bytes of a list that
-/// stands as the marker asks, and asks no codec again. So a type with codecs for two scalars would
-/// write the bytes of the one under the name of the other.
+/// All codecs of a number are for one scalar of the schema, and must agree with
+/// [`from_raw`](Self::from_raw) on which raw values are accepted: a view validates elements with
+/// the codec on read, keeps the bytes, and reconstructs elements through `from_raw` on access. A
+/// view also copies the bytes of a list that stands as the marker asks without asking a codec
+/// again, so a type with codecs for two scalars would write the bytes of the one under the name of
+/// the other.
 ///
 /// A codec under a marker of a fixed width needs a raw value of that width. With another one, a view
 /// can be neither read nor written under that marker: it does not compile. Without a heap, the view of
@@ -264,8 +271,10 @@ pub(crate) enum Layout {
 ///
 /// A list that came as one record for each element is collected in a vector, when there is a heap.
 /// Without one the view keeps the stretch of the message that holds those records, and walks it: each
-/// access reads the records in front of its element, those of other fields too. Such a list cannot be
-/// added to a packed one.
+/// access reads the records in front of its element, those of other fields too. Without a heap,
+/// neither a streamed list nor a packed list can be merged with another record: combining a stream
+/// with a packed record, or two packed records, returns
+/// [`MixedDelivery`](crate::error::DecodeErrorKind::MixedDelivery).
 #[derive(Clone)]
 pub struct Numbers<'a, E, A: Allocator = Global> {
   count: usize,
@@ -424,6 +433,72 @@ impl<'a, E: NumberItem, A: Allocator> Numbers<'a, E, A> {
     self.count = items.len();
     self.form = Form::Collected(items);
     Ok(())
+  }
+
+  /// Joins `more` behind the numbers that are there, all in one vector. Storage already paid for
+  /// by either collected view is credited, as [`Vec`] does.
+  #[cfg(any(feature = "std", feature = "alloc"))]
+  pub(crate) fn join(
+    mut self,
+    more: Self,
+    budget: &mut Budget<A>,
+    at: usize,
+  ) -> Result<Self, DecodeError>
+  where
+    A: Clone,
+  {
+    match (self.form, more.form) {
+      (Form::Collected(items), Form::Collected(more)) => {
+        let items = add_vecs(items, more, at, budget)?;
+        let count = items.len();
+        Ok(Self {
+          count,
+          form: Form::Collected(items),
+        })
+      }
+      (Form::Collected(mut items), other) => {
+        let more = Self {
+          count: more.count,
+          form: other,
+        };
+        budget.make_room(&mut items, more.len(), at)?;
+        more
+          .iter()
+          .try_for_each(|item| push(&mut items, item, at))?;
+        let count = items.len();
+        Ok(Self {
+          count,
+          form: Form::Collected(items),
+        })
+      }
+      (first, Form::Collected(more)) => {
+        self.form = first;
+        let total = self
+          .count
+          .checked_add(more.len())
+          .ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, at))?;
+        let mut items = budget.list();
+        budget.make_room_beside(&mut items, total, more.capacity(), at)?;
+        self
+          .iter()
+          .chain(more)
+          .try_for_each(|item| push(&mut items, item, at))?;
+        let count = items.len();
+        Ok(Self {
+          count,
+          form: Form::Collected(items),
+        })
+      }
+      (first, other) => {
+        self.form = first;
+        let more = Self {
+          count: more.count,
+          form: other,
+        };
+        self.add(more.iter(), budget, at)?;
+        Ok(self)
+      }
+    }
   }
 
   /// How many bytes a number takes in [`Layout::Fixed`].

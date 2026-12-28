@@ -196,3 +196,56 @@ fn a_view_of_a_type_that_has_no_null() {
   let refused = view.err().map(|error| (error.kind(), error.offset()));
   assert_eq!(refused, Some((UnexpectedNullElement, 7)));
 }
+
+/// Joining two collected views credits the second view's paid storage, and joining a packed view
+/// with a collected view credits the collected view's paid storage too.
+#[test]
+fn joining_collected_views_credits_second_views_storage() {
+  use crate::{
+    brina::{Record, encoding::Fixed8},
+    context::Common,
+    error::DecodeErrorKind::MemoryLimit,
+    limits::Limits,
+  };
+
+  let record = Record::new(&[], 0, 0, false);
+  let context = Context::default()
+    .with_common(Common::default().with_limits(Limits::DEFAULT.with_element_memory(8)));
+  let mut cx = DecodeCx::new(&context);
+
+  let mut first: Option<Numbers<'_, u8>> = None;
+  for item in [1_u8, 2, 3, 4] {
+    Grow::grow(&mut first, item, 0, record, &mut cx).unwrap();
+  }
+  let mut second: Option<Numbers<'_, u8>> = None;
+  for item in [5_u8, 6, 7, 8] {
+    Grow::grow(&mut second, item, 0, record, &mut cx).unwrap();
+  }
+  let combined = Grow::join(first.unwrap(), second.unwrap(), 0, record, &mut cx).unwrap();
+  assert_eq!(combined.to_vec(), [1, 2, 3, 4, 5, 6, 7, 8]);
+
+  // Packed view of 2 bytes (unpaid) joined with collected view of 4 bytes (4 bytes already paid).
+  let packed_bytes = [0x03, 0x02, 1, 2];
+  let packed =
+    read::<ListMarker<ScalarMarker<u8, Fixed8>>, Numbers<'_, u8>>(&packed_bytes).unwrap();
+
+  let exact = Context::default()
+    .with_common(Common::default().with_limits(Limits::DEFAULT.with_element_memory(6)));
+  let mut cx = DecodeCx::new(&exact);
+  let mut collected: Option<Numbers<'_, u8>> = None;
+  for item in [3_u8, 4, 5, 6] {
+    Grow::grow(&mut collected, item, 0, record, &mut cx).unwrap();
+  }
+  let combined = Grow::join(packed.clone(), collected.unwrap(), 0, record, &mut cx).unwrap();
+  assert_eq!(combined.to_vec(), [1, 2, 3, 4, 5, 6]);
+
+  let short = Context::default()
+    .with_common(Common::default().with_limits(Limits::DEFAULT.with_element_memory(5)));
+  let mut cx = DecodeCx::new(&short);
+  let mut collected: Option<Numbers<'_, u8>> = None;
+  for item in [3_u8, 4, 5, 6] {
+    Grow::grow(&mut collected, item, 0, record, &mut cx).unwrap();
+  }
+  let refused = Grow::join(packed, collected.unwrap(), 11, record, &mut cx);
+  assert_eq!(refused.err(), Some(DecodeError::new(MemoryLimit, 11)));
+}

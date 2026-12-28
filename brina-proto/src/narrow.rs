@@ -98,8 +98,10 @@ pub fn complete_part_in<T: Complete<A>, A>(part: T::Partial, alloc: A) -> Result
 ///
 /// [`NotNarrowed`], which gives the shape back:
 /// - [`MoreWanted`](NotNarrowedKind::MoreWanted) when `want` asks for more than `had`. What it asks for
-///   besides is not there, and nothing would say so;
+///   besides is not there, and nothing would say so; the shape is returned unchanged;
 /// - [`Edited`](NotNarrowedKind::Edited) for a borrowed message that was changed after it was read.
+///   Earlier entries of a list, map, or other container visited before the edited message may
+///   already have dropped unselected fields and cannot be restored.
 pub fn narrow<T: Keep<S>, S: Selector>(
   mut shape: T,
   had: &S,

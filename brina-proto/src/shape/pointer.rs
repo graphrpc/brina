@@ -360,7 +360,9 @@ mod owned {
   borrows_behind_a_box!([, A: Allocator + Clone] Box<T, A>, A, []);
 
   /// `Rc` and `Arc` cannot give away what they point to, so `T` and its partial shapes have to be
-  /// `Clone`, though what was just read is never shared.
+  /// `Clone`, though what was just read is never shared. Only a caller who converts values they
+  /// shared themselves causes `into_partial` or `complete` to clone the inner value, and `Clone`
+  /// answers neither the budget nor the allocator.
   ///
   /// They take their memory from the default allocator alone, and std has no function for them that
   /// could say that there is none.
@@ -382,6 +384,9 @@ mod owned {
         type PartialValue = $ptr<T::PartialValue>;
       }
 
+      /// Decoded values never share; only a caller converting values they shared themselves triggers
+      /// `Clone` through `unwrap_or_clone`, and `Clone` answers neither the budget nor the
+      /// allocator (see [`crate::alloc`]).
       impl<T> Complete for $ptr<T>
       where
         T: Complete + Clone,

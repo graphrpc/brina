@@ -48,7 +48,6 @@ fn lengths_come_back_in_order() {
   }
 }
 
-#[cfg(any(feature = "std", feature = "alloc"))]
 #[test]
 fn a_length_that_is_left() {
   let context = Context::default();
@@ -56,6 +55,35 @@ fn a_length_that_is_left() {
   sizes.measure(|_| 1);
   let cx = WriteCx::after(sizes).unwrap();
   assert_eq!(cx.finish(), Err(EncodeError::SizeMismatch));
+}
+
+#[test]
+fn measured_length_count_is_checked_on_missing_and_extra_requests() {
+  let context = Context::default();
+
+  // One length left over at finish.
+  let mut sizes = SizeCx::<Brina>::new(&context);
+  sizes.measure(|_| 1);
+  sizes.measure(|_| 2);
+  let mut cx = WriteCx::after(sizes).unwrap();
+  assert!(cx.next_length().is_ok());
+  assert_eq!(cx.finish(), Err(EncodeError::SizeMismatch));
+
+  // One request too many.
+  let mut sizes = SizeCx::<Brina>::new(&context);
+  sizes.measure(|_| 1);
+  sizes.measure(|_| 2);
+  let mut cx = WriteCx::after(sizes).unwrap();
+  assert!(cx.next_length().is_ok());
+  assert!(cx.next_length().is_ok());
+  assert_eq!(cx.next_length(), Err(EncodeError::SizeMismatch));
+  assert_eq!(cx.finish(), Ok(()));
+
+  // Zero measured lengths refuses any request and finishes cleanly.
+  let sizes = SizeCx::<Brina>::new(&context);
+  let mut cx = WriteCx::after(sizes).unwrap();
+  assert_eq!(cx.next_length(), Err(EncodeError::SizeMismatch));
+  assert_eq!(cx.finish(), Ok(()));
 }
 
 /// `usize::MAX` is a sum that did not fit, on every target.
