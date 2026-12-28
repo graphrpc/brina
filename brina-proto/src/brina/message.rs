@@ -7,6 +7,7 @@
 use core::{convert::Infallible, mem::MaybeUninit};
 
 use buffo::ChunkMut;
+use vitrina::Presence;
 
 use super::{
   Brina, Context, Out, Reader, WireType,
@@ -210,6 +211,59 @@ pub trait Pass: sealed::Sealed {
     K: Encode<Brina, KM>,
     V: PartialEncode<Brina, VM>,
     C: EachEntry<K, V> + ?Sized;
+
+  /// A three-state field with one value or a packed container, written as `M`, or cleared with
+  /// `null`.
+  ///
+  /// # Errors
+  ///
+  /// As for [`field`](Self::field).
+  fn presence_field<M, T>(
+    &mut self,
+    head: &Head,
+    null: &Head,
+    value: Presence<&T>,
+    want: Want<'_, M::Selector>,
+  ) -> Result<(), Self::Stop>
+  where
+    M: Wire<Brina>,
+    T: PartialEncode<Brina, M> + ?Sized;
+
+  /// A three-state list or set that is written as a stream, or cleared with `null`.
+  ///
+  /// # Errors
+  ///
+  /// As for [`field`](Self::field).
+  fn presence_list<M, E, L>(
+    &mut self,
+    ids: &StreamIds,
+    null: &Head,
+    list: Presence<&L>,
+    want: Want<'_, M::Selector>,
+  ) -> Result<(), Self::Stop>
+  where
+    M: Wire<Brina>,
+    E: PartialEncode<Brina, M> + ?Sized,
+    L: EachRef<E> + ?Sized;
+
+  /// A three-state map that is written as a stream, or cleared with `null`.
+  ///
+  /// # Errors
+  ///
+  /// As for [`field`](Self::field).
+  fn presence_map<KM, VM, K, V, C>(
+    &mut self,
+    ids: &StreamIds,
+    null: &Head,
+    map: Presence<&C>,
+    want: Want<'_, VM::Selector>,
+  ) -> Result<(), Self::Stop>
+  where
+    KM: Wire<Brina>,
+    VM: Wire<Brina>,
+    K: Encode<Brina, KM>,
+    V: PartialEncode<Brina, VM>,
+    C: EachEntry<K, V> + ?Sized;
 }
 
 impl<T: Whole + WriteFields<<T as Whole>::Selector> + ?Sized> Body for T {
@@ -310,6 +364,61 @@ impl Pass for Measure<'_, '_> {
     self.len = self.len.saturating_add(len);
     Ok(())
   }
+
+  #[inline]
+  fn presence_field<M, T>(
+    &mut self,
+    head: &Head,
+    null: &Head,
+    value: Presence<&T>,
+    want: Want<'_, M::Selector>,
+  ) -> Result<(), Infallible>
+  where
+    M: Wire<Brina>,
+    T: PartialEncode<Brina, M> + ?Sized,
+  {
+    let len = field::len_presence_through::<M, T>(head, null, value, want, self.cx);
+    self.len = self.len.saturating_add(len);
+    Ok(())
+  }
+
+  #[inline]
+  fn presence_list<M, E, L>(
+    &mut self,
+    ids: &StreamIds,
+    null: &Head,
+    list: Presence<&L>,
+    want: Want<'_, M::Selector>,
+  ) -> Result<(), Infallible>
+  where
+    M: Wire<Brina>,
+    E: PartialEncode<Brina, M> + ?Sized,
+    L: EachRef<E> + ?Sized,
+  {
+    let len = stream::presence_list_len_through::<M, E, L>(ids, null, list, want, self.cx);
+    self.len = self.len.saturating_add(len);
+    Ok(())
+  }
+
+  #[inline]
+  fn presence_map<KM, VM, K, V, C>(
+    &mut self,
+    ids: &StreamIds,
+    null: &Head,
+    map: Presence<&C>,
+    want: Want<'_, VM::Selector>,
+  ) -> Result<(), Infallible>
+  where
+    KM: Wire<Brina>,
+    VM: Wire<Brina>,
+    K: Encode<Brina, KM>,
+    V: PartialEncode<Brina, VM>,
+    C: EachEntry<K, V> + ?Sized,
+  {
+    let len = stream::presence_map_len_through::<KM, VM, K, V, C>(ids, null, map, want, self.cx);
+    self.len = self.len.saturating_add(len);
+    Ok(())
+  }
 }
 
 impl Pass for Write<'_, '_, '_> {
@@ -359,6 +468,55 @@ impl Pass for Write<'_, '_, '_> {
     C: EachEntry<K, V> + ?Sized,
   {
     stream::write_map_through::<KM, VM, K, V, C>(ids, map, want, self.out, self.cx)
+  }
+
+  #[inline]
+  fn presence_field<M, T>(
+    &mut self,
+    head: &Head,
+    null: &Head,
+    value: Presence<&T>,
+    want: Want<'_, M::Selector>,
+  ) -> Result<(), EncodeError>
+  where
+    M: Wire<Brina>,
+    T: PartialEncode<Brina, M> + ?Sized,
+  {
+    field::put_presence_through::<M, T>(head, null, value, want, self.out, self.cx)
+  }
+
+  #[inline]
+  fn presence_list<M, E, L>(
+    &mut self,
+    ids: &StreamIds,
+    null: &Head,
+    list: Presence<&L>,
+    want: Want<'_, M::Selector>,
+  ) -> Result<(), EncodeError>
+  where
+    M: Wire<Brina>,
+    E: PartialEncode<Brina, M> + ?Sized,
+    L: EachRef<E> + ?Sized,
+  {
+    stream::write_presence_list_through::<M, E, L>(ids, null, list, want, self.out, self.cx)
+  }
+
+  #[inline]
+  fn presence_map<KM, VM, K, V, C>(
+    &mut self,
+    ids: &StreamIds,
+    null: &Head,
+    map: Presence<&C>,
+    want: Want<'_, VM::Selector>,
+  ) -> Result<(), EncodeError>
+  where
+    KM: Wire<Brina>,
+    VM: Wire<Brina>,
+    K: Encode<Brina, KM>,
+    V: PartialEncode<Brina, VM>,
+    C: EachEntry<K, V> + ?Sized,
+  {
+    stream::write_presence_map_through::<KM, VM, K, V, C>(ids, null, map, want, self.out, self.cx)
   }
 }
 

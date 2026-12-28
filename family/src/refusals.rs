@@ -244,3 +244,20 @@ pub enum APartialTradeInAnArenaHasNoComplete {}
 /// let _: PartialTrade<&'static Global> = empty();
 /// ```
 pub enum ADefaultTradeInAnArena {}
+
+/// `vitrina::Presence<T>` stands at a field and cannot fill a generic parameter of `Page<T>`.
+///
+/// ```
+/// use brina_family::page::Page;
+/// use brina_proto::{brina::Brina, shape::Shape};
+/// fn every_shape<T: Shape<Brina>>() {}
+/// every_shape::<Page<Option<u32>>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_family::page::Page;
+/// use brina_proto::{brina::Brina, shape::Shape};
+/// fn every_shape<T: Shape<Brina>>() {}
+/// every_shape::<Page<vitrina::Presence<u32>>>();
+/// ```
+pub enum APageOfPresences {}

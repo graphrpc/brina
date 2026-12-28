@@ -27,53 +27,6 @@ pub enum AnOptionInAnOption {}
 /// ```
 pub enum ANullBehindAReference {}
 
-/// A second [`NullMarker`](crate::marker::NullMarker) over one that is nullable already.
-///
-/// ```
-/// use brina_proto::marker::{Marker, NullMarker, StringMarker};
-/// fn marker<M: Marker>() {}
-/// marker::<NullMarker<StringMarker>>();
-/// ```
-///
-/// ```compile_fail,E0277
-/// use brina_proto::marker::{Marker, NullMarker, StringMarker};
-/// fn marker<M: Marker>() {}
-/// marker::<NullMarker<NullMarker<StringMarker>>>();
-/// ```
-pub enum ADoubleNullMarker {}
-
-/// A nullable-element list shape of a type that is nullable already.
-///
-/// ```
-/// use brina_proto::{brina::Brina, shape::Shape};
-/// fn list(_: <u32 as Shape<Brina>>::NullListRef<'static>) {}
-/// fn boxed(_: <Box<u32> as Shape<Brina>>::NullListRef<'static>) {}
-/// let _ = (list, boxed);
-/// ```
-///
-/// ```compile_fail,E0277
-/// use brina_proto::{brina::Brina, shape::Shape};
-/// fn list(_: <Option<u32> as Shape<Brina>>::NullListRef<'static>) {}
-/// ```
-#[cfg(any(feature = "std", feature = "alloc"))]
-pub enum ANullableListOfNullables {}
-
-/// A nullable-element partial list shape of a type that is nullable already.
-///
-/// ```
-/// use brina_proto::{brina::Brina, shape::Shape};
-/// fn list(_: <u32 as Shape<Brina>>::NullPartialListRef<'static>) {}
-/// fn boxed(_: <Box<u32> as Shape<Brina>>::NullPartialListRef<'static>) {}
-/// let _ = (list, boxed);
-/// ```
-///
-/// ```compile_fail,E0277
-/// use brina_proto::{brina::Brina, shape::Shape};
-/// fn list(_: <Option<u32> as Shape<Brina>>::NullPartialListRef<'static>) {}
-/// ```
-#[cfg(any(feature = "std", feature = "alloc"))]
-pub enum ANullablePartialListOfNullables {}
-
 /// The partial form of a borrow. It has one form, its own.
 ///
 /// ```
@@ -1373,6 +1326,91 @@ pub enum AnIndexMapInAnArena {}
   target_has_atomic = "ptr"
 ))]
 pub enum ATriompheArcInAnArena {}
+
+/// `vitrina::Presence<T>` stands at an input field with the label `presence(..)` and has no
+/// `Shape` of its own.
+///
+/// ```
+/// use brina_proto::{brina::Brina, shape::Shape};
+/// fn every_shape<T: Shape<Brina>>() {}
+/// every_shape::<Option<u32>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{brina::Brina, shape::Shape};
+/// fn every_shape<T: Shape<Brina>>() {}
+/// every_shape::<vitrina::Presence<u32>>();
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum APresenceHasNoShape {}
+
+/// A list cannot hold `vitrina::Presence<T>` elements: `Presence<T>` stands at a field and
+/// nowhere else.
+///
+/// ```
+/// use brina_proto::{brina::Brina, shape::Encodable};
+/// fn encodable<T: Encodable<Brina>>() {}
+/// encodable::<Vec<Option<u32>>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{brina::Brina, shape::Encodable};
+/// fn encodable<T: Encodable<Brina>>() {}
+/// encodable::<Vec<vitrina::Presence<u32>>>();
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum AListOfPresences {}
+
+/// The inner type of a `Presence` field may not be nullable (`Selectable<Null = Never>`), because
+/// `Presence::Value(None)` would write no record and collide with `Presence::Absent`.
+///
+/// ```
+/// use brina_proto::{limits::Budget, narrow::complete_presence};
+/// use vitrina::Presence;
+/// let mut budget = Budget::default();
+/// assert_eq!(complete_presence::<u32, _>(Presence::Value(7), &mut budget), Ok(Presence::Value(7)));
+/// ```
+///
+/// ```compile_fail,E0271
+/// use brina_proto::{limits::Budget, narrow::complete_presence};
+/// use vitrina::Presence;
+/// let mut budget = Budget::default();
+/// let _ = complete_presence::<Option<u32>, _>(Presence::Null, &mut budget);
+/// ```
+pub enum APresenceOfAnOption {}
+
+/// A `Presence` field's inner marker may not be a `NullMarker`.
+///
+/// ```
+/// use brina_proto::{
+///   codec::Whole,
+///   context::SizeCx,
+///   brina::{Context, encoding::Varint, field::{Head, len_presence}},
+///   marker::ScalarMarker,
+/// };
+/// use vitrina::Presence;
+/// type M = ScalarMarker<u32, Varint>;
+/// const HEAD: Head = Head::field::<M>(3);
+/// const CLEAR: Head = Head::null(3);
+/// let ctx = Context::default();
+/// assert_eq!(len_presence::<M, _, _>(&HEAD, &CLEAR, Presence::<&u32>::Null, &Whole, &mut SizeCx::new(&ctx)), 3);
+/// ```
+///
+/// ```compile_fail,E0080
+/// use brina_proto::{
+///   codec::Whole,
+///   context::SizeCx,
+///   brina::{Context, encoding::Varint, field::{Head, len_presence}},
+///   marker::{NullMarker, ScalarMarker},
+/// };
+/// use vitrina::Presence;
+/// type M = NullMarker<ScalarMarker<u32, Varint>>;
+/// const HEAD: Head = Head::field::<M>(3);
+/// const CLEAR: Head = Head::null(3);
+/// let ctx = Context::default();
+/// let _ = len_presence::<M, _, _>(&HEAD, &CLEAR, Presence::<&Option<u32>>::Null, &Whole, &mut SizeCx::new(&ctx));
+/// ```
+pub enum APresenceWithNullMarker {}
 
 /// `SameAlloc` is sealed to the allocator type itself, so no external type can implement it for
 /// another allocator.
