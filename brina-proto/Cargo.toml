@@ -8,8 +8,7 @@ repository.workspace = true
 description = "The traits and codecs of brina, which turns Rust values into bytes and back."
 keywords = ["codec", "encoding", "serialization", "zero-copy", "no-std"]
 categories = ["encoding", "no-std", "no-std::no-alloc"]
-# Nothing that writes the binary format is published while its bytes can still change.
-publish = false
+readme = "../README.md"
 
 [features]
 default = ["std"]
