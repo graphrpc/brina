@@ -1,7 +1,7 @@
 use crate::{
   codec::{Decode, Encode, PartialDecode, PartialEncode},
   context::{DecodeCx, SizeCx, WriteCx},
-  error::{CompleteError, DecodeError, Edited, EncodeError},
+  error::{CompleteError, DecodeError, EncodeError, KeepError},
   flavor::Flavor,
   limits::Budget,
   marker::{NonNullMarker, NullMarker, Wire},
@@ -51,9 +51,9 @@ impl<A, T: Complete<A> + Selectable<Null = Never>> Complete<A> for Option<T> {
 }
 
 impl<S, R: Keep<S>> Keep<S> for Option<R> {
-  fn keep(&mut self, sel: &S) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &S, budget: &mut Budget) -> Result<(), KeepError> {
     match self {
-      Some(r) => r.keep(sel),
+      Some(r) => r.keep(sel, budget),
       None => Ok(()),
     }
   }

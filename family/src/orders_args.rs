@@ -20,7 +20,7 @@ use brina_proto::{
     field::{Form, Head, null_element, read_fields},
   },
   context::DecodeCx,
-  error::{CompleteError, DecodeError, Edited},
+  error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
   narrow::{keep_field, keep_presence},
   shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
@@ -178,24 +178,24 @@ brina_proto::message_parts! {
 
 impl Keep<OrdersArgsSelector> for PartialOrdersArgs {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &OrdersArgsSelector) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &OrdersArgsSelector, budget: &mut Budget) -> Result<(), KeepError> {
     let Self { first, size } = self;
-    keep_field(first, sel.want_first())?;
-    keep_presence(size, sel.want_size())?;
+    keep_field(first, sel.want_first(), budget)?;
+    keep_presence(size, sel.want_size(), budget)?;
     Ok(())
   }
 }
 
 impl Keep<OrdersArgsSelector> for PartialOrdersArgsRef<'_> {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &OrdersArgsSelector) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &OrdersArgsSelector, budget: &mut Budget) -> Result<(), KeepError> {
     let Self {
       first,
       size,
       __meta: _,
     } = self;
-    keep_field(first, sel.want_first())?;
-    keep_presence(size, sel.want_size())?;
+    keep_field(first, sel.want_first(), budget)?;
+    keep_presence(size, sel.want_size(), budget)?;
     Ok(())
   }
 }

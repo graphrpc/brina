@@ -56,6 +56,28 @@ impl From<AllocError> for CompleteError {
 #[error("a borrowed message was changed after it was decoded")]
 pub struct Edited;
 
+/// Why [`Keep::keep`](crate::shape::Keep::keep) could not drop unselected parts of a value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum KeepError {
+  /// A borrowed message was changed after it was decoded.
+  #[error(transparent)]
+  Edited(#[from] Edited),
+  /// Copying a shared value takes more memory than the budget has left.
+  #[error("the new value takes more memory than the limit allows")]
+  MemoryLimit,
+  /// The allocator gave no memory. The limit had allowed it.
+  #[error("the allocator gave no memory")]
+  OutOfMemory,
+}
+
+impl From<AllocError> for KeepError {
+  #[inline]
+  fn from(_: AllocError) -> Self {
+    Self::OutOfMemory
+  }
+}
+
 /// Why nothing was let go of a partial shape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
@@ -66,6 +88,23 @@ pub enum NotNarrowedKind {
   /// The shape was changed after it was read.
   #[error(transparent)]
   Edited(#[from] Edited),
+  /// Copying a shared value takes more memory than the budget has left.
+  #[error("the new value takes more memory than the limit allows")]
+  MemoryLimit,
+  /// The allocator gave no memory. The limit had allowed it.
+  #[error("the allocator gave no memory")]
+  OutOfMemory,
+}
+
+impl From<KeepError> for NotNarrowedKind {
+  #[inline]
+  fn from(err: KeepError) -> Self {
+    match err {
+      KeepError::Edited(edited) => Self::Edited(edited),
+      KeepError::MemoryLimit => Self::MemoryLimit,
+      KeepError::OutOfMemory => Self::OutOfMemory,
+    }
+  }
 }
 
 /// A partial shape that was not [narrowed](crate::narrow::narrow). It gives the shape back, and says
@@ -90,8 +129,10 @@ impl<T> NotNarrowed<T> {
   }
 
   /// The shape. For [`MoreWanted`](NotNarrowedKind::MoreWanted) it is as it was. For
-  /// [`Edited`](NotNarrowedKind::Edited) a list may have let go of something in the elements before the
-  /// one that was changed.
+  /// [`Edited`](NotNarrowedKind::Edited), [`MemoryLimit`](NotNarrowedKind::MemoryLimit) or
+  /// [`OutOfMemory`](NotNarrowedKind::OutOfMemory), elements visited before the failing one may
+  /// already have let go of what was not wanted; nothing that is wanted is lost, so calling
+  /// [`narrow`](crate::narrow::narrow) again with a larger budget continues from there.
   #[inline]
   pub fn into_shape(self) -> T {
     self.shape

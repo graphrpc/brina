@@ -8,7 +8,10 @@ use brina_proto::{
   brina::{
     Brina, Context, DecodeBody, Key, Reader, Record,
     encoding::Varint,
-    field::{Form, finish_field, leaf_form, list_form, map_form, read_fields},
+    field::{
+      Filling, Form, finish_container, finish_field, leaf_form, list_form, map_form, read_fields,
+      require_container, require_field,
+    },
     stream::StreamIds,
   },
   codec::{Decode, Elements, Entries, Grow},
@@ -93,29 +96,49 @@ impl<'de> Decode<'de, Brina, ListMarker<Number>, Mine> for Many {
 }
 
 impl<'a> Grow<'a, Brina, Seen, Mine> for Many {
+  type Growing = Self;
+
+  fn begin(
+    item: Seen,
+    _: usize,
+    _: Record<'a>,
+    _: &mut DecodeCx<'_, Brina, Mine>,
+  ) -> Result<Self, DecodeError> {
+    Ok(Many(vec![item]))
+  }
+
+  fn resume(self, _: usize, _: &mut DecodeCx<'_, Brina, Mine>) -> Result<Self, DecodeError> {
+    Ok(self)
+  }
+
   fn grow(
-    container: &mut Option<Self>,
+    growing: &mut Self,
     item: Seen,
     _: usize,
     _: Record<'a>,
     _: &mut DecodeCx<'_, Brina, Mine>,
   ) -> Result<(), DecodeError> {
-    container
-      .get_or_insert_with(|| Many(Vec::new()))
-      .0
-      .push(item);
+    growing.0.push(item);
     Ok(())
   }
 
   fn join(
-    mut self,
+    growing: &mut Self,
     more: Self,
     _: usize,
     _: Record<'a>,
     _: &mut DecodeCx<'_, Brina, Mine>,
+  ) -> Result<(), DecodeError> {
+    growing.0.extend(more.0);
+    Ok(())
+  }
+
+  fn close(
+    growing: Self,
+    _: usize,
+    _: &mut DecodeCx<'_, Brina, Mine>,
   ) -> Result<Self, DecodeError> {
-    self.0.extend(more.0);
-    Ok(self)
+    Ok(growing)
   }
 }
 
@@ -196,29 +219,49 @@ impl<'de> Decode<'de, Brina, MapMarker<Number, Number>, Mine> for Named {
 }
 
 impl<'a> Grow<'a, Brina, (Seen, Seen), Mine> for Named {
+  type Growing = Self;
+
+  fn begin(
+    entry: (Seen, Seen),
+    _: usize,
+    _: Record<'a>,
+    _: &mut DecodeCx<'_, Brina, Mine>,
+  ) -> Result<Self, DecodeError> {
+    Ok(Named(vec![entry]))
+  }
+
+  fn resume(self, _: usize, _: &mut DecodeCx<'_, Brina, Mine>) -> Result<Self, DecodeError> {
+    Ok(self)
+  }
+
   fn grow(
-    container: &mut Option<Self>,
+    growing: &mut Self,
     entry: (Seen, Seen),
     _: usize,
     _: Record<'a>,
     _: &mut DecodeCx<'_, Brina, Mine>,
   ) -> Result<(), DecodeError> {
-    container
-      .get_or_insert_with(|| Named(Vec::new()))
-      .0
-      .push(entry);
+    growing.0.push(entry);
     Ok(())
   }
 
   fn join(
-    mut self,
+    growing: &mut Self,
     more: Self,
     _: usize,
     _: Record<'a>,
     _: &mut DecodeCx<'_, Brina, Mine>,
+  ) -> Result<(), DecodeError> {
+    growing.0.extend(more.0);
+    Ok(())
+  }
+
+  fn close(
+    growing: Self,
+    _: usize,
+    _: &mut DecodeCx<'_, Brina, Mine>,
   ) -> Result<Self, DecodeError> {
-    self.0.extend(more.0);
-    Ok(self)
+    Ok(growing)
   }
 }
 
@@ -259,7 +302,7 @@ impl<'de> DecodeBody<'de, Mine> for Node {
     cx: &mut DecodeCx<'_, Brina, Mine>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
-    let (mut id, mut items, mut named, mut next) = (None, None, None, None);
+    let (mut id, mut items, mut named, mut next) = (None, Filling::Empty, Filling::Empty, None);
     read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
       NodeIndex::Id => record.value::<Number, _>(&mut id),
       NodeIndex::Items => record.list::<ListMarker<Number>, Number, _, _>(&ITEMS, &mut items),
@@ -268,10 +311,13 @@ impl<'de> DecodeBody<'de, Mine> for Node {
       }
       NodeIndex::Next => record.value::<BytesMarker, Box<Node>>(&mut next),
     })?;
+    require_field::<Number, _>(&id, "Node.id", at)?;
+    require_container::<ListMarker<Number>, _, _>(&items, "Node.items", at)?;
+    require_container::<MapMarker<Number, Number>, _, _>(&named, "Node.named", at)?;
     Ok(Self {
       id: finish_field::<Number, _, _>(id, "Node.id", at, cx)?,
-      items: finish_field::<ListMarker<Number>, _, _>(items, "Node.items", at, cx)?,
-      named: finish_field::<MapMarker<Number, Number>, _, _>(named, "Node.named", at, cx)?,
+      items: finish_container::<ListMarker<Number>, _, _, _>(items, "Node.items", at, cx)?,
+      named: finish_container::<MapMarker<Number, Number>, _, _, _>(named, "Node.named", at, cx)?,
       next,
     })
   }

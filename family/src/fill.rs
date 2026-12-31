@@ -12,7 +12,7 @@ use brina_proto::{
     field::{Form, Head, finish_field, finish_field_ref, null_element, read_fields},
   },
   context::DecodeCx,
-  error::{CompleteError, DecodeError, Edited},
+  error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
   narrow::{complete_field, keep_field},
   shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
@@ -183,27 +183,27 @@ brina_proto::message_parts! {
 
 impl<A: Allocator> Keep<FillSelector> for PartialFill<A> {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &FillSelector) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &FillSelector, budget: &mut Budget) -> Result<(), KeepError> {
     let Self { price, note, tag } = self;
-    keep_field(price, sel.want_price())?;
-    keep_field(note, sel.want_note())?;
-    keep_field(tag, sel.want_tag())?;
+    keep_field(price, sel.want_price(), budget)?;
+    keep_field(note, sel.want_note(), budget)?;
+    keep_field(tag, sel.want_tag(), budget)?;
     Ok(())
   }
 }
 
 impl<A: Allocator> Keep<FillSelector> for PartialFillRef<'_, A> {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &FillSelector) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &FillSelector, budget: &mut Budget) -> Result<(), KeepError> {
     let Self {
       price,
       note,
       tag,
       __meta: _,
     } = self;
-    keep_field(price, sel.want_price())?;
-    keep_field(note, sel.want_note())?;
-    keep_field(tag, sel.want_tag())?;
+    keep_field(price, sel.want_price(), budget)?;
+    keep_field(note, sel.want_note(), budget)?;
+    keep_field(tag, sel.want_tag(), budget)?;
     Ok(())
   }
 }

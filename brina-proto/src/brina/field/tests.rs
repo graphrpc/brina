@@ -359,10 +359,11 @@ fn presence_streamed_list_and_map() {
 
   let read_list = |body: &[u8], policy: DuplicateFieldPolicy| {
     let ctx = Context::default().with_common(Common::default().with_duplicates(policy));
-    let mut slot = Presence::<Vec<Option<u32>>>::Absent;
+    let mut cx = DecodeCx::new(&ctx);
+    let mut slot = Presence::Absent;
     read_fields::<1, _, _>(
       &mut Reader::new(body),
-      &mut DecodeCx::new(&ctx),
+      &mut cx,
       |key| {
         (key.tag() == 7)
           .then(|| with_null(key, list_form::<NullU32>(key)))
@@ -370,8 +371,8 @@ fn presence_streamed_list_and_map() {
           .map(|form| (At::<0>, form))
       },
       |_, record| record.presence_list::<PackedNullList, NullU32, _, _>(&LIST_IDS, &mut slot),
-    )
-    .map(|()| slot)
+    )?;
+    close_presence_container::<Vec<Option<u32>>, Option<u32>, _>(slot, 0, &mut cx)
   };
 
   // Tag 7 cleared (`3f 01 00`) vs streamed `[null]` (`3f 02 00`).
@@ -435,10 +436,11 @@ fn presence_streamed_list_and_map() {
   // Non-nullable element list: `Null` clears the list, `NullElement` is refused as `UnexpectedNullElement`.
   let read_non_null = |body: &[u8]| {
     let ctx = Context::default();
-    let mut slot = Presence::<Vec<u32>>::Absent;
+    let mut cx = DecodeCx::new(&ctx);
+    let mut slot = Presence::Absent;
     read_fields::<1, _, _>(
       &mut Reader::new(body),
-      &mut DecodeCx::new(&ctx),
+      &mut cx,
       |key| {
         (key.tag() == 7)
           .then(|| with_null(key, list_form::<Number>(key)))
@@ -446,8 +448,8 @@ fn presence_streamed_list_and_map() {
           .map(|form| (At::<0>, form))
       },
       |_, record| record.presence_list::<PackedNonNullList, Number, _, _>(&NON_NULL_IDS, &mut slot),
-    )
-    .map(|()| slot)
+    )?;
+    close_presence_container::<Vec<u32>, u32, _>(slot, 0, &mut cx)
   };
   assert_eq!(read_non_null(&[0x3f, 0x01, 0x00]), Ok(Presence::Null));
   assert_eq!(
@@ -456,7 +458,7 @@ fn presence_streamed_list_and_map() {
   );
 
   // A non-presence container that classifies `Form::Null` refuses it with `UnexpectedNull`.
-  let mut plain_list = None::<Vec<u32>>;
+  let mut plain_list = Filling::<Vec<u32>, Vec<u32>>::Empty;
   assert_eq!(
     read_fields::<1, _, _>(
       &mut Reader::new(&[0x3f, 0x01, 0x00]),
@@ -476,10 +478,11 @@ fn presence_streamed_list_and_map() {
   type MapM = crate::marker::MapMarker<StringMarker, ScalarMarker<u32, Fixed32>>;
   let read_map = |body: &[u8], policy: DuplicateFieldPolicy| {
     let ctx = Context::default().with_common(Common::default().with_duplicates(policy));
-    let mut slot = Presence::<BTreeMap<packvec::Utf8Bytes, u32>>::Absent;
+    let mut cx = DecodeCx::new(&ctx);
+    let mut slot = Presence::Absent;
     read_fields::<1, _, _>(
       &mut Reader::new(body),
-      &mut DecodeCx::new(&ctx),
+      &mut cx,
       |key| {
         (key.tag() == 5)
           .then(|| with_null(key, map_form(key)))
@@ -487,8 +490,10 @@ fn presence_streamed_list_and_map() {
           .map(|form| (At::<0>, form))
       },
       |_, record| record.presence_map::<MapM, StringMarker, Number, _, _, _>(&MAP_IDS, &mut slot),
+    )?;
+    close_presence_container::<BTreeMap<packvec::Utf8Bytes, u32>, (packvec::Utf8Bytes, u32), _>(
+      slot, 0, &mut cx,
     )
-    .map(|()| slot)
   };
   assert_eq!(
     read_map(&[0x2f, 0x01, 0x00], DuplicateFieldPolicy::Refuse),

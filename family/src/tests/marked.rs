@@ -339,11 +339,19 @@ fn marked_five_round_trip_and_cross_allocator() {
   let all_a2 = <TradeSelector<&&Global> as Selector>::ALL;
   let full_part_a1: PartialTrade<&Global> =
     partial_decode_in(&trade_body, &all_a2, &context, a1).unwrap();
-  let narrowed = narrow(full_part_a1, &all_a2, &trade_sel_a2).unwrap();
+  let narrowed = narrow(
+    full_part_a1,
+    &all_a2,
+    &trade_sel_a2,
+    &mut brina_proto::limits::Budget::default(),
+  )
+  .unwrap();
   assert_eq!(bytes(&narrowed, &context), projected);
   let mut kept_pref: PartialTradeRef<'_, &Global> =
     partial_decode_in(&trade_body, &all_a2, &context, a1).unwrap();
-  kept_pref.keep(&trade_sel_a2).unwrap();
+  kept_pref
+    .keep(&trade_sel_a2, &mut brina_proto::limits::Budget::default())
+    .unwrap();
   assert_eq!(bytes(&kept_pref, &context), projected);
 
   // Cross-allocator copies (`&Global -> &&Global` and `&Global -> Global`).
@@ -575,11 +583,14 @@ mod non_default_golden {
     brina::{
       Brina, Context, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf,
       Whole, WriteFields,
-      field::{Form, finish_field, finish_field_ref, null_element, read_fields},
+      field::{
+        Filling, Form, close_container, close_list_partial_ref, finish_container, finish_list_ref,
+        null_element, read_fields, require_container, require_container_ref,
+      },
       stream::StreamIds,
     },
     context::DecodeCx,
-    error::{CompleteError, DecodeError, Edited},
+    error::{CompleteError, DecodeError, KeepError},
     limits::Budget,
     narrow::{complete_field, keep_field},
     numbers::Numbers,
@@ -695,14 +706,14 @@ mod non_default_golden {
   }
 
   impl<A: Allocator> Keep<LedgerSelector> for PartialLedger<A> {
-    fn keep(&mut self, sel: &LedgerSelector) -> Result<(), Edited> {
-      keep_field(&mut self.ids, sel.want_ids())
+    fn keep(&mut self, sel: &LedgerSelector, budget: &mut Budget) -> Result<(), KeepError> {
+      keep_field(&mut self.ids, sel.want_ids(), budget)
     }
   }
 
   impl<A: Allocator> Keep<LedgerSelector> for PartialLedgerRef<'_, A> {
-    fn keep(&mut self, sel: &LedgerSelector) -> Result<(), Edited> {
-      keep_field(&mut self.ids, sel.want_ids())
+    fn keep(&mut self, sel: &LedgerSelector, budget: &mut Budget) -> Result<(), KeepError> {
+      keep_field(&mut self.ids, sel.want_ids(), budget)
     }
   }
 
@@ -764,14 +775,15 @@ mod non_default_golden {
       cx: &mut DecodeCx<'_, Brina, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
-      let mut ids = None;
+      let mut ids = Filling::Empty;
       read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
         LedgerIndex::Ids => {
           record.list::<SingleOf<Vec<u32, A>>, SingleOf<u32>, _, _>(&IDS, &mut ids)
         }
       })?;
+      require_container::<SingleOf<Vec<u32, A>>, _, _>(&ids, "Ledger.ids", at)?;
       Ok(Self {
-        ids: finish_field::<SingleOf<Vec<u32, A>>, _, _>(ids, "Ledger.ids", at, cx)?,
+        ids: finish_container::<SingleOf<Vec<u32, A>>, _, _, _>(ids, "Ledger.ids", at, cx)?,
       })
     }
   }
@@ -782,16 +794,19 @@ mod non_default_golden {
       sel: &LedgerSelector,
       cx: &mut DecodeCx<'_, Brina, A>,
     ) -> Result<Self, DecodeError> {
-      let mut part = Self { ids: None };
+      let at = r.offset();
+      let mut ids = Filling::Empty;
       let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
       read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
         LedgerIndex::Ids => record.list_through::<ValueOf<Vec<u32, A>>, SingleOf<u32>, _, _>(
           &IDS,
-          &mut part.ids,
+          &mut ids,
           sel.want_ids(),
         ),
       })?;
-      Ok(part)
+      Ok(Self {
+        ids: close_container(ids, at, cx)?,
+      })
     }
   }
 
@@ -801,12 +816,13 @@ mod non_default_golden {
       cx: &mut DecodeCx<'_, Brina, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
-      let mut ids = None;
+      let mut ids = Filling::Empty;
       read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
         LedgerIndex::Ids => record.list_ref::<Vec<u32, A>, u32>(&IDS, &mut ids),
       })?;
+      require_container_ref::<Vec<u32, A>, _, _>(&ids, "Ledger.ids", at)?;
       Ok(Self {
-        ids: finish_field_ref::<Vec<u32, A>, _>(ids, "Ledger.ids", at, cx)?,
+        ids: finish_list_ref::<Vec<u32, A>, u32, _>(ids, "Ledger.ids", at, cx)?,
         __meta: Meta::new(),
       })
     }
@@ -820,17 +836,18 @@ mod non_default_golden {
       sel: &LedgerSelector,
       cx: &mut DecodeCx<'_, Brina, A>,
     ) -> Result<Self, DecodeError> {
-      let mut part = Self {
-        ids: None,
-        __meta: Meta::new(),
-      };
+      let at = r.offset();
+      let mut ids = Filling::Empty;
       let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
       read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
         LedgerIndex::Ids => {
-          record.list_ref_through::<Vec<u32, A>, u32>(&IDS, &mut part.ids, sel.want_ids())
+          record.list_ref_through::<Vec<u32, A>, u32>(&IDS, &mut ids, sel.want_ids())
         }
       })?;
-      Ok(part)
+      Ok(Self {
+        ids: close_list_partial_ref::<Vec<u32, A>, u32, _>(ids, at, cx)?,
+        __meta: Meta::new(),
+      })
     }
   }
 

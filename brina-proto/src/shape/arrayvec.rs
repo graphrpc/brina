@@ -8,9 +8,11 @@ use arrayvec_0_7::ArrayVec;
 
 use crate::{
   brina::{Brina, Out, Reader},
-  codec::{Decode, Each, Encode, Grow, PartialDecode, PartialEncode, Put},
+  codec::{
+    Decode, Each, Encode, Grow, GrowInPlace, PartialDecode, PartialEncode, Put, sealed::Sealed,
+  },
   context::{DecodeCx, SizeCx, WriteCx},
-  error::{CompleteError, DecodeError, DecodeErrorKind, Edited, EncodeError},
+  error::{CompleteError, DecodeError, DecodeErrorKind, EncodeError, KeepError},
   flavor::Flavor,
   limits::Budget,
   marker::{BytesMarker, ListMarker, Wire},
@@ -60,8 +62,8 @@ impl<T: Complete<A>, A, const CAP: usize> Complete<A> for ArrayVec<T, CAP> {
 }
 
 impl<S, R: Keep<S>, const CAP: usize> Keep<S> for ArrayVec<R, CAP> {
-  fn keep(&mut self, sel: &S) -> Result<(), Edited> {
-    self.iter_mut().try_for_each(|item| item.keep(sel))
+  fn keep(&mut self, sel: &S, budget: &mut Budget) -> Result<(), KeepError> {
+    self.iter_mut().try_for_each(|item| item.keep(sel, budget))
   }
 }
 
@@ -142,37 +144,67 @@ where
 }
 
 impl<'a, F: Flavor, T, A, const CAP: usize> Grow<'a, F, T, A> for ArrayVec<T, CAP> {
+  type Growing = Self;
+
+  #[inline]
+  fn begin(
+    item: T,
+    at: usize,
+    _: F::Record<'a>,
+    _: &mut DecodeCx<'_, F, A>,
+  ) -> Result<Self, DecodeError> {
+    let mut list = Self::new();
+    list
+      .try_push(item)
+      .map_err(|_| DecodeError::new(DecodeErrorKind::CapacityExceeded, at))?;
+    Ok(list)
+  }
+
+  #[inline]
+  fn resume(self, _: usize, _: &mut DecodeCx<'_, F, A>) -> Result<Self, DecodeError> {
+    Ok(self)
+  }
+
+  #[inline]
   fn grow(
-    container: &mut Option<Self>,
+    growing: &mut Self,
     item: T,
     at: usize,
     _: F::Record<'a>,
     _: &mut DecodeCx<'_, F, A>,
   ) -> Result<(), DecodeError> {
-    let list = container.get_or_insert_with(Self::new);
-    list
+    growing
       .try_push(item)
       .map_err(|_| DecodeError::new(DecodeErrorKind::CapacityExceeded, at))
   }
 
+  #[inline]
   fn join(
-    mut self,
+    growing: &mut Self,
     more: Self,
     at: usize,
     _: F::Record<'a>,
     _: &mut DecodeCx<'_, F, A>,
-  ) -> Result<Self, DecodeError> {
-    if more.len() > CAP - self.len() {
+  ) -> Result<(), DecodeError> {
+    if more.len() > CAP - growing.len() {
       return Err(DecodeError::new(DecodeErrorKind::CapacityExceeded, at));
     }
     for item in more {
-      self
+      growing
         .try_push(item)
         .map_err(|_| DecodeError::new(DecodeErrorKind::CapacityExceeded, at))?;
     }
-    Ok(self)
+    Ok(())
+  }
+
+  #[inline]
+  fn close(growing: Self, _: usize, _: &mut DecodeCx<'_, F, A>) -> Result<Self, DecodeError> {
+    Ok(growing)
   }
 }
+
+impl<T, const CAP: usize> Sealed for ArrayVec<T, CAP> {}
+impl<F: Flavor, T, A, const CAP: usize> GrowInPlace<'_, F, T, A> for ArrayVec<T, CAP> {}
 
 impl<F, T, L, A, const CAP: usize> IntoOwnedShape<F, ArrayVec<T, CAP>, A> for L
 where

@@ -11,6 +11,7 @@
 use std::{hint::black_box, mem::MaybeUninit};
 
 use brina_family::{
+  sample::Sample,
   scalars::{Color, PartialScalars, Scalars, ScalarsSelector, Shade},
   thread::{PartialThread, Thread, ThreadSelector},
   user::{PartialUser, User, UserSelector},
@@ -21,7 +22,7 @@ use brina_proto::{
     encoding::{Fixed64, Fixed128, Fixed256, Varint},
     field::{self, Form, Head, finish_field, read_fields},
     partial_decode, selector,
-    stream::StreamIds,
+    stream::{self, StreamIds},
     to_vec,
   },
   codec::Whole,
@@ -56,6 +57,12 @@ const ID: Head = Head::field::<Id>(11);
 const DIGEST: Head = Head::field::<Digest>(12);
 const STAMP: Head = Head::field::<Stamp>(16);
 const STEPS: StreamIds = StreamIds::list::<Step>(17);
+const SAMPLE_ID: Head = Head::field::<SingleOf<u32>>(1);
+const SAMPLE_SIZES: StreamIds = StreamIds::list::<SingleOf<u32>>(3);
+const SAMPLE_COUNTS: StreamIds = StreamIds::map(5);
+const SAMPLE_MARKS: StreamIds = StreamIds::list::<SingleOf<u32>>(6);
+const SAMPLE_ROWS: StreamIds = StreamIds::list::<SingleOf<Vec<u32>>>(7);
+const SAMPLE_ON: Head = Head::field::<SingleOf<bool>>(8);
 
 /// The identifier of a record, where the loop takes it for the field. No field of the bodies here is
 /// a container, so none of them asks for its place.
@@ -213,6 +220,71 @@ impl Body for PlainScalars<'_> {
   }
 }
 
+struct StreamedSampleSizes<'a>(&'a Sample);
+
+impl Body for StreamedSampleSizes<'_> {
+  fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+    let s = self.0;
+    field::len::<SingleOf<u32>, _, _>(&SAMPLE_ID, Some(&s.id), &Whole, cx)
+      + stream::list_len::<SingleOf<u32>, _, _, _>(&SAMPLE_SIZES, &s.sizes, &Whole, cx)
+      + field::len::<SingleOf<std::collections::BTreeMap<Utf8Bytes, Option<u32>>>, _, _>(
+        SAMPLE_COUNTS.packed(),
+        Some(&s.counts),
+        &Whole,
+        cx,
+      )
+      + field::len::<SingleOf<std::collections::BTreeSet<u32>>, _, _>(
+        SAMPLE_MARKS.packed(),
+        Some(&s.marks),
+        &Whole,
+        cx,
+      )
+      + field::len::<SingleOf<Vec<Vec<u32>>>, _, _>(SAMPLE_ROWS.packed(), Some(&s.rows), &Whole, cx)
+      + field::len::<SingleOf<bool>, _, _>(&SAMPLE_ON, Some(&s.on), &Whole, cx)
+  }
+
+  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+    let s = self.0;
+    field::put::<SingleOf<u32>, _, _>(&SAMPLE_ID, Some(&s.id), &Whole, out, cx)?;
+    stream::write_list::<SingleOf<u32>, _, _, _>(&SAMPLE_SIZES, &s.sizes, &Whole, out, cx)?;
+    field::put::<SingleOf<std::collections::BTreeMap<Utf8Bytes, Option<u32>>>, _, _>(
+      SAMPLE_COUNTS.packed(),
+      Some(&s.counts),
+      &Whole,
+      out,
+      cx,
+    )?;
+    field::put::<SingleOf<std::collections::BTreeSet<u32>>, _, _>(
+      SAMPLE_MARKS.packed(),
+      Some(&s.marks),
+      &Whole,
+      out,
+      cx,
+    )?;
+    field::put::<SingleOf<Vec<Vec<u32>>>, _, _>(
+      SAMPLE_ROWS.packed(),
+      Some(&s.rows),
+      &Whole,
+      out,
+      cx,
+    )?;
+    field::put::<SingleOf<bool>, _, _>(&SAMPLE_ON, Some(&s.on), &Whole, out, cx)
+  }
+}
+
+fn sample_with_sizes(sizes: Vec<u32>) -> Sample {
+  Sample {
+    id: 1,
+    name: None,
+    sizes,
+    notes: None,
+    counts: Default::default(),
+    marks: Default::default(),
+    rows: vec![],
+    on: true,
+  }
+}
+
 fn user() -> User {
   User {
     id: 300,
@@ -261,12 +333,14 @@ fn times<T>(times: u32, mut what: impl FnMut() -> T) {
   }
 }
 
-const CASES: [&str; 13] = [
+const CASES: [&str; 15] = [
   "read-user",
   "read-user-one-match",
   "read-scalars",
   "read-scalars-one-match",
   "read-thread",
+  "read-vec-packed",
+  "read-vec-streamed",
   "part-user",
   "part-scalars",
   "part-thread",
@@ -289,9 +363,12 @@ fn main() {
 
   let context = Context::default();
   let (user, scalars, thread) = (user(), scalars(), thread());
+  let sample_vec = sample_with_sizes((0..100).collect());
   let user_body = to_vec(&user, &context).expect("written");
   let scalars_body = to_vec(&scalars, &context).expect("written");
   let thread_body = to_vec(&thread, &context).expect("written");
+  let vec_packed_body = to_vec(&sample_vec, &context).expect("written");
+  let vec_streamed_body = to_vec(&StreamedSampleSizes(&sample_vec), &context).expect("written");
   // What the second loop and the second writer do is what the family does.
   assert_eq!(user_one_match(&user_body, &context), Ok(user.clone()));
   assert_eq!(
@@ -302,6 +379,14 @@ fn main() {
   assert_eq!(
     to_vec(&PlainScalars(&scalars), &context),
     Ok(scalars_body.clone())
+  );
+  assert_eq!(
+    decode::<Sample>(&vec_packed_body, &context),
+    Ok(sample_vec.clone())
+  );
+  assert_eq!(
+    decode::<Sample>(&vec_streamed_body, &context),
+    Ok(sample_vec)
   );
 
   // The name; `id` and `stamp`; of the owner the id, and of each in `maybe` the nick.
@@ -320,6 +405,12 @@ fn main() {
     "read-scalars" => times(n, || decode::<Scalars>(black_box(&scalars_body), &context)),
     "read-scalars-one-match" => times(n, || scalars_one_match(black_box(&scalars_body), &context)),
     "read-thread" => times(n, || decode::<Thread>(black_box(&thread_body), &context)),
+    "read-vec-packed" => times(n, || {
+      decode::<Sample>(black_box(&vec_packed_body), &context)
+    }),
+    "read-vec-streamed" => times(n, || {
+      decode::<Sample>(black_box(&vec_streamed_body), &context)
+    }),
     "part-user" => times(n, || {
       partial_decode::<PartialUser, _>(black_box(&user_body), &user_part, &context)
     }),

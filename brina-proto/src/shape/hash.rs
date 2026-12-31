@@ -17,9 +17,12 @@ use std::{
 
 use crate::{
   alloc::{Allocator, Global},
-  codec::{Decode, Each, EachEntry, EachRef, Grow, Pairs, PartialDecode, Put, PutEntry, ReadList},
+  codec::{
+    Decode, Each, EachEntry, EachRef, Grow, GrowInPlace, Pairs, PartialDecode, Put, PutEntry,
+    ReadList, sealed::Sealed,
+  },
   context::{DecodeCx, Flags},
-  error::{CompleteError, DecodeError, DecodeErrorKind, Edited},
+  error::{CompleteError, DecodeError, DecodeErrorKind, KeepError},
   flavor::Flavor,
   limits::Budget,
   marker::{KeyMarker, MapMarker, SetMarker, Wire},
@@ -104,8 +107,10 @@ where
 }
 
 impl<Sel, K, V: Keep<Sel>, S> Keep<Sel> for HashMap<K, V, S> {
-  fn keep(&mut self, sel: &Sel) -> Result<(), Edited> {
-    self.values_mut().try_for_each(|value| value.keep(sel))
+  fn keep(&mut self, sel: &Sel, budget: &mut Budget) -> Result<(), KeepError> {
+    self
+      .values_mut()
+      .try_for_each(|value| value.keep(sel, budget))
   }
 }
 
@@ -324,15 +329,36 @@ where
 impl<'a, F: Flavor, K: Eq + Hash, V, S: BuildHasher + Default> Grow<'a, F, (K, V)>
   for HashMap<K, V, S>
 {
+  type Growing = Self;
+
+  #[inline]
+  fn begin(
+    item: (K, V),
+    at: usize,
+    _: F::Record<'a>,
+    cx: &mut DecodeCx<'_, F>,
+  ) -> Result<Self, DecodeError> {
+    let mut map = HashMap::with_hasher(S::default());
+    let mut put = UniqueMap::new(&mut map, cx);
+    put.room_for(&item.0, at, cx.budget())?;
+    put.put_whole(item, at)?;
+    Ok(map)
+  }
+
+  #[inline]
+  fn resume(self, _: usize, _: &mut DecodeCx<'_, F>) -> Result<Self, DecodeError> {
+    Ok(self)
+  }
+
+  #[inline]
   fn grow(
-    container: &mut Option<Self>,
+    growing: &mut Self,
     item: (K, V),
     at: usize,
     _: F::Record<'a>,
     cx: &mut DecodeCx<'_, F>,
   ) -> Result<(), DecodeError> {
-    let map = container.get_or_insert_with(|| HashMap::with_hasher(S::default()));
-    let mut put = UniqueMap::new(map, cx);
+    let mut put = UniqueMap::new(growing, cx);
     if put.refuses(&item.0) {
       return Err(DecodeError::new(DecodeErrorKind::DuplicateKey, at));
     }
@@ -340,15 +366,30 @@ impl<'a, F: Flavor, K: Eq + Hash, V, S: BuildHasher + Default> Grow<'a, F, (K, V
     put.put_whole(item, at)
   }
 
+  #[inline]
   fn join(
-    self,
+    growing: &mut Self,
     more: Self,
     at: usize,
     _: F::Record<'a>,
     cx: &mut DecodeCx<'_, F>,
-  ) -> Result<Self, DecodeError> {
-    unite_maps(self, more, at, cx)
+  ) -> Result<(), DecodeError> {
+    let map = core::mem::replace(growing, HashMap::with_hasher(S::default()));
+    *growing = unite_maps(map, more, at, cx)?;
+    Ok(())
   }
+
+  #[inline]
+  fn close(growing: Self, _: usize, _: &mut DecodeCx<'_, F>) -> Result<Self, DecodeError> {
+    Ok(growing)
+  }
+}
+
+impl<K, V, S> Sealed for HashMap<K, V, S> {}
+
+impl<F: Flavor, K: Eq + Hash, V, S: BuildHasher + Default> GrowInPlace<'_, F, (K, V)>
+  for HashMap<K, V, S>
+{
 }
 
 impl<F, K, V, KR, VR, S, A> IntoOwnedShape<F, HashMap<K, V, S>> for Vec<(KR, VR), A>
@@ -480,7 +521,7 @@ where
 }
 
 impl<T, S> Keep<()> for HashSet<T, S> {
-  fn keep(&mut self, _: &()) -> Result<(), Edited> {
+  fn keep(&mut self, _: &(), _: &mut Budget) -> Result<(), KeepError> {
     Ok(())
   }
 }
@@ -681,15 +722,36 @@ where
 }
 
 impl<'a, F: Flavor, T: Eq + Hash, S: BuildHasher + Default> Grow<'a, F, T> for HashSet<T, S> {
+  type Growing = Self;
+
+  #[inline]
+  fn begin(
+    item: T,
+    at: usize,
+    _: F::Record<'a>,
+    cx: &mut DecodeCx<'_, F>,
+  ) -> Result<Self, DecodeError> {
+    let mut set = HashSet::with_hasher(S::default());
+    let mut put = UniqueSet::new(&mut set, cx);
+    put.room_for(&item, at, cx.budget())?;
+    put.put(item, at)?;
+    Ok(set)
+  }
+
+  #[inline]
+  fn resume(self, _: usize, _: &mut DecodeCx<'_, F>) -> Result<Self, DecodeError> {
+    Ok(self)
+  }
+
+  #[inline]
   fn grow(
-    container: &mut Option<Self>,
+    growing: &mut Self,
     item: T,
     at: usize,
     _: F::Record<'a>,
     cx: &mut DecodeCx<'_, F>,
   ) -> Result<(), DecodeError> {
-    let set = container.get_or_insert_with(|| HashSet::with_hasher(S::default()));
-    let mut put = UniqueSet::new(set, cx);
+    let mut put = UniqueSet::new(growing, cx);
     if put.refuses(&item) {
       return Err(DecodeError::new(DecodeErrorKind::DuplicateElement, at));
     }
@@ -697,16 +759,28 @@ impl<'a, F: Flavor, T: Eq + Hash, S: BuildHasher + Default> Grow<'a, F, T> for H
     put.put(item, at)
   }
 
+  #[inline]
   fn join(
-    self,
+    growing: &mut Self,
     more: Self,
     at: usize,
     _: F::Record<'a>,
     cx: &mut DecodeCx<'_, F>,
-  ) -> Result<Self, DecodeError> {
-    unite_sets(self, more, at, cx)
+  ) -> Result<(), DecodeError> {
+    let set = core::mem::replace(growing, HashSet::with_hasher(S::default()));
+    *growing = unite_sets(set, more, at, cx)?;
+    Ok(())
+  }
+
+  #[inline]
+  fn close(growing: Self, _: usize, _: &mut DecodeCx<'_, F>) -> Result<Self, DecodeError> {
+    Ok(growing)
   }
 }
+
+impl<T, S> Sealed for HashSet<T, S> {}
+
+impl<F: Flavor, T: Eq + Hash, S: BuildHasher + Default> GrowInPlace<'_, F, T> for HashSet<T, S> {}
 
 impl<F, T, S, L> IntoOwnedShape<F, HashSet<T, S>> for L
 where

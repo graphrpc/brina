@@ -6,6 +6,8 @@ use std::{boxed::Box, vec::Vec};
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 use crate::alloc::{Allocator, boxed};
+#[cfg(any(feature = "std", feature = "alloc"))]
+use crate::error::KeepError;
 use crate::{
   alloc::Global,
   error::{CompleteError, DecodeError, DecodeErrorKind},
@@ -71,17 +73,28 @@ impl Limits {
   /// value that is completed is counted too, by how much it grows, and so is a selector: each one that
   /// stands inside another, and the report of what is not known.
   ///
+  /// The limit bounds what is asked for and promises nothing in the other direction. How much room
+  /// a list takes hangs on what was left when it grew, so an input that is read under one limit can
+  /// be refused under a larger one. A list of `n` elements that comes one at a time is sure to be
+  /// read where room for `max(2n, 4)` elements is left, and for `n` more where it becomes a slice
+  /// at the close. How elements were grouped into records changes what is counted.
+  ///
   /// Each room is counted before it is made, so a message can be refused though its elements alone
   /// would fit. A list whose length nobody knew ahead makes a room twice as large when one is full.
   /// A `BTreeMap` and a `BTreeSet` allocate whole nodes, and are counted by the most that so many
   /// entries can fill, which can be a little more than twice what they take. A `HashMap`, a
   /// `HashSet`, an `IndexMap` and an `IndexSet` are counted by the hash table buckets and entry
   /// storage they allocate. A `SmallVec` takes nothing from the limit while its elements stay
-  /// inline, and is counted by its heap buffer once it spills. A list that a peer may stream is a
-  /// `Vec`; a slice (`Box<[T]>`, `Rc<[T]>`, `Arc<[T]>`, `triomphe::Arc<[T]>`) or `bytes::Bytes`
-  /// under `list(..)` is for lists that come whole, because growing or joining one copies it into
-  /// a new room that is charged whole against the limit. While a list moves into a new room the
-  /// old one is there too, and is not counted.
+  /// inline, and is counted by its heap buffer once it spills. Streamed elements into `Box<[T]>`,
+  /// `Rc<[T]>`, `Arc<[T]>`, `triomphe::Arc<[T]>`, `bytes::Bytes` under `list(..)`, and
+  /// `packvec::Vec` grow in a `Vec` and convert once when the field closes (shared slices charge
+  /// the reference-counted block beside the `Vec`; `Box<[T]>` and `bytes::Bytes` charge an exact
+  /// copy when `len != capacity`). Under
+  /// [`ProtobufMerge`](crate::context::DuplicateFieldPolicy::ProtobufMerge), a nested message
+  /// arriving in many bodies opens and closes its shared slice once per body, and a slice merged
+  /// through [`Decode::merge`](crate::codec::Decode::merge) (at a type parameter, in an `Option`,
+  /// or behind a pointer) copies on each record and charges the whole new room. While a list moves
+  /// into a new room the old one is there too, and is not counted.
   ///
   /// So an allocator that takes nothing back before all is over, such as an arena, gives more than
   /// is counted. For a list that came in one record, a text, a box and a copy it gives as much.
@@ -239,6 +252,15 @@ impl<A> Budget<A> {
   pub(crate) fn charge_growth_of(&mut self, old: usize, new: usize) -> Result<(), CompleteError> {
     let left = self.element_memory.checked_sub(new.saturating_sub(old));
     self.element_memory = left.ok_or(CompleteError::MemoryLimit)?;
+    Ok(())
+  }
+
+  /// Takes `bytes` before allocating a copy while narrowing a shared value.
+  #[cfg(any(feature = "std", feature = "alloc"))]
+  #[inline]
+  pub(crate) fn charge_keep(&mut self, bytes: usize) -> Result<(), KeepError> {
+    let left = self.element_memory.checked_sub(bytes);
+    self.element_memory = left.ok_or(KeepError::MemoryLimit)?;
     Ok(())
   }
 

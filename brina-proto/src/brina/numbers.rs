@@ -11,10 +11,11 @@ use super::{
 use crate::{
   alloc::Allocator,
   codec::{
-    Decode, Each, EachRef, Encode, Grow, PartialDecode, PartialEncode, Put, ReadList, Whole,
+    Decode, Each, EachRef, Encode, Grow, GrowInPlace, PartialDecode, PartialEncode, Put, ReadList,
+    Whole, sealed::Sealed,
   },
   context::{DecodeCx, SizeCx, WriteCx},
-  error::{DecodeError, DecodeErrorKind, Edited, EncodeError},
+  error::{DecodeError, DecodeErrorKind, EncodeError, KeepError},
   limits::Budget,
   marker::{ListMarker, Marker, SetMarker, Wire},
   numbers::{Layout, Number, NumberItem, Numbers},
@@ -215,67 +216,120 @@ fn joined<'a, E, A: Allocator>(
 /// A list whose elements came in records of their own is collected.
 #[cfg(any(feature = "std", feature = "alloc"))]
 impl<'a, E: NumberItem, A: Allocator + Clone> Grow<'a, Brina, E, A> for Numbers<'a, E, A> {
+  type Growing = Self;
+
+  #[inline]
+  fn begin(
+    item: E,
+    at: usize,
+    _: Record<'a>,
+    cx: &mut DecodeCx<'_, Brina, A>,
+  ) -> Result<Self, DecodeError> {
+    let mut list = Numbers::collected_in(cx.budget().allocator().clone());
+    list.add([item].into_iter(), cx.budget(), at)?;
+    Ok(list)
+  }
+
+  #[inline]
+  fn resume(self, _: usize, _: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+    Ok(self)
+  }
+
+  #[inline]
   fn grow(
-    container: &mut Option<Self>,
+    growing: &mut Self,
     item: E,
     at: usize,
     _: Record<'a>,
     cx: &mut DecodeCx<'_, Brina, A>,
   ) -> Result<(), DecodeError> {
-    let list =
-      container.get_or_insert_with(|| Numbers::collected_in(cx.budget().allocator().clone()));
-    list.add([item].into_iter(), cx.budget(), at)
+    growing.add([item].into_iter(), cx.budget(), at)
   }
 
+  #[inline]
   fn join(
-    self,
+    growing: &mut Self,
     more: Self,
     at: usize,
     _: Record<'a>,
     cx: &mut DecodeCx<'_, Brina, A>,
-  ) -> Result<Self, DecodeError> {
-    joined(self, more, at, cx)
+  ) -> Result<(), DecodeError> {
+    let list = core::mem::replace(
+      growing,
+      Numbers::collected_in(cx.budget().allocator().clone()),
+    );
+    *growing = joined(list, more, at, cx)?;
+    Ok(())
+  }
+
+  #[inline]
+  fn close(growing: Self, _: usize, _: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+    Ok(growing)
   }
 }
+
+#[cfg(any(feature = "std", feature = "alloc"))]
+impl<'a, E: NumberItem, A: Allocator + Clone> GrowInPlace<'a, Brina, E, A> for Numbers<'a, E, A> {}
 
 /// Without a heap the view walks the records of the stream. There is nowhere to add them up with
 /// those of a packed record. So that is [`MixedDelivery`](DecodeErrorKind::MixedDelivery) wherever a
 /// policy would add them up, which is `ProtobufMerge`, and so is a second packed record.
 #[cfg(not(any(feature = "std", feature = "alloc")))]
 impl<'a, E: NumberItem, A: Allocator> Grow<'a, Brina, E, A> for Numbers<'a, E, A> {
+  type Growing = Self;
+
+  #[inline]
+  fn begin(
+    _: E,
+    _: usize,
+    record: Record<'a>,
+    _: &mut DecodeCx<'_, Brina, A>,
+  ) -> Result<Self, DecodeError> {
+    let (stretch, element) = (record.stretch(), record.element());
+    Ok(Numbers::scattered(stretch, element, record.zigzag()))
+  }
+
+  #[inline]
+  fn resume(self, _: usize, _: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+    Ok(self)
+  }
+
+  #[inline]
   fn grow(
-    container: &mut Option<Self>,
+    growing: &mut Self,
     _: E,
     at: usize,
     record: Record<'a>,
     _: &mut DecodeCx<'_, Brina, A>,
   ) -> Result<(), DecodeError> {
-    match container {
-      Some(list) => {
-        if list.lengthen(|stretch| record.since(stretch)) {
-          Ok(())
-        } else {
-          Err(DecodeError::new(DecodeErrorKind::MixedDelivery, at))
-        }
-      }
-      None => {
-        let (stretch, element) = (record.stretch(), record.element());
-        *container = Some(Numbers::scattered(stretch, element, record.zigzag()));
-        Ok(())
-      }
+    if growing.lengthen(|stretch| record.since(stretch)) {
+      Ok(())
+    } else {
+      Err(DecodeError::new(DecodeErrorKind::MixedDelivery, at))
     }
   }
 
+  #[inline]
   fn join(
-    self,
-    more: Self,
+    _: &mut Self,
+    _: Self,
     at: usize,
     _: Record<'a>,
-    cx: &mut DecodeCx<'_, Brina, A>,
-  ) -> Result<Self, DecodeError> {
-    joined(self, more, at, cx)
+    _: &mut DecodeCx<'_, Brina, A>,
+  ) -> Result<(), DecodeError> {
+    Err(DecodeError::new(DecodeErrorKind::MixedDelivery, at))
+  }
+
+  #[inline]
+  fn close(growing: Self, _: usize, _: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+    Ok(growing)
   }
 }
+
+#[cfg(not(any(feature = "std", feature = "alloc")))]
+impl<'a, E: NumberItem, A: Allocator> GrowInPlace<'a, Brina, E, A> for Numbers<'a, E, A> {}
+
+impl<E, A: Allocator> Sealed for Numbers<'_, E, A> {}
 
 impl<'a, M, E, A> ReadList<'a, Brina, M, E, A> for Numbers<'a, E, A>
 where
@@ -363,7 +417,7 @@ impl<E: NumberItem, A: Allocator, B> IntoOwnedList<Brina, E, B> for Numbers<'_, 
 
 impl<E, A: Allocator> Keep<()> for Numbers<'_, E, A> {
   #[inline]
-  fn keep(&mut self, _: &()) -> Result<(), Edited> {
+  fn keep(&mut self, _: &(), _: &mut Budget) -> Result<(), KeepError> {
     Ok(())
   }
 }

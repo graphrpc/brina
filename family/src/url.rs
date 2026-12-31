@@ -5,7 +5,7 @@ use brina_proto::{
   brina::{Brina, Out, Reader, WireType},
   codec::{Decode, Encode, PartialDecode, PartialEncode},
   context::{DecodeCx, SizeCx, WriteCx},
-  error::{CompleteError, DecodeError, Edited, EncodeError},
+  error::{CompleteError, DecodeError, EncodeError, KeepError},
   limits::Budget,
   marker::StringMarker,
   shape::{Complete, Encodable, IntoOwnedShape, Keep, Never, OwnedShape, Selectable, Shape},
@@ -41,7 +41,7 @@ impl OwnedShape for Url {
 
 impl Keep<()> for Url {
   #[inline]
-  fn keep(&mut self, _: &()) -> Result<(), Edited> {
+  fn keep(&mut self, _: &(), _: &mut Budget) -> Result<(), KeepError> {
     Ok(())
   }
 }

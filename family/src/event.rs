@@ -8,7 +8,10 @@
 use brina_proto::{
   brina::{
     Brina, DecodeBody, Key, Pass, Reader, SingleOf, Whole, WriteFields,
-    field::{Form, Head, finish_field, null_element, read_fields},
+    field::{
+      Filling, Form, Head, finish_container, finish_field, null_element, read_fields,
+      require_container, require_field,
+    },
     stream::StreamIds,
   },
   context::DecodeCx,
@@ -119,7 +122,7 @@ impl<'a, 'b> Event<'a, 'b> {
     let mut id = None;
     let mut topic = None;
     let mut data = None;
-    let mut labels = None;
+    let mut labels = Filling::Empty;
     let mut note = None;
     if let Some(Self {
       id: old_id,
@@ -132,7 +135,7 @@ impl<'a, 'b> Event<'a, 'b> {
       id = Some(old_id);
       topic = Some(old_topic);
       data = Some(old_data);
-      labels = Some(old_labels);
+      labels = Filling::Whole(old_labels);
       note = Some(old_note);
     }
     read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
@@ -144,11 +147,16 @@ impl<'a, 'b> Event<'a, 'b> {
       }
       EventIndex::Note => record.value::<SingleOf<Option<&'b str>>, _>(&mut note),
     })?;
+    require_field::<SingleOf<u32>, _>(&id, "Event.id", at)?;
+    require_field::<SingleOf<&'a str>, _>(&topic, "Event.topic", at)?;
+    require_field::<BytesMarker, _>(&data, "Event.data", at)?;
+    require_container::<SingleOf<Vec<&'a str>>, _, _>(&labels, "Event.labels", at)?;
+    require_field::<SingleOf<Option<&'b str>>, _>(&note, "Event.note", at)?;
     Ok(Self {
       id: finish_field::<SingleOf<u32>, _, _>(id, "Event.id", at, cx)?,
       topic: finish_field::<SingleOf<&'a str>, _, _>(topic, "Event.topic", at, cx)?,
       data: finish_field::<BytesMarker, _, _>(data, "Event.data", at, cx)?,
-      labels: finish_field::<SingleOf<Vec<&'a str>>, _, _>(labels, "Event.labels", at, cx)?,
+      labels: finish_container::<SingleOf<Vec<&'a str>>, _, _, _>(labels, "Event.labels", at, cx)?,
       note: finish_field::<SingleOf<Option<&'b str>>, _, _>(note, "Event.note", at, cx)?,
     })
   }

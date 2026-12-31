@@ -5,7 +5,8 @@
 //! parameter for it has a name that no type of a user has, for it would stand before that one.
 
 use crate::{
-  error::Edited,
+  error::KeepError,
+  limits::Budget,
   shape::{Keep, Never, Selectable},
 };
 
@@ -72,7 +73,11 @@ macro_rules! __owned_leaf {
 
     impl $crate::shape::Keep<()> for $ty {
       #[inline]
-      fn keep(&mut self, _: &()) -> ::core::result::Result<(), $crate::error::Edited> {
+      fn keep(
+        &mut self,
+        _: &(),
+        _: &mut $crate::limits::Budget,
+      ) -> ::core::result::Result<(), $crate::error::KeepError> {
         ::core::result::Result::Ok(())
       }
     }
@@ -334,14 +339,14 @@ impl Selectable for str {
 
 impl Keep<()> for &str {
   #[inline]
-  fn keep(&mut self, _: &()) -> Result<(), Edited> {
+  fn keep(&mut self, _: &(), _: &mut Budget) -> Result<(), KeepError> {
     Ok(())
   }
 }
 
 impl Keep<()> for &[u8] {
   #[inline]
-  fn keep(&mut self, _: &()) -> Result<(), Edited> {
+  fn keep(&mut self, _: &(), _: &mut Budget) -> Result<(), KeepError> {
     Ok(())
   }
 }

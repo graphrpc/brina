@@ -22,7 +22,8 @@ fn holds<E: NumberItem + PartialEq + Debug>(view: &Numbers<'_, E>, want: &[E]) {
   assert_eq!((iter.len(), iter.next()), (0, None));
   assert_eq!(view.get(want.len()), None);
   assert_eq!(view.get(usize::MAX), None);
-  assert_eq!(view.to_vec(), want);
+  assert_eq!(view.to_vec().unwrap(), want);
+  assert_eq!(view.to_vec_in(Global).unwrap(), want);
   let mut copy: Vec<E> = want.iter().rev().cloned().collect();
   view.copy_to_slice(&mut copy).unwrap();
   assert_eq!(copy, want);
@@ -160,7 +161,7 @@ fn a_number_that_is_refused() {
       [view.get(0), view.get(1), view.get(2)],
       [Some(NonZero(5)), None, Some(NonZero(7))]
     );
-    assert_eq!(view.to_vec(), [NonZero(5), NonZero(7)]);
+    assert_eq!(view.to_vec().unwrap(), [NonZero(5), NonZero(7)]);
   }
   // Under a null the zero is right.
   let view = Numbers::<Option<NonZero>>::packed(Layout::Fixed, 3, Some(&[0b101]), &bytes);

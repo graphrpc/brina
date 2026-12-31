@@ -552,6 +552,124 @@ crate::message_selector! {
 #[cfg_attr(debug_assertions, ignore = "a debug build needs more")]
 #[cfg_attr(miri, ignore)]
 fn the_stack_that_depth_needs() {
+  use vitrina::Presence;
+
+  use crate::{
+    brina::{
+      SingleOf,
+      field::{
+        Filling, close_container, close_presence_container, finish_container, finish_field,
+        list_form, require_container, require_field, with_null,
+      },
+      stream::StreamIds,
+    },
+    context::DuplicateFieldPolicy,
+  };
+
+  trait Chain: Sized {
+    fn next(&self) -> Option<&Self>;
+    fn nums(&self) -> Option<&[u64]>;
+  }
+
+  /// A recursive message with an optional `[u64; N]` list field held in a `Filling` slot during
+  /// decode.
+  struct WideArray<const N: usize> {
+    next: Option<Box<WideArray<N>>>,
+    nums: Option<[u64; N]>,
+  }
+
+  impl<const N: usize> Chain for WideArray<N> {
+    fn next(&self) -> Option<&Self> {
+      self.next.as_deref()
+    }
+
+    fn nums(&self) -> Option<&[u64]> {
+      self.nums.as_ref().map(|nums| &nums[..])
+    }
+  }
+
+  impl<const N: usize> Selectable for WideArray<N> {
+    type Selector = WideSelector;
+    type Null = Never;
+  }
+
+  impl<const N: usize> Message for WideArray<N> {
+    type Index = WideIndex;
+    const NAME: &'static str = "WideArray";
+    const TAGS: &'static [u32] = ascending(&[1, 2]);
+
+    fn selects(sel: &WideSelector, field: WideIndex) -> bool {
+      sel.contains(field)
+    }
+  }
+
+  const NUMS: StreamIds = StreamIds::list::<SingleOf<u64>>(2);
+
+  impl<const N: usize> WideArray<N> {
+    fn read(
+      old: Option<Self>,
+      r: &mut Reader<'_>,
+      cx: &mut DecodeCx<'_, Brina>,
+    ) -> Result<Self, DecodeError> {
+      let at = r.offset();
+      let mut next = None;
+      let mut nums = Filling::Empty;
+      if let Some(Self {
+        next: old_next,
+        nums: old_nums,
+      }) = old
+      {
+        next = Some(old_next);
+        nums = Filling::from_option(old_nums);
+      }
+      let field_of = |key: Key| match key.tag() {
+        1 if key.identifier() == 0x0a => Some((WideIndex::Next, Form::Value)),
+        2 => list_form::<SingleOf<u64>>(key).map(|form| (WideIndex::Filler, form)),
+        _ => None,
+      };
+      read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
+        WideIndex::Next => record.value::<NullMarker<ObjectMarker<Self>>, _>(&mut next),
+        WideIndex::Filler => {
+          record.list::<SingleOf<[u64; N]>, SingleOf<u64>, _, _>(&NUMS, &mut nums)
+        }
+      })?;
+      require_field::<NullMarker<ObjectMarker<Self>>, _>(&next, "WideArray.next", at)?;
+      Ok(Self {
+        next: finish_field::<NullMarker<ObjectMarker<Self>>, _, _>(next, "WideArray.next", at, cx)?,
+        nums: close_container::<[u64; N], u64, _>(nums, at, cx)?,
+      })
+    }
+  }
+
+  impl<'de, const N: usize> DecodeBody<'de> for WideArray<N> {
+    fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+      Self::read(None, r, cx)
+    }
+
+    fn merge_body(
+      self,
+      r: &mut Reader<'de>,
+      cx: &mut DecodeCx<'_, Brina>,
+    ) -> Result<Self, DecodeError> {
+      Self::read(Some(self), r, cx)
+    }
+  }
+
+  crate::brina_codec! {
+    read ['de, const N: usize] 'de WideArray<N> as WideArray<N>;
+  }
+
+  fn below_array<const N: usize>(message: &WideArray<N>) -> usize {
+    assert_eq!(message.nums, None);
+    let mut next = &message.next;
+    let mut count = 0;
+    while let Some(message) = next {
+      count += 1;
+      next = &message.next;
+    }
+    count
+  }
+
   fn as_deep_as_the_limit<const N: usize>() {
     let count = Limits::DEFAULT.depth() as usize / size_of::<Wide<N>>().div_ceil(1 << 10);
     let context = Context::default();
@@ -560,11 +678,319 @@ fn the_stack_that_depth_needs() {
     assert!(decode::<Wide<N>>(&nested(count + 1), &context).is_err());
   }
 
+  fn array_as_deep_as_the_limit<const N: usize>() {
+    let count = Limits::DEFAULT.depth() as usize / size_of::<WideArray<N>>().div_ceil(1 << 10);
+    let context = Context::default();
+    let message = decode::<WideArray<N>>(&nested(count), &context).unwrap();
+    assert_eq!(below_array(&message), count);
+    assert!(decode::<WideArray<N>>(&nested(count + 1), &context).is_err());
+  }
+
+  /// The array is required.
+  struct WideReq<const N: usize> {
+    next: Option<Box<WideReq<N>>>,
+    nums: [u64; N],
+  }
+
+  impl<const N: usize> Chain for WideReq<N> {
+    fn next(&self) -> Option<&Self> {
+      self.next.as_deref()
+    }
+
+    fn nums(&self) -> Option<&[u64]> {
+      Some(&self.nums[..])
+    }
+  }
+
+  impl<const N: usize> Selectable for WideReq<N> {
+    type Selector = WideSelector;
+    type Null = Never;
+  }
+
+  impl<const N: usize> Message for WideReq<N> {
+    type Index = WideIndex;
+    const NAME: &'static str = "WideReq";
+    const TAGS: &'static [u32] = ascending(&[1, 2]);
+
+    fn selects(sel: &WideSelector, field: WideIndex) -> bool {
+      sel.contains(field)
+    }
+  }
+
+  impl<const N: usize> WideReq<N> {
+    fn read(
+      old: Option<Self>,
+      r: &mut Reader<'_>,
+      cx: &mut DecodeCx<'_, Brina>,
+    ) -> Result<Self, DecodeError> {
+      let at = r.offset();
+      let mut next = None;
+      let mut nums = Filling::Empty;
+      if let Some(Self {
+        next: old_next,
+        nums: old_nums,
+      }) = old
+      {
+        next = Some(old_next);
+        nums = Filling::Whole(old_nums);
+      }
+      let field_of = |key: Key| match key.tag() {
+        1 if key.identifier() == 0x0a => Some((WideIndex::Next, Form::Value)),
+        2 => list_form::<SingleOf<u64>>(key).map(|form| (WideIndex::Filler, form)),
+        _ => None,
+      };
+      read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
+        WideIndex::Next => record.value::<NullMarker<ObjectMarker<Self>>, _>(&mut next),
+        WideIndex::Filler => {
+          record.list::<SingleOf<[u64; N]>, SingleOf<u64>, _, _>(&NUMS, &mut nums)
+        }
+      })?;
+      require_field::<NullMarker<ObjectMarker<Self>>, _>(&next, "WideReq.next", at)?;
+      require_container::<SingleOf<[u64; N]>, _, _>(&nums, "WideReq.nums", at)?;
+      Ok(Self {
+        next: finish_field::<NullMarker<ObjectMarker<Self>>, _, _>(next, "WideReq.next", at, cx)?,
+        nums: finish_container::<SingleOf<[u64; N]>, _, _, _>(nums, "WideReq.nums", at, cx)?,
+      })
+    }
+  }
+
+  impl<'de, const N: usize> DecodeBody<'de> for WideReq<N> {
+    fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+      Self::read(None, r, cx)
+    }
+
+    fn merge_body(
+      self,
+      r: &mut Reader<'de>,
+      cx: &mut DecodeCx<'_, Brina>,
+    ) -> Result<Self, DecodeError> {
+      Self::read(Some(self), r, cx)
+    }
+  }
+
+  crate::brina_codec! {
+    read ['de, const N: usize] 'de WideReq<N> as WideReq<N>;
+  }
+
+  /// The array has three states.
+  struct WidePres<const N: usize> {
+    next: Option<Box<WidePres<N>>>,
+    nums: Presence<[u64; N]>,
+  }
+
+  impl<const N: usize> Chain for WidePres<N> {
+    fn next(&self) -> Option<&Self> {
+      self.next.as_deref()
+    }
+
+    fn nums(&self) -> Option<&[u64]> {
+      match &self.nums {
+        Presence::Value(nums) => Some(&nums[..]),
+        _ => None,
+      }
+    }
+  }
+
+  impl<const N: usize> Selectable for WidePres<N> {
+    type Selector = WideSelector;
+    type Null = Never;
+  }
+
+  impl<const N: usize> Message for WidePres<N> {
+    type Index = WideIndex;
+    const NAME: &'static str = "WidePres";
+    const TAGS: &'static [u32] = ascending(&[1, 2]);
+
+    fn selects(sel: &WideSelector, field: WideIndex) -> bool {
+      sel.contains(field)
+    }
+  }
+
+  impl<const N: usize> WidePres<N> {
+    fn read(
+      old: Option<Self>,
+      r: &mut Reader<'_>,
+      cx: &mut DecodeCx<'_, Brina>,
+    ) -> Result<Self, DecodeError> {
+      let at = r.offset();
+      let mut next = None;
+      let mut nums = Presence::Absent;
+      if let Some(Self {
+        next: old_next,
+        nums: old_nums,
+      }) = old
+      {
+        next = Some(old_next);
+        nums = Filling::from_presence(old_nums);
+      }
+      let field_of = |key: Key| match key.tag() {
+        1 if key.identifier() == 0x0a => Some((WideIndex::Next, Form::Value)),
+        2 => with_null(key, list_form::<SingleOf<u64>>(key)).map(|form| (WideIndex::Filler, form)),
+        _ => None,
+      };
+      read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
+        WideIndex::Next => record.value::<NullMarker<ObjectMarker<Self>>, _>(&mut next),
+        WideIndex::Filler => {
+          record.presence_list::<SingleOf<[u64; N]>, SingleOf<u64>, _, _>(&NUMS, &mut nums)
+        }
+      })?;
+      require_field::<NullMarker<ObjectMarker<Self>>, _>(&next, "WidePres.next", at)?;
+      Ok(Self {
+        next: finish_field::<NullMarker<ObjectMarker<Self>>, _, _>(next, "WidePres.next", at, cx)?,
+        nums: close_presence_container::<[u64; N], u64, _>(nums, at, cx)?,
+      })
+    }
+  }
+
+  impl<'de, const N: usize> DecodeBody<'de> for WidePres<N> {
+    fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+      Self::read(None, r, cx)
+    }
+
+    fn merge_body(
+      self,
+      r: &mut Reader<'de>,
+      cx: &mut DecodeCx<'_, Brina>,
+    ) -> Result<Self, DecodeError> {
+      Self::read(Some(self), r, cx)
+    }
+  }
+
+  crate::brina_codec! {
+    read ['de, const N: usize] 'de WidePres<N> as WidePres<N>;
+  }
+
+  fn elements<const N: usize>() -> Vec<u8> {
+    let mut elements = Vec::new();
+    for _ in 0..N {
+      elements.extend_from_slice(NUMS.element().as_bytes());
+      elements.push(0x01);
+    }
+    elements
+  }
+
+  struct PackedOnly<const N: usize>;
+
+  impl<const N: usize> Body for PackedOnly<N> {
+    fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+      field::len::<SingleOf<[u64; N]>, _, _>(NUMS.packed(), Some(&[1_u64; N]), &Whole, cx)
+    }
+
+    fn encode_body(
+      &self,
+      out: &mut Out<'_>,
+      cx: &mut WriteCx<'_, Brina>,
+    ) -> Result<(), EncodeError> {
+      field::put::<SingleOf<[u64; N]>, _, _>(NUMS.packed(), Some(&[1_u64; N]), &Whole, out, cx)
+    }
+  }
+
+  fn packed<const N: usize>() -> Vec<u8> {
+    to_vec(&PackedOnly::<N>, &Context::default()).unwrap()
+  }
+
+  /// `each` stands in every message in front of the nested one, and `tail` behind `each` in the
+  /// innermost.
+  fn nested_with(count: usize, each: &[u8], tail: &[u8]) -> Vec<u8> {
+    let mut body = each.to_vec();
+    body.extend_from_slice(tail);
+    for _ in 0..count {
+      let mut outer = each.to_vec();
+      outer.extend_from_slice(NEXT.as_bytes());
+      outer.extend_from_slice(&varing::encode_u32_varint(
+        u32::try_from(body.len()).unwrap(),
+      ));
+      outer.append(&mut body);
+      body = outer;
+    }
+    body
+  }
+
+  #[inline(never)]
+  fn run_ok<T: Chain + for<'de> DecodeBody<'de>>(
+    bytes: &[u8],
+    context: &Context,
+    filled: bool,
+  ) -> usize {
+    let message = decode::<T>(bytes, context).unwrap();
+    let mut next = &message;
+    let mut seen = 0;
+    loop {
+      match next.nums() {
+        Some(nums) => assert!(filled && nums.iter().all(|&n| n == 1)),
+        None => assert!(!filled),
+      }
+      match next.next() {
+        Some(inner) => {
+          seen += 1;
+          next = inner;
+        }
+        None => break,
+      }
+    }
+    seen
+  }
+
+  #[inline(never)]
+  fn run_err<T: for<'de> DecodeBody<'de>>(bytes: &[u8], context: &Context) -> DecodeErrorKind {
+    match decode::<T>(bytes, context) {
+      Ok(_) => panic!("read"),
+      Err(error) => error.kind(),
+    }
+  }
+
+  #[inline(never)]
+  fn check_array_rows<T: Chain + for<'de> DecodeBody<'de>, const N: usize>(allow_absent: bool) {
+    let count = Limits::DEFAULT.depth() as usize / size_of::<T>().div_ceil(1 << 10);
+    let context = Context::default();
+    let merging = Context::default()
+      .with_common(Common::default().with_duplicates(DuplicateFieldPolicy::ProtobufMerge));
+    let packed_bytes = packed::<N>();
+    let elem_bytes = elements::<N>();
+    let one = elements::<1>();
+
+    if allow_absent {
+      assert_eq!(
+        run_ok::<T>(&nested_with(count, &[], &[]), &context, false),
+        count
+      );
+      assert_eq!(
+        run_err::<T>(&nested_with(count + 1, &[], &[]), &context),
+        DecodeErrorKind::DepthLimit
+      );
+    }
+    assert_eq!(
+      run_ok::<T>(&nested_with(count, &packed_bytes, &[]), &context, true),
+      count
+    );
+    assert_eq!(
+      run_ok::<T>(&nested_with(count, &elem_bytes, &[]), &context, true),
+      count
+    );
+    assert_eq!(
+      run_err::<T>(&nested_with(count, &packed_bytes, &one), &merging),
+      DecodeErrorKind::CapacityExceeded
+    );
+  }
+
   let read = || {
     as_deep_as_the_limit::<100>();
     as_deep_as_the_limit::<{ (1 << 10) - 16 }>();
     as_deep_as_the_limit::<{ (2 << 10) - 16 }>();
     as_deep_as_the_limit::<{ 20 << 10 }>();
+    array_as_deep_as_the_limit::<8>();
+    array_as_deep_as_the_limit::<128>();
+    array_as_deep_as_the_limit::<256>();
+    array_as_deep_as_the_limit::<2560>();
+    check_array_rows::<WideArray<126>, 126>(true);
+    check_array_rows::<WideArray<254>, 254>(true);
+    check_array_rows::<WideArray<2558>, 2558>(true);
+    check_array_rows::<WideReq<127>, 127>(false);
+    check_array_rows::<WideReq<255>, 255>(false);
+    check_array_rows::<WideReq<2559>, 2559>(false);
+    check_array_rows::<WidePres<126>, 126>(true);
+    check_array_rows::<WidePres<254>, 254>(true);
+    check_array_rows::<WidePres<2558>, 2558>(true);
     let mut chain = [0x41, 0x01].repeat(100);
     chain.push(0x02);
     let context = Context::default();
@@ -657,13 +1083,21 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
     }
   }
   impl Keep<PingSelector> for PartialPing {
-    fn keep(&mut self, sel: &PingSelector) -> Result<(), crate::error::Edited> {
-      keep_field(&mut self.v, sel.want_v())
+    fn keep(
+      &mut self,
+      sel: &PingSelector,
+      budget: &mut Budget,
+    ) -> Result<(), crate::error::KeepError> {
+      keep_field(&mut self.v, sel.want_v(), budget)
     }
   }
   impl Keep<PingSelector> for PartialPingRef<'_> {
-    fn keep(&mut self, sel: &PingSelector) -> Result<(), crate::error::Edited> {
-      keep_field(&mut self.v, sel.want_v())
+    fn keep(
+      &mut self,
+      sel: &PingSelector,
+      budget: &mut Budget,
+    ) -> Result<(), crate::error::KeepError> {
+      keep_field(&mut self.v, sel.want_v(), budget)
     }
   }
 
@@ -863,13 +1297,21 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
         }
       }
       impl<T> Keep<PingSelector> for $part<T> {
-        fn keep(&mut self, sel: &PingSelector) -> Result<(), crate::error::Edited> {
-          self.0.keep(sel)
+        fn keep(
+          &mut self,
+          sel: &PingSelector,
+          budget: &mut Budget,
+        ) -> Result<(), crate::error::KeepError> {
+          self.0.keep(sel, budget)
         }
       }
       impl<T> Keep<PingSelector> for $part_ref<'_, T> {
-        fn keep(&mut self, sel: &PingSelector) -> Result<(), crate::error::Edited> {
-          self.0.keep(sel)
+        fn keep(
+          &mut self,
+          sel: &PingSelector,
+          budget: &mut Budget,
+        ) -> Result<(), crate::error::KeepError> {
+          self.0.keep(sel, budget)
         }
       }
       impl<T> Whole for $name<T> {

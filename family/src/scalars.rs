@@ -16,12 +16,15 @@ use brina_proto::{
     Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, Whole,
     WriteFields,
     encoding::{Fixed64, Fixed128, Fixed256, Varint},
-    field::{Form, Head, finish_field, finish_field_ref, null_element, read_fields},
+    field::{
+      Filling, Form, Head, close_container, finish_field, finish_field_ref, null_element,
+      read_fields,
+    },
     stream::StreamIds,
   },
   context::DecodeCx,
   enumeration::Enum,
-  error::{CompleteError, DecodeError, Edited, Incomplete},
+  error::{CompleteError, DecodeError, Incomplete, KeepError},
   limits::Budget,
   marker::{BytesMarker, ListMarker, Marker, NullMarker, ScalarMarker},
   narrow::{complete_field, keep_field, keep_leaf},
@@ -382,7 +385,7 @@ brina_proto::message_parts! {
 
 impl Keep<ScalarsSelector> for PartialScalars {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &ScalarsSelector) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &ScalarsSelector, budget: &mut Budget) -> Result<(), KeepError> {
     let Self {
       small,
       signed,
@@ -399,15 +402,15 @@ impl Keep<ScalarsSelector> for PartialScalars {
       stamp,
       steps,
     } = self;
-    keep_field(small, sel.want_small())?;
-    keep_field(signed, sel.want_signed())?;
-    keep_field(long, sel.want_long())?;
-    keep_field(wide, sel.want_wide())?;
-    keep_field(half, sel.want_half())?;
-    keep_field(real, sel.want_real())?;
-    keep_field(letter, sel.want_letter())?;
-    keep_field(color, sel.want_color())?;
-    keep_field(shade, sel.want_shade())?;
+    keep_field(small, sel.want_small(), budget)?;
+    keep_field(signed, sel.want_signed(), budget)?;
+    keep_field(long, sel.want_long(), budget)?;
+    keep_field(wide, sel.want_wide(), budget)?;
+    keep_field(half, sel.want_half(), budget)?;
+    keep_field(real, sel.want_real(), budget)?;
+    keep_field(letter, sel.want_letter(), budget)?;
+    keep_field(color, sel.want_color(), budget)?;
+    keep_field(shade, sel.want_shade(), budget)?;
     keep_leaf(blob, sel.want_blob());
     keep_leaf(id, sel.want_id());
     keep_leaf(digest, sel.want_digest());
@@ -419,7 +422,7 @@ impl Keep<ScalarsSelector> for PartialScalars {
 
 impl Keep<ScalarsSelector> for PartialScalarsRef<'_> {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &ScalarsSelector) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &ScalarsSelector, budget: &mut Budget) -> Result<(), KeepError> {
     let Self {
       small,
       signed,
@@ -437,15 +440,15 @@ impl Keep<ScalarsSelector> for PartialScalarsRef<'_> {
       steps,
       __meta: _,
     } = self;
-    keep_field(small, sel.want_small())?;
-    keep_field(signed, sel.want_signed())?;
-    keep_field(long, sel.want_long())?;
-    keep_field(wide, sel.want_wide())?;
-    keep_field(half, sel.want_half())?;
-    keep_field(real, sel.want_real())?;
-    keep_field(letter, sel.want_letter())?;
-    keep_field(color, sel.want_color())?;
-    keep_field(shade, sel.want_shade())?;
+    keep_field(small, sel.want_small(), budget)?;
+    keep_field(signed, sel.want_signed(), budget)?;
+    keep_field(long, sel.want_long(), budget)?;
+    keep_field(wide, sel.want_wide(), budget)?;
+    keep_field(half, sel.want_half(), budget)?;
+    keep_field(real, sel.want_real(), budget)?;
+    keep_field(letter, sel.want_letter(), budget)?;
+    keep_field(color, sel.want_color(), budget)?;
+    keep_field(shade, sel.want_shade(), budget)?;
     keep_leaf(blob, sel.want_blob());
     keep_leaf(id, sel.want_id());
     keep_leaf(digest, sel.want_digest());
@@ -720,7 +723,7 @@ impl Scalars {
     let mut id = None;
     let mut digest = None;
     let mut stamp = None;
-    let mut steps = None;
+    let mut steps = Filling::Empty;
     if let Some(Self {
       small: old_small,
       signed: old_signed,
@@ -751,7 +754,7 @@ impl Scalars {
       id = Some(old_id);
       digest = Some(old_digest);
       stamp = Some(old_stamp);
-      steps = old_steps;
+      steps = Filling::from_option(old_steps);
     }
     read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
       ScalarsIndex::Small => record.value::<SingleOf<Option<u8>>, _>(&mut small),
@@ -774,26 +777,39 @@ impl Scalars {
           &STEPS, &mut steps,
         ),
     })?;
+    let small = finish_field::<SingleOf<Option<u8>>, _, _>(small, "Scalars.small", at, cx)?;
+    let signed = finish_field::<SingleOf<i32>, _, _>(signed, "Scalars.signed", at, cx)?;
+    let long = finish_field::<SingleOf<Option<i64>>, _, _>(long, "Scalars.long", at, cx)?;
+    let wide = finish_field::<SingleOf<Option<u128>>, _, _>(wide, "Scalars.wide", at, cx)?;
+    let half = finish_field::<SingleOf<Option<f32>>, _, _>(half, "Scalars.half", at, cx)?;
+    let real = finish_field::<SingleOf<f64>, _, _>(real, "Scalars.real", at, cx)?;
+    let letter = finish_field::<SingleOf<Option<char>>, _, _>(letter, "Scalars.letter", at, cx)?;
+    let color = finish_field::<SingleOf<Color>, _, _>(color, "Scalars.color", at, cx)?;
+    let shade = finish_field::<SingleOf<Option<Shade>>, _, _>(shade, "Scalars.shade", at, cx)?;
+    let blob = finish_field::<BytesMarker, _, _>(blob, "Scalars.blob", at, cx)?;
+    let id = finish_field::<ScalarMarker<[u8; 16], Fixed128>, _, _>(id, "Scalars.id", at, cx)?;
+    let digest = finish_field::<NullMarker<ScalarMarker<[u8; 32], Fixed256>>, _, _>(
+      digest,
+      "Scalars.digest",
+      at,
+      cx,
+    )?;
+    let stamp = finish_field::<ScalarMarker<u64, Fixed64>, _, _>(stamp, "Scalars.stamp", at, cx)?;
     Ok(Self {
-      small: finish_field::<SingleOf<Option<u8>>, _, _>(small, "Scalars.small", at, cx)?,
-      signed: finish_field::<SingleOf<i32>, _, _>(signed, "Scalars.signed", at, cx)?,
-      long: finish_field::<SingleOf<Option<i64>>, _, _>(long, "Scalars.long", at, cx)?,
-      wide: finish_field::<SingleOf<Option<u128>>, _, _>(wide, "Scalars.wide", at, cx)?,
-      half: finish_field::<SingleOf<Option<f32>>, _, _>(half, "Scalars.half", at, cx)?,
-      real: finish_field::<SingleOf<f64>, _, _>(real, "Scalars.real", at, cx)?,
-      letter: finish_field::<SingleOf<Option<char>>, _, _>(letter, "Scalars.letter", at, cx)?,
-      color: finish_field::<SingleOf<Color>, _, _>(color, "Scalars.color", at, cx)?,
-      shade: finish_field::<SingleOf<Option<Shade>>, _, _>(shade, "Scalars.shade", at, cx)?,
-      blob: finish_field::<BytesMarker, _, _>(blob, "Scalars.blob", at, cx)?,
-      id: finish_field::<ScalarMarker<[u8; 16], Fixed128>, _, _>(id, "Scalars.id", at, cx)?,
-      digest: finish_field::<NullMarker<ScalarMarker<[u8; 32], Fixed256>>, _, _>(
-        digest,
-        "Scalars.digest",
-        at,
-        cx,
-      )?,
-      stamp: finish_field::<ScalarMarker<u64, Fixed64>, _, _>(stamp, "Scalars.stamp", at, cx)?,
-      steps,
+      small,
+      signed,
+      long,
+      wide,
+      half,
+      real,
+      letter,
+      color,
+      shade,
+      blob,
+      id,
+      digest,
+      stamp,
+      steps: close_container(steps, at, cx)?,
     })
   }
 }
@@ -827,6 +843,8 @@ impl<'de> PartialDecodeBody<'de, ScalarsSelector> for PartialScalars {
     sel: &ScalarsSelector,
     cx: &mut DecodeCx<'_, Brina>,
   ) -> Result<Self, DecodeError> {
+    let at = r.offset();
+    let mut steps = Filling::from_option(self.steps.take());
     let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
     read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
       ScalarsIndex::Small => {
@@ -862,10 +880,10 @@ impl<'de> PartialDecodeBody<'de, ScalarsSelector> for PartialScalars {
       ScalarsIndex::Stamp => record.value::<ScalarMarker<u64, Fixed64>, _>(&mut self.stamp),
       ScalarsIndex::Steps => record
         .list::<ListMarker<ScalarMarker<i32, Varint>>, ScalarMarker<i32, Varint>, _, _>(
-          &STEPS,
-          &mut self.steps,
+          &STEPS, &mut steps,
         ),
     })?;
+    self.steps = close_container(steps, at, cx)?;
     Ok(self)
   }
 }
@@ -886,7 +904,7 @@ impl<'a> DecodeBody<'a> for ScalarsRef<'a> {
     let mut id = None;
     let mut digest = None;
     let mut stamp = None;
-    let mut steps = None;
+    let mut steps = Filling::Empty;
     read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
       ScalarsIndex::Small => record.value_ref::<Option<u8>>(&mut small),
       ScalarsIndex::Signed => record.value_ref::<i32>(&mut signed),
@@ -908,26 +926,39 @@ impl<'a> DecodeBody<'a> for ScalarsRef<'a> {
           &STEPS, &mut steps,
         ),
     })?;
+    let small = finish_field_ref::<Option<u8>, _>(small, "Scalars.small", at, cx)?;
+    let signed = finish_field_ref::<i32, _>(signed, "Scalars.signed", at, cx)?;
+    let long = finish_field_ref::<Option<i64>, _>(long, "Scalars.long", at, cx)?;
+    let wide = finish_field_ref::<Option<u128>, _>(wide, "Scalars.wide", at, cx)?;
+    let half = finish_field_ref::<Option<f32>, _>(half, "Scalars.half", at, cx)?;
+    let real = finish_field_ref::<f64, _>(real, "Scalars.real", at, cx)?;
+    let letter = finish_field_ref::<Option<char>, _>(letter, "Scalars.letter", at, cx)?;
+    let color = finish_field_ref::<Color, _>(color, "Scalars.color", at, cx)?;
+    let shade = finish_field_ref::<Option<Shade>, _>(shade, "Scalars.shade", at, cx)?;
+    let blob = finish_field::<BytesMarker, _, _>(blob, "Scalars.blob", at, cx)?;
+    let id = finish_field::<ScalarMarker<[u8; 16], Fixed128>, _, _>(id, "Scalars.id", at, cx)?;
+    let digest = finish_field::<NullMarker<ScalarMarker<[u8; 32], Fixed256>>, _, _>(
+      digest,
+      "Scalars.digest",
+      at,
+      cx,
+    )?;
+    let stamp = finish_field::<ScalarMarker<u64, Fixed64>, _, _>(stamp, "Scalars.stamp", at, cx)?;
     Ok(Self {
-      small: finish_field_ref::<Option<u8>, _>(small, "Scalars.small", at, cx)?,
-      signed: finish_field_ref::<i32, _>(signed, "Scalars.signed", at, cx)?,
-      long: finish_field_ref::<Option<i64>, _>(long, "Scalars.long", at, cx)?,
-      wide: finish_field_ref::<Option<u128>, _>(wide, "Scalars.wide", at, cx)?,
-      half: finish_field_ref::<Option<f32>, _>(half, "Scalars.half", at, cx)?,
-      real: finish_field_ref::<f64, _>(real, "Scalars.real", at, cx)?,
-      letter: finish_field_ref::<Option<char>, _>(letter, "Scalars.letter", at, cx)?,
-      color: finish_field_ref::<Color, _>(color, "Scalars.color", at, cx)?,
-      shade: finish_field_ref::<Option<Shade>, _>(shade, "Scalars.shade", at, cx)?,
-      blob: finish_field::<BytesMarker, _, _>(blob, "Scalars.blob", at, cx)?,
-      id: finish_field::<ScalarMarker<[u8; 16], Fixed128>, _, _>(id, "Scalars.id", at, cx)?,
-      digest: finish_field::<NullMarker<ScalarMarker<[u8; 32], Fixed256>>, _, _>(
-        digest,
-        "Scalars.digest",
-        at,
-        cx,
-      )?,
-      stamp: finish_field::<ScalarMarker<u64, Fixed64>, _, _>(stamp, "Scalars.stamp", at, cx)?,
-      steps,
+      small,
+      signed,
+      long,
+      wide,
+      half,
+      real,
+      letter,
+      color,
+      shade,
+      blob,
+      id,
+      digest,
+      stamp,
+      steps: close_container(steps, at, cx)?,
       __meta: Meta::new(),
     })
   }
@@ -939,6 +970,7 @@ impl<'a> PartialDecodeBody<'a, ScalarsSelector> for PartialScalarsRef<'a> {
     sel: &ScalarsSelector,
     cx: &mut DecodeCx<'_, Brina>,
   ) -> Result<Self, DecodeError> {
+    let at = r.offset();
     let mut part = Self {
       small: None,
       signed: None,
@@ -956,6 +988,7 @@ impl<'a> PartialDecodeBody<'a, ScalarsSelector> for PartialScalarsRef<'a> {
       steps: None,
       __meta: Meta::new(),
     };
+    let mut steps = Filling::Empty;
     let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
     read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
       ScalarsIndex::Small => {
@@ -985,10 +1018,10 @@ impl<'a> PartialDecodeBody<'a, ScalarsSelector> for PartialScalarsRef<'a> {
       ScalarsIndex::Stamp => record.value::<ScalarMarker<u64, Fixed64>, _>(&mut part.stamp),
       ScalarsIndex::Steps => record
         .list::<ListMarker<ScalarMarker<i32, Varint>>, ScalarMarker<i32, Varint>, _, _>(
-          &STEPS,
-          &mut part.steps,
+          &STEPS, &mut steps,
         ),
     })?;
+    part.steps = close_container(steps, at, cx)?;
     Ok(part)
   }
 }

@@ -17,7 +17,7 @@ use super::*;
 use crate::{
   brina::{
     Context, Key, Reader, Record,
-    field::{At, Form, list_form, map_form, read_fields},
+    field::{At, Filling, Form, close_container, list_form, map_form, read_fields},
     read_entry,
   },
   codec::{Decode, Grow, Whole},
@@ -49,7 +49,7 @@ where
 {
   let context = Context::default().with_common(common);
   let mut cx = DecodeCx::new(&context);
-  let mut slot = None;
+  let mut slot = Filling::Empty;
   read_fields::<1, _, _>(
     &mut Reader::new(body),
     &mut cx,
@@ -60,7 +60,7 @@ where
     |_, mut record| record.container(&field.ids, &mut slot, &whole, &one, &null),
   )
   .map_err(|error| (error.kind(), error.offset()))?;
-  Ok(slot)
+  close_container(slot, 0, &mut cx).map_err(|error| (error.kind(), error.offset()))
 }
 
 /// A list or a set of `T`, under the tag `tag`.
@@ -533,29 +533,45 @@ fn two_trees_joined() {
 struct Stretch<'a>(&'a [u8], u32);
 
 impl<'a> Grow<'a, Brina, u32> for Stretch<'a> {
+  type Growing = Self;
+
+  fn begin(
+    _: u32,
+    _: usize,
+    record: Record<'a>,
+    _: &mut DecodeCx<'_, Brina>,
+  ) -> Result<Self, DecodeError> {
+    Ok(Self(record.stretch(), record.element()))
+  }
+
+  fn resume(self, _: usize, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+    Ok(self)
+  }
+
   fn grow(
-    container: &mut Option<Self>,
+    growing: &mut Self,
     _: u32,
     _: usize,
     record: Record<'a>,
     _: &mut DecodeCx<'_, Brina>,
   ) -> Result<(), DecodeError> {
-    let stretch = match container {
-      Some(list) => record.since(list.0).unwrap(),
-      None => record.stretch(),
-    };
-    *container = Some(Self(stretch, record.element()));
+    *growing = Self(record.since(growing.0).unwrap(), record.element());
     Ok(())
   }
 
   fn join(
-    self,
+    growing: &mut Self,
     _: Self,
     _: usize,
     record: Record<'a>,
     _: &mut DecodeCx<'_, Brina>,
-  ) -> Result<Self, DecodeError> {
-    Ok(Self(record.since(self.0).unwrap(), record.element()))
+  ) -> Result<(), DecodeError> {
+    *growing = Self(record.since(growing.0).unwrap(), record.element());
+    Ok(())
+  }
+
+  fn close(growing: Self, _: usize, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+    Ok(growing)
   }
 }
 
@@ -601,7 +617,7 @@ fn a_refused_map_grow_keeps_the_existing_value() {
   let record = Record::new(&[], 0, 0, false);
   let strict = Context::default();
   let mut cx = DecodeCx::new(&strict);
-  let mut map = Some(BTreeMap::from([(1_u32, 10_u32)]));
+  let mut map = BTreeMap::from([(1_u32, 10_u32)]);
   let refused = <BTreeMap<u32, u32> as Grow<'_, Brina, (u32, u32)>>::grow(
     &mut map,
     (1, 20),
@@ -610,14 +626,14 @@ fn a_refused_map_grow_keeps_the_existing_value() {
     &mut cx,
   );
   assert_eq!(refused, Err(DecodeError::new(DuplicateKey, 7)));
-  assert_eq!(map, Some(BTreeMap::from([(1, 10)])));
+  assert_eq!(map, BTreeMap::from([(1, 10)]));
 
   let lenient = Context::default()
     .with_common(Common::default().without_flag(Flags::ERR_ON_DUPLICATED_MAP_KEYS));
   let mut cx = DecodeCx::new(&lenient);
   <BTreeMap<u32, u32> as Grow<'_, Brina, (u32, u32)>>::grow(&mut map, (1, 20), 7, record, &mut cx)
     .unwrap();
-  assert_eq!(map, Some(BTreeMap::from([(1, 20)])));
+  assert_eq!(map, BTreeMap::from([(1, 20)]));
 
   #[derive(Debug)]
   struct Keyed(u32, u32);
@@ -639,10 +655,10 @@ fn a_refused_map_grow_keeps_the_existing_value() {
   }
 
   let mut cx = DecodeCx::new(&strict);
-  let mut set = Some(BTreeSet::from([Keyed(1, 10)]));
+  let mut set = BTreeSet::from([Keyed(1, 10)]);
   let refused =
     <BTreeSet<Keyed> as Grow<'_, Brina, Keyed>>::grow(&mut set, Keyed(1, 20), 9, record, &mut cx);
   assert_eq!(refused, Err(DecodeError::new(DuplicateElement, 9)));
-  let kept = set.as_ref().unwrap().first().unwrap();
+  let kept = set.first().unwrap();
   assert_eq!((kept.0, kept.1), (1, 10));
 }

@@ -262,7 +262,7 @@ fn lists_under_a_marker_by_name() {
   assert_eq!(written::<Signed, Vec<Option<i64>>>(&value), bytes);
   assert_eq!(read::<Signed, Vec<Option<i64>>>(&bytes), Ok(value.clone()));
   let view = read::<Signed, Numbers<'_, Option<i64>>>(&bytes).unwrap();
-  assert_eq!(view.to_vec(), value);
+  assert_eq!(view.to_vec().unwrap(), value);
   assert_eq!(written::<Signed, _>(&view), bytes);
   for end in 0..bytes.len() {
     assert!(read::<Signed, Vec<Option<i64>>>(&bytes[..end]).is_err());
@@ -449,7 +449,7 @@ fn lists_of_texts_bytes_and_opaque_values() {
     Ok(value.clone())
   );
   let view = read_within::<Sixteen, Numbers<'_, Option<[u8; 16]>>>(&bytes, 0).unwrap();
-  assert_eq!(view.to_vec(), value);
+  assert_eq!(view.to_vec().unwrap(), value);
   assert_eq!(written::<Sixteen, _>(&view), bytes);
   for end in 0..bytes.len() {
     assert!(read::<Sixteen, Vec<Option<[u8; 16]>>>(&bytes[..end]).is_err());
@@ -709,8 +709,8 @@ fn packvec_lists_under_list_marker() {
   let mut pv_null: packvec::Vec<Option<u32>, DefaultSize> =
     read::<NullU32, _>(&null_bytes).unwrap();
   assert_eq!(pv_null.as_slice(), null_nums.as_slice());
-  pv_null.keep(&()).unwrap();
   let mut budget = Budget::new(Limits::DEFAULT.with_element_memory(0));
+  pv_null.keep(&(), &mut budget).unwrap();
   let part = Complete::into_partial(pv_null, &mut budget).unwrap();
   let whole =
     <packvec::Vec<Option<u32>, DefaultSize> as Complete>::complete(part, &mut budget).unwrap();
@@ -795,10 +795,11 @@ fn packvec_lists_under_list_marker() {
   let merging = Context::default()
     .with_common(Common::default().with_duplicates(DuplicateFieldPolicy::ProtobufMerge));
   let twice = [streamed.as_slice(), streamed.as_slice()].concat();
-  let mut slot: Option<packvec::Vec<u32, DefaultSize>> = None;
+  let mut cx = DecodeCx::new(&merging);
+  let mut slot = crate::brina::field::Filling::Empty;
   read_fields::<1, _, _>(
     &mut Reader::new(&twice),
-    &mut DecodeCx::new(&merging),
+    &mut cx,
     |key| {
       list_form::<Single<u32>>(key)
         .filter(|_| key.tag() == 3)
@@ -815,7 +816,12 @@ fn packvec_lists_under_list_marker() {
     },
   )
   .unwrap();
-  assert_eq!(slot.unwrap().as_slice(), [1, 300, 7, 1, 300, 7]);
+  let closed = crate::brina::field::close_container::<packvec::Vec<u32, DefaultSize>, u32, _>(
+    slot, 0, &mut cx,
+  )
+  .unwrap()
+  .unwrap();
+  assert_eq!(closed.as_slice(), [1, 300, 7, 1, 300, 7]);
 
   // Concrete `IntoOwnedShape` from both `Numbers<'_, E>` and `Vec<R>`.
   let cx = &mut DecodeCx::new(&context);
@@ -923,10 +929,11 @@ fn bytes_crate_as_bytes_and_list() {
   let merging = Context::default()
     .with_common(Common::default().with_duplicates(DuplicateFieldPolicy::ProtobufMerge));
   let twice = [streamed.as_slice(), streamed.as_slice()].concat();
-  let mut slot: Option<ByteBuf> = None;
+  let mut stream_cx = DecodeCx::new(&merging);
+  let mut slot = crate::brina::field::Filling::Empty;
   read_fields::<1, _, _>(
     &mut Reader::new(&twice),
-    &mut DecodeCx::new(&merging),
+    &mut stream_cx,
     |key| {
       list_form::<Single<u8>>(key)
         .filter(|_| key.tag() == 3)
@@ -943,7 +950,10 @@ fn bytes_crate_as_bytes_and_list() {
     },
   )
   .unwrap();
-  assert_eq!(slot.unwrap().as_ref(), [1, 2, 3, 1, 2, 3].as_slice());
+  let closed = crate::brina::field::close_container::<ByteBuf, u8, _>(slot, 0, &mut stream_cx)
+    .unwrap()
+    .unwrap();
+  assert_eq!(closed.as_ref(), [1, 2, 3, 1, 2, 3].as_slice());
 
   // `IntoOwnedShape` from `&[u8]`, `Vec<u8>`, and `Numbers<'_, u8>`.
   let from_slice: ByteBuf = (&[1_u8, 2, 3][..]).to_owned_shape(cx).unwrap();

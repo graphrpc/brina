@@ -5,8 +5,9 @@ use brina_proto::{
   alloc::Allocator,
   codec::{Decode, Elements, Encode, Entries, ItemWriter, PartialDecode, PartialEncode},
   context::{Common, DecodeCx, SizeCx, WriteCx},
-  error::{DecodeError, DecodeErrorKind, Edited, EncodeError, Rejected},
+  error::{DecodeError, DecodeErrorKind, EncodeError, KeepError, Rejected},
   flavor::Flavor,
+  limits::Budget,
   marker::{ScalarMarker, StringMarker, Wire},
   numbers::NumberItem,
   shape::{Encodable, IntoOwnedShape, Keep, Shape},
@@ -539,7 +540,7 @@ impl<'de> Decode<'de, Json, StringMarker> for String {
 partial_decode!(StringMarker, String);
 
 impl Keep<()> for JsonStr<'_> {
-  fn keep(&mut self, _: &()) -> Result<(), Edited> {
+  fn keep(&mut self, _: &(), _: &mut Budget) -> Result<(), KeepError> {
     Ok(())
   }
 }

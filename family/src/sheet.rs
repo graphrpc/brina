@@ -12,11 +12,15 @@ use brina_proto::{
   brina::{
     Brina, Context, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf,
     Whole, WriteFields,
-    field::{Form, Head, finish_field, finish_field_ref, list_form, read_fields, value_form},
+    field::{
+      Filling, Form, Head, close_container, close_list_partial_ref, finish_container, finish_field,
+      finish_field_ref, finish_list_ref, list_form, read_fields, require_container,
+      require_container_ref, require_field, require_field_ref, value_form,
+    },
     stream::StreamIds,
   },
   context::DecodeCx,
-  error::{CompleteError, DecodeError, Edited},
+  error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
   narrow::{complete_field, keep_field},
   shape::{
@@ -229,17 +233,21 @@ impl<T: OwnedShape, A: Allocator, __S: Allocator + Clone> Keep<SheetSelector<T::
   for PartialSheet<T, A>
 {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &SheetSelector<T::Selector, __S>) -> Result<(), Edited> {
+  fn keep(
+    &mut self,
+    sel: &SheetSelector<T::Selector, __S>,
+    budget: &mut Budget,
+  ) -> Result<(), KeepError> {
     let Self {
       items,
       maybe,
       first,
       feed,
     } = self;
-    keep_field(items, sel.want_items())?;
-    keep_field(maybe, sel.want_maybe())?;
-    keep_field(first, sel.want_first())?;
-    keep_field(feed, sel.want_feed())?;
+    keep_field(items, sel.want_items(), budget)?;
+    keep_field(maybe, sel.want_maybe(), budget)?;
+    keep_field(first, sel.want_first(), budget)?;
+    keep_field(feed, sel.want_feed(), budget)?;
     Ok(())
   }
 }
@@ -248,7 +256,11 @@ impl<T: Param<Scope, Brina, A>, A: Allocator + Clone, __S: Allocator + Clone>
   Keep<SheetSelector<T::Selector, __S>> for PartialSheetRef<'_, T, A>
 {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &SheetSelector<T::Selector, __S>) -> Result<(), Edited> {
+  fn keep(
+    &mut self,
+    sel: &SheetSelector<T::Selector, __S>,
+    budget: &mut Budget,
+  ) -> Result<(), KeepError> {
     let Self {
       items,
       maybe,
@@ -256,10 +268,10 @@ impl<T: Param<Scope, Brina, A>, A: Allocator + Clone, __S: Allocator + Clone>
       feed,
       __meta: _,
     } = self;
-    keep_field(items, sel.want_items())?;
-    keep_field(maybe, sel.want_maybe())?;
-    keep_field(first, sel.want_first())?;
-    keep_field(feed, sel.want_feed())?;
+    keep_field(items, sel.want_items(), budget)?;
+    keep_field(maybe, sel.want_maybe(), budget)?;
+    keep_field(first, sel.want_first(), budget)?;
+    keep_field(feed, sel.want_feed(), budget)?;
     Ok(())
   }
 }
@@ -423,10 +435,10 @@ impl<T: Param<Scope, Brina, A>, A: Allocator + Clone> Sheet<T, A> {
     cx: &mut DecodeCx<'_, Brina, A>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
-    let mut items = None;
+    let mut items = Filling::Empty;
     let mut maybe = None;
     let mut first = None;
-    let mut feed = None;
+    let mut feed = Filling::Empty;
     if let Some(Self {
       items: old_items,
       maybe: old_maybe,
@@ -434,10 +446,10 @@ impl<T: Param<Scope, Brina, A>, A: Allocator + Clone> Sheet<T, A> {
       feed: old_feed,
     }) = old
     {
-      items = Some(old_items);
+      items = Filling::Whole(old_items);
       maybe = Some(old_maybe);
       first = Some(old_first);
-      feed = Some(old_feed);
+      feed = Filling::Whole(old_feed);
     }
     read_fields::<1, _, _>(r, cx, field_of::<T>, |field, record| match field {
       SheetIndex::Items => {
@@ -449,11 +461,15 @@ impl<T: Param<Scope, Brina, A>, A: Allocator + Clone> Sheet<T, A> {
         record.list::<SingleOf<Vec<T, A>>, SingleOf<T>, _, _>(&Sheet::<T>::__FEED, &mut feed)
       }
     })?;
+    require_container::<SingleOf<Vec<T, A>>, _, _>(&items, "Sheet.items", at)?;
+    require_field::<SingleOf<T>, _>(&maybe, "Sheet.maybe", at)?;
+    require_field::<SingleOf<NonNull<T>>, _>(&first, "Sheet.first", at)?;
+    require_container::<SingleOf<Vec<T, A>>, _, _>(&feed, "Sheet.feed", at)?;
     Ok(Self {
-      items: finish_field::<SingleOf<Vec<T, A>>, _, _>(items, "Sheet.items", at, cx)?,
+      items: finish_container::<SingleOf<Vec<T, A>>, _, _, _>(items, "Sheet.items", at, cx)?,
       maybe: finish_field::<SingleOf<T>, _, _>(maybe, "Sheet.maybe", at, cx)?,
       first: finish_field::<SingleOf<NonNull<T>>, _, _>(first, "Sheet.first", at, cx)?,
-      feed: finish_field::<SingleOf<Vec<T, A>>, _, _>(feed, "Sheet.feed", at, cx)?,
+      feed: finish_container::<SingleOf<Vec<T, A>>, _, _, _>(feed, "Sheet.feed", at, cx)?,
     })
   }
 }
@@ -498,11 +514,14 @@ impl<'de, T: Param<Scope, Brina, A>, A: Allocator + Clone, __S: Allocator + Clon
     sel: &SheetSelector<T::Selector, __S>,
     cx: &mut DecodeCx<'_, Brina, A>,
   ) -> Result<Self, DecodeError> {
+    let at = r.offset();
+    let mut items = Filling::from_option(self.items.take());
+    let mut feed = Filling::from_option(self.feed.take());
     let wanted = |key| field_of::<T>(key).filter(|(field, _)| sel.contains(*field));
     read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
       SheetIndex::Items => record.list_through::<ValueOf<Vec<T, A>>, SingleOf<T>, _, _>(
         &Sheet::<T>::__ITEMS,
-        &mut self.items,
+        &mut items,
         sel.want_items(),
       ),
       SheetIndex::Maybe => record.value_through::<ValueOf<T>, _>(&mut self.maybe, sel.want_maybe()),
@@ -511,10 +530,12 @@ impl<'de, T: Param<Scope, Brina, A>, A: Allocator + Clone, __S: Allocator + Clon
       }
       SheetIndex::Feed => record.list_through::<ValueOf<Vec<T, A>>, SingleOf<T>, _, _>(
         &Sheet::<T>::__FEED,
-        &mut self.feed,
+        &mut feed,
         sel.want_feed(),
       ),
     })?;
+    self.items = close_container(items, at, cx)?;
+    self.feed = close_container(feed, at, cx)?;
     Ok(self)
   }
 }
@@ -524,21 +545,25 @@ impl<'a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a> DecodeBody<'
 {
   fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
     let at = r.offset();
-    let mut items = None;
+    let mut items = Filling::Empty;
     let mut maybe = None;
     let mut first = None;
-    let mut feed = None;
+    let mut feed = Filling::Empty;
     read_fields::<1, _, _>(r, cx, field_of::<T>, |field, record| match field {
       SheetIndex::Items => record.list_ref::<Vec<T, A>, T>(&Sheet::<T>::__ITEMS, &mut items),
       SheetIndex::Maybe => record.value_ref::<T>(&mut maybe),
       SheetIndex::First => record.value_ref::<NonNull<T>>(&mut first),
       SheetIndex::Feed => record.list_ref::<Vec<T, A>, T>(&Sheet::<T>::__FEED, &mut feed),
     })?;
+    require_container_ref::<Vec<T, A>, _, _>(&items, "Sheet.items", at)?;
+    require_field_ref::<T, _>(&maybe, "Sheet.maybe", at)?;
+    require_field_ref::<NonNull<T>, _>(&first, "Sheet.first", at)?;
+    require_container_ref::<Vec<T, A>, _, _>(&feed, "Sheet.feed", at)?;
     Ok(Self {
-      items: finish_field_ref::<Vec<T, A>, _>(items, "Sheet.items", at, cx)?,
+      items: finish_list_ref::<Vec<T, A>, T, _>(items, "Sheet.items", at, cx)?,
       maybe: finish_field_ref::<T, _>(maybe, "Sheet.maybe", at, cx)?,
       first: finish_field_ref::<NonNull<T>, _>(first, "Sheet.first", at, cx)?,
-      feed: finish_field_ref::<Vec<T, A>, _>(feed, "Sheet.feed", at, cx)?,
+      feed: finish_list_ref::<Vec<T, A>, T, _>(feed, "Sheet.feed", at, cx)?,
       __meta: Meta::new(),
     })
   }
@@ -552,6 +577,7 @@ impl<'a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a, __S: Allocat
     sel: &SheetSelector<T::Selector, __S>,
     cx: &mut DecodeCx<'_, Brina, A>,
   ) -> Result<Self, DecodeError> {
+    let at = r.offset();
     let mut part = Self {
       items: None,
       maybe: None,
@@ -559,21 +585,21 @@ impl<'a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a, __S: Allocat
       feed: None,
       __meta: Meta::new(),
     };
+    let mut items = Filling::Empty;
+    let mut feed = Filling::Empty;
     let wanted = |key| field_of::<T>(key).filter(|(field, _)| sel.contains(*field));
     read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      SheetIndex::Items => record.list_ref_through::<Vec<T, A>, T>(
-        &Sheet::<T>::__ITEMS,
-        &mut part.items,
-        sel.want_items(),
-      ),
+      SheetIndex::Items => {
+        record.list_ref_through::<Vec<T, A>, T>(&Sheet::<T>::__ITEMS, &mut items, sel.want_items())
+      }
       SheetIndex::Maybe => record.value_ref_through::<T>(&mut part.maybe, sel.want_maybe()),
       SheetIndex::First => record.value_ref_through::<T>(&mut part.first, sel.want_first()),
-      SheetIndex::Feed => record.list_ref_through::<Vec<T, A>, T>(
-        &Sheet::<T>::__FEED,
-        &mut part.feed,
-        sel.want_feed(),
-      ),
+      SheetIndex::Feed => {
+        record.list_ref_through::<Vec<T, A>, T>(&Sheet::<T>::__FEED, &mut feed, sel.want_feed())
+      }
     })?;
+    part.items = close_list_partial_ref::<Vec<T, A>, T, _>(items, at, cx)?;
+    part.feed = close_list_partial_ref::<Vec<T, A>, T, _>(feed, at, cx)?;
     Ok(part)
   }
 }

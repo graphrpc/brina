@@ -14,11 +14,16 @@ use brina_proto::{
   brina::{
     Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, Whole,
     WriteFields,
-    field::{Form, Head, finish_field, finish_field_ref, null_element, read_fields},
+    field::{
+      Filling, Form, Head, close_container, close_list_partial_ref, close_list_ref,
+      close_map_partial_ref, close_map_ref, finish_container, finish_field, finish_field_ref,
+      finish_list_ref, finish_map_ref, null_element, read_fields, require_container,
+      require_container_ref,
+    },
     stream::StreamIds,
   },
   context::DecodeCx,
-  error::{CompleteError, DecodeError, Edited},
+  error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
   narrow::{complete_field, keep_field},
   shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
@@ -219,7 +224,7 @@ brina_proto::message_parts! {
 
 impl Keep<ThreadSelector> for PartialThread {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &ThreadSelector) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &ThreadSelector, budget: &mut Budget) -> Result<(), KeepError> {
     let Self {
       id,
       owner,
@@ -229,20 +234,20 @@ impl Keep<ThreadSelector> for PartialThread {
       maybe,
       by_nick,
     } = self;
-    keep_field(id, sel.want_id())?;
-    keep_field(owner, sel.want_owner())?;
-    keep_field(users, sel.want_users())?;
-    keep_field(comments, sel.want_comments())?;
-    keep_field(by_name, sel.want_by_name())?;
-    keep_field(maybe, sel.want_maybe())?;
-    keep_field(by_nick, sel.want_by_nick())?;
+    keep_field(id, sel.want_id(), budget)?;
+    keep_field(owner, sel.want_owner(), budget)?;
+    keep_field(users, sel.want_users(), budget)?;
+    keep_field(comments, sel.want_comments(), budget)?;
+    keep_field(by_name, sel.want_by_name(), budget)?;
+    keep_field(maybe, sel.want_maybe(), budget)?;
+    keep_field(by_nick, sel.want_by_nick(), budget)?;
     Ok(())
   }
 }
 
 impl Keep<ThreadSelector> for PartialThreadRef<'_> {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &ThreadSelector) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &ThreadSelector, budget: &mut Budget) -> Result<(), KeepError> {
     let Self {
       id,
       owner,
@@ -253,13 +258,13 @@ impl Keep<ThreadSelector> for PartialThreadRef<'_> {
       by_nick,
       __meta: _,
     } = self;
-    keep_field(id, sel.want_id())?;
-    keep_field(owner, sel.want_owner())?;
-    keep_field(users, sel.want_users())?;
-    keep_field(comments, sel.want_comments())?;
-    keep_field(by_name, sel.want_by_name())?;
-    keep_field(maybe, sel.want_maybe())?;
-    keep_field(by_nick, sel.want_by_nick())?;
+    keep_field(id, sel.want_id(), budget)?;
+    keep_field(owner, sel.want_owner(), budget)?;
+    keep_field(users, sel.want_users(), budget)?;
+    keep_field(comments, sel.want_comments(), budget)?;
+    keep_field(by_name, sel.want_by_name(), budget)?;
+    keep_field(maybe, sel.want_maybe(), budget)?;
+    keep_field(by_nick, sel.want_by_nick(), budget)?;
     Ok(())
   }
 }
@@ -457,11 +462,11 @@ impl Thread {
     let at = r.offset();
     let mut id = None;
     let mut owner = None;
-    let mut users = None;
-    let mut comments = None;
-    let mut by_name = None;
-    let mut maybe = None;
-    let mut by_nick = None;
+    let mut users = Filling::Empty;
+    let mut comments = Filling::Empty;
+    let mut by_name = Filling::Empty;
+    let mut maybe = Filling::Empty;
+    let mut by_nick = Filling::Empty;
     if let Some(Self {
       id: old_id,
       owner: old_owner,
@@ -474,11 +479,11 @@ impl Thread {
     {
       id = Some(old_id);
       owner = Some(old_owner);
-      users = Some(old_users);
-      comments = Some(old_comments);
-      by_name = Some(old_by_name);
-      maybe = old_maybe;
-      by_nick = old_by_nick;
+      users = Filling::Whole(old_users);
+      comments = Filling::Whole(old_comments);
+      by_name = Filling::Whole(old_by_name);
+      maybe = Filling::from_option(old_maybe);
+      by_nick = Filling::from_option(old_by_nick);
     }
     read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
       ThreadIndex::Id => record.value::<SingleOf<u32>, _>(&mut id),
@@ -503,19 +508,29 @@ impl Thread {
           &mut by_nick,
         ),
     })?;
+    let id = finish_field::<SingleOf<u32>, _, _>(id, "Thread.id", at, cx)?;
+    let owner = finish_field::<SingleOf<User>, _, _>(owner, "Thread.owner", at, cx)?;
+    require_container::<SingleOf<Vec<User>>, _, _>(&users, "Thread.users", at)?;
+    require_container::<SingleOf<Vec<Comment>>, _, _>(&comments, "Thread.comments", at)?;
+    require_container::<SingleOf<BTreeMap<Utf8Bytes, User>>, _, _>(&by_name, "Thread.by_name", at)?;
     Ok(Self {
-      id: finish_field::<SingleOf<u32>, _, _>(id, "Thread.id", at, cx)?,
-      owner: finish_field::<SingleOf<User>, _, _>(owner, "Thread.owner", at, cx)?,
-      users: finish_field::<SingleOf<Vec<User>>, _, _>(users, "Thread.users", at, cx)?,
-      comments: finish_field::<SingleOf<Vec<Comment>>, _, _>(comments, "Thread.comments", at, cx)?,
-      by_name: finish_field::<SingleOf<BTreeMap<Utf8Bytes, User>>, _, _>(
+      id,
+      owner,
+      users: finish_container::<SingleOf<Vec<User>>, _, _, _>(users, "Thread.users", at, cx)?,
+      comments: finish_container::<SingleOf<Vec<Comment>>, _, _, _>(
+        comments,
+        "Thread.comments",
+        at,
+        cx,
+      )?,
+      by_name: finish_container::<SingleOf<BTreeMap<Utf8Bytes, User>>, _, _, _>(
         by_name,
         "Thread.by_name",
         at,
         cx,
       )?,
-      maybe,
-      by_nick,
+      maybe: close_container(maybe, at, cx)?,
+      by_nick: close_container(by_nick, at, cx)?,
     })
   }
 }
@@ -534,60 +549,106 @@ impl<'de> DecodeBody<'de> for Thread {
   }
 }
 
+impl PartialThread {
+  #[deny(unused_variables)]
+  fn __read(
+    old: Option<Self>,
+    r: &mut Reader<'_>,
+    sel: &ThreadSelector,
+    cx: &mut DecodeCx<'_, Brina>,
+  ) -> Result<Self, DecodeError> {
+    let at = r.offset();
+    let mut id = None;
+    let mut owner = None;
+    let mut users = Filling::Empty;
+    let mut comments = Filling::Empty;
+    let mut by_name = Filling::Empty;
+    let mut maybe = Filling::Empty;
+    let mut by_nick = Filling::Empty;
+    if let Some(Self {
+      id: old_id,
+      owner: old_owner,
+      users: old_users,
+      comments: old_comments,
+      by_name: old_by_name,
+      maybe: old_maybe,
+      by_nick: old_by_nick,
+    }) = old
+    {
+      id = old_id;
+      owner = old_owner;
+      users = Filling::from_option(old_users);
+      comments = Filling::from_option(old_comments);
+      by_name = Filling::from_option(old_by_name);
+      maybe = Filling::from_option(old_maybe);
+      by_nick = Filling::from_option(old_by_nick);
+    }
+    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
+    read_fields::<1, _, _>(r, cx, wanted, |field, record| {
+      match field {
+      ThreadIndex::Id => record.value_through::<ValueOf<u32>, _>(&mut id, sel.want_id()),
+      ThreadIndex::Owner => {
+        record.value_through::<ValueOf<User>, _>(&mut owner, sel.want_owner())
+      }
+      ThreadIndex::Users => record.list_through::<ValueOf<Vec<User>>, SingleOf<User>, _, _>(
+        &USERS,
+        &mut users,
+        sel.want_users(),
+      ),
+      ThreadIndex::Comments => record
+        .list_through::<ValueOf<Vec<Comment>>, SingleOf<Comment>, _, _>(
+          &COMMENTS,
+          &mut comments,
+          sel.want_comments(),
+        ),
+      ThreadIndex::ByName => record
+        .map_through::<ValueOf<BTreeMap<Utf8Bytes, User>>, SingleOf<Utf8Bytes>, SingleOf<User>, _, _, _>(
+          &BY_NAME,
+          &mut by_name,
+          sel.want_by_name(),
+        ),
+      ThreadIndex::Maybe => record
+        .list_through::<ValueOf<Vec<Option<User>>>, SingleOf<Option<User>>, _, _>(
+          &MAYBE,
+          &mut maybe,
+          sel.want_maybe(),
+        ),
+      ThreadIndex::ByNick => record
+        .map_through::<ValueOf<BTreeMap<Utf8Bytes, User>>, SingleOf<Utf8Bytes>, SingleOf<User>, _, _, _>(
+          &BY_NICK,
+          &mut by_nick,
+          sel.want_by_nick(),
+        ),
+    }
+    })?;
+    Ok(Self {
+      id,
+      owner,
+      users: close_container(users, at, cx)?,
+      comments: close_container(comments, at, cx)?,
+      by_name: close_container(by_name, at, cx)?,
+      maybe: close_container(maybe, at, cx)?,
+      by_nick: close_container(by_nick, at, cx)?,
+    })
+  }
+}
+
 impl<'de> PartialDecodeBody<'de, ThreadSelector> for PartialThread {
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &ThreadSelector,
     cx: &mut DecodeCx<'_, Brina>,
   ) -> Result<Self, DecodeError> {
-    Self::default().partial_merge_body(r, sel, cx)
+    Self::__read(None, r, sel, cx)
   }
 
   fn partial_merge_body(
-    mut self,
+    self,
     r: &mut Reader<'de>,
     sel: &ThreadSelector,
     cx: &mut DecodeCx<'_, Brina>,
   ) -> Result<Self, DecodeError> {
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| {
-      match field {
-      ThreadIndex::Id => record.value_through::<ValueOf<u32>, _>(&mut self.id, sel.want_id()),
-      ThreadIndex::Owner => {
-        record.value_through::<ValueOf<User>, _>(&mut self.owner, sel.want_owner())
-      }
-      ThreadIndex::Users => record.list_through::<ValueOf<Vec<User>>, SingleOf<User>, _, _>(
-        &USERS,
-        &mut self.users,
-        sel.want_users(),
-      ),
-      ThreadIndex::Comments => record
-        .list_through::<ValueOf<Vec<Comment>>, SingleOf<Comment>, _, _>(
-          &COMMENTS,
-          &mut self.comments,
-          sel.want_comments(),
-        ),
-      ThreadIndex::ByName => record
-        .map_through::<ValueOf<BTreeMap<Utf8Bytes, User>>, SingleOf<Utf8Bytes>, SingleOf<User>, _, _, _>(
-          &BY_NAME,
-          &mut self.by_name,
-          sel.want_by_name(),
-        ),
-      ThreadIndex::Maybe => record
-        .list_through::<ValueOf<Vec<Option<User>>>, SingleOf<Option<User>>, _, _>(
-          &MAYBE,
-          &mut self.maybe,
-          sel.want_maybe(),
-        ),
-      ThreadIndex::ByNick => record
-        .map_through::<ValueOf<BTreeMap<Utf8Bytes, User>>, SingleOf<Utf8Bytes>, SingleOf<User>, _, _, _>(
-          &BY_NICK,
-          &mut self.by_nick,
-          sel.want_by_nick(),
-        ),
-    }
-    })?;
-    Ok(self)
+    Self::__read(Some(self), r, sel, cx)
   }
 }
 
@@ -596,11 +657,11 @@ impl<'a> DecodeBody<'a> for ThreadRef<'a> {
     let at = r.offset();
     let mut id = None;
     let mut owner = None;
-    let mut users = None;
-    let mut comments = None;
-    let mut by_name = None;
-    let mut maybe = None;
-    let mut by_nick = None;
+    let mut users = Filling::Empty;
+    let mut comments = Filling::Empty;
+    let mut by_name = Filling::Empty;
+    let mut maybe = Filling::Empty;
+    let mut by_nick = Filling::Empty;
     read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
       ThreadIndex::Id => record.value_ref::<u32>(&mut id),
       ThreadIndex::Owner => record.value_ref::<User>(&mut owner),
@@ -614,14 +675,24 @@ impl<'a> DecodeBody<'a> for ThreadRef<'a> {
         record.map_ref::<BTreeMap<Utf8Bytes, User>, Utf8Bytes, User>(&BY_NICK, &mut by_nick)
       }
     })?;
+    let id = finish_field_ref::<u32, _>(id, "Thread.id", at, cx)?;
+    let owner = finish_field_ref::<User, _>(owner, "Thread.owner", at, cx)?;
+    require_container_ref::<Vec<User>, _, _>(&users, "Thread.users", at)?;
+    require_container_ref::<Vec<Comment>, _, _>(&comments, "Thread.comments", at)?;
+    require_container_ref::<BTreeMap<Utf8Bytes, User>, _, _>(&by_name, "Thread.by_name", at)?;
     Ok(Self {
-      id: finish_field_ref::<u32, _>(id, "Thread.id", at, cx)?,
-      owner: finish_field_ref::<User, _>(owner, "Thread.owner", at, cx)?,
-      users: finish_field_ref::<Vec<User>, _>(users, "Thread.users", at, cx)?,
-      comments: finish_field_ref::<Vec<Comment>, _>(comments, "Thread.comments", at, cx)?,
-      by_name: finish_field_ref::<BTreeMap<Utf8Bytes, User>, _>(by_name, "Thread.by_name", at, cx)?,
-      maybe,
-      by_nick,
+      id,
+      owner,
+      users: finish_list_ref::<Vec<User>, User, _>(users, "Thread.users", at, cx)?,
+      comments: finish_list_ref::<Vec<Comment>, Comment, _>(comments, "Thread.comments", at, cx)?,
+      by_name: finish_map_ref::<BTreeMap<Utf8Bytes, User>, Utf8Bytes, User, _>(
+        by_name,
+        "Thread.by_name",
+        at,
+        cx,
+      )?,
+      maybe: close_list_ref::<Vec<Option<User>>, Option<User>, _>(maybe, at, cx)?,
+      by_nick: close_map_ref::<BTreeMap<Utf8Bytes, User>, Utf8Bytes, User, _>(by_nick, at, cx)?,
       __meta: Meta::new(),
     })
   }
@@ -633,6 +704,7 @@ impl<'a> PartialDecodeBody<'a, ThreadSelector> for PartialThreadRef<'a> {
     sel: &ThreadSelector,
     cx: &mut DecodeCx<'_, Brina>,
   ) -> Result<Self, DecodeError> {
+    let at = r.offset();
     let mut part = Self {
       id: None,
       owner: None,
@@ -643,34 +715,46 @@ impl<'a> PartialDecodeBody<'a, ThreadSelector> for PartialThreadRef<'a> {
       by_nick: None,
       __meta: Meta::new(),
     };
+    let mut users = Filling::Empty;
+    let mut comments = Filling::Empty;
+    let mut by_name = Filling::Empty;
+    let mut maybe = Filling::Empty;
+    let mut by_nick = Filling::Empty;
     let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
     read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
       ThreadIndex::Id => record.value_ref_through::<u32>(&mut part.id, sel.want_id()),
       ThreadIndex::Owner => record.value_ref_through::<User>(&mut part.owner, sel.want_owner()),
       ThreadIndex::Users => {
-        record.list_ref_through::<Vec<User>, User>(&USERS, &mut part.users, sel.want_users())
+        record.list_ref_through::<Vec<User>, User>(&USERS, &mut users, sel.want_users())
       }
       ThreadIndex::Comments => record.list_ref_through::<Vec<Comment>, Comment>(
         &COMMENTS,
-        &mut part.comments,
+        &mut comments,
         sel.want_comments(),
       ),
       ThreadIndex::ByName => record.map_ref_through::<BTreeMap<Utf8Bytes, User>, Utf8Bytes, User>(
         &BY_NAME,
-        &mut part.by_name,
+        &mut by_name,
         sel.want_by_name(),
       ),
       ThreadIndex::Maybe => record.list_ref_through::<Vec<Option<User>>, Option<User>>(
         &MAYBE,
-        &mut part.maybe,
+        &mut maybe,
         sel.want_maybe(),
       ),
       ThreadIndex::ByNick => record.map_ref_through::<BTreeMap<Utf8Bytes, User>, Utf8Bytes, User>(
         &BY_NICK,
-        &mut part.by_nick,
+        &mut by_nick,
         sel.want_by_nick(),
       ),
     })?;
+    part.users = close_list_partial_ref::<Vec<User>, User, _>(users, at, cx)?;
+    part.comments = close_list_partial_ref::<Vec<Comment>, Comment, _>(comments, at, cx)?;
+    part.by_name =
+      close_map_partial_ref::<BTreeMap<Utf8Bytes, User>, Utf8Bytes, User, _>(by_name, at, cx)?;
+    part.maybe = close_list_partial_ref::<Vec<Option<User>>, Option<User>, _>(maybe, at, cx)?;
+    part.by_nick =
+      close_map_partial_ref::<BTreeMap<Utf8Bytes, User>, Utf8Bytes, User, _>(by_nick, at, cx)?;
     Ok(part)
   }
 }

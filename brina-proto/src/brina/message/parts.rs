@@ -16,7 +16,10 @@ use crate::{
   brina::{
     Key,
     encoding::Varint,
-    field::{Form, Head, finish_field, leaf_form, list_form, map_form, read_fields},
+    field::{
+      Filling, Form, Head, close_container, finish_container, finish_field, leaf_form, list_form,
+      map_form, read_fields, require_container, require_field,
+    },
     selector,
     stream::StreamIds,
   },
@@ -132,11 +135,11 @@ impl Node {
     cx: &mut DecodeCx<'_, Brina>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
-    let (mut id, mut kids, mut named, mut next) = (None, None, None, None);
+    let (mut id, mut kids, mut named, mut next) = (None, Filling::Empty, Filling::Empty, None);
     if let Some(old) = old {
       id = Some(old.id);
-      kids = Some(old.kids);
-      named = Some(old.named);
+      kids = Filling::Whole(old.kids);
+      named = Filling::Whole(old.named);
       next = old.next;
     }
     read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
@@ -145,10 +148,13 @@ impl Node {
       NodeIndex::Named => record.map::<Named, StringMarker, Object, _, _, _>(&NAMED, &mut named),
       NodeIndex::Next => record.value::<Object, _>(&mut next),
     })?;
+    require_field::<Number, _>(&id, "Node.id", at)?;
+    require_container::<Kids, _, _>(&kids, "Node.kids", at)?;
+    require_container::<Named, _, _>(&named, "Node.named", at)?;
     Ok(Self {
       id: finish_field::<Number, _, _>(id, "Node.id", at, cx)?,
-      kids: finish_field::<Kids, _, _>(kids, "Node.kids", at, cx)?,
-      named: finish_field::<Named, _, _>(named, "Node.named", at, cx)?,
+      kids: finish_container::<Kids, _, _, _>(kids, "Node.kids", at, cx)?,
+      named: finish_container::<Named, _, _, _>(named, "Node.named", at, cx)?,
       next,
     })
   }
@@ -189,19 +195,22 @@ impl<'de> PartialDecodeBody<'de, NodeSelector> for PartialNode {
     sel: &NodeSelector,
     cx: &mut DecodeCx<'_, Brina>,
   ) -> Result<Self, DecodeError> {
+    let at = r.offset();
+    let mut kids = Filling::from_option(self.kids.take());
+    let mut named = Filling::from_option(self.named.take());
     let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
     read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
       NodeIndex::Id => record.value_through::<Number, _>(&mut self.id, sel.want_id()),
-      NodeIndex::Kids => {
-        record.list_through::<Kids, Kid, _, _>(&KIDS, &mut self.kids, sel.want_kids())
-      }
+      NodeIndex::Kids => record.list_through::<Kids, Kid, _, _>(&KIDS, &mut kids, sel.want_kids()),
       NodeIndex::Named => record.map_through::<Named, StringMarker, Object, _, _, _>(
         &NAMED,
-        &mut self.named,
+        &mut named,
         sel.want_named(),
       ),
       NodeIndex::Next => record.value_through::<Object, _>(&mut self.next, sel.want_next()),
     })?;
+    self.kids = close_container(kids, at, cx)?;
+    self.named = close_container(named, at, cx)?;
     Ok(self)
   }
 }

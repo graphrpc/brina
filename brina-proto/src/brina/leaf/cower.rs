@@ -10,7 +10,7 @@ use crate::{
   brina::{Brina, Out, Reader, WireType},
   codec::{Decode, Encode, PartialDecode, PartialEncode},
   context::{DecodeCx, SizeCx, WriteCx},
-  error::{CompleteError, DecodeError, Edited, EncodeError},
+  error::{CompleteError, DecodeError, EncodeError, KeepError},
   limits::Budget,
   marker::{BytesMarker, StringMarker},
   shape::{Complete, DecodeOwned, Encodable, IntoOwnedShape, Keep, Never, OwnedShape, Selectable},
@@ -68,7 +68,7 @@ macro_rules! cower_leaf {
       $lent: ToOwned<P>,
     {
       #[inline]
-      fn keep(&mut self, _: &()) -> Result<(), Edited> {
+      fn keep(&mut self, _: &(), _: &mut Budget) -> Result<(), KeepError> {
         Ok(())
       }
     }

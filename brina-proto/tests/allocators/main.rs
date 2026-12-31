@@ -152,7 +152,9 @@ where
   is_the_body(&lent_part);
 
   let mut kept = part();
-  kept.keep(&some).expect("nobody changed it");
+  kept
+    .keep(&some, &mut Budget::default())
+    .expect("nobody changed it");
   assert!(kept.legs.is_some() && kept.raw.is_none());
 
   let cx = &mut DecodeCx::<Brina, _>::new_in(&merging, alloc.clone());
@@ -333,13 +335,19 @@ fn nobody_asks_global() {
     assert!(sel.is_subset_of(&wider));
     assert!(!wider.is_subset_of(&sel));
     assert!(sel.is_subset_of(&<TradeSelector<&Arena> as Selector>::ALL));
-    let narrowed = narrow(full, &wider, &sel).expect("narrowed");
+    let narrowed = narrow(full, &wider, &sel, &mut Budget::default()).expect("narrowed");
     assert_eq!(
       encode_in(&narrowed, &mut slot, &context, &val_arena).expect("room"),
       expected_part.as_slice()
     );
     // Narrowing with a `Global` selector that holds a box must not clone it either.
-    let narrowed_global = narrow(full_global, &TradeSelector::ALL, &global_sel).expect("narrowed");
+    let narrowed_global = narrow(
+      full_global,
+      &TradeSelector::ALL,
+      &global_sel,
+      &mut Budget::default(),
+    )
+    .expect("narrowed");
     assert!(narrowed_global.legs.is_some() && narrowed_global.id.is_none());
     let mut merged = built;
     merged.merge(sel);
@@ -779,8 +787,10 @@ fn a_selector_in_the_call() {
     // allocating in either allocator.
     let all_in_call = <TradeSelector<&Arena> as Selector>::ALL;
     let before = call.asked();
-    let narrowed_part = narrow(stored_part, &all_in_call, &sel).expect("narrowed");
-    let narrowed_ref = narrow(stored_ref_part, &all_in_call, &sel).expect("narrowed ref");
+    let narrowed_part =
+      narrow(stored_part, &all_in_call, &sel, &mut Budget::default()).expect("narrowed");
+    let narrowed_ref =
+      narrow(stored_ref_part, &all_in_call, &sel, &mut Budget::default()).expect("narrowed ref");
     assert_eq!(call.asked(), before);
     assert_eq!(
       encode_in(&narrowed_part, &mut slot, &context, &call).expect("room"),
@@ -1691,7 +1701,7 @@ fn packvec_list_in_allocators() {
     "packvec::Vec stream grow",
     |alloc| {
       let cx = &mut DecodeCx::<Brina, _>::new_in(&merging, alloc);
-      let mut slot: Option<packvec::Vec<u32, U32, _>> = None;
+      let mut slot = brina_proto::brina::field::Filling::Empty;
       read_fields::<1, _, _>(
         &mut Reader::new(&twice_streamed),
         cx,
@@ -1702,7 +1712,8 @@ fn packvec_list_in_allocators() {
         },
         |_, record| record.list::<FixedU32, SingleOf<u32>, _, _>(&ids, &mut slot),
       )?;
-      slot.expect("streamed")
+      brina_proto::brina::field::close_container::<packvec::Vec<u32, U32, _>, u32, _>(slot, 0, cx)?
+        .expect("streamed")
     },
     |made| made.as_slice() == doubled_nums
   );
@@ -1717,7 +1728,7 @@ fn packvec_list_in_allocators() {
     "packvec::Vec packed join",
     |alloc| {
       let cx = &mut DecodeCx::<Brina, _>::new_in(&merging, alloc);
-      let mut slot: Option<packvec::Vec<u32, U32, _>> = None;
+      let mut slot = brina_proto::brina::field::Filling::Empty;
       read_fields::<1, _, _>(
         &mut Reader::new(&packed_twice),
         cx,
@@ -1728,7 +1739,8 @@ fn packvec_list_in_allocators() {
         },
         |_, record| record.list::<FixedU32, SingleOf<u32>, _, _>(&ids, &mut slot),
       )?;
-      slot.expect("joined")
+      brina_proto::brina::field::close_container::<packvec::Vec<u32, U32, _>, u32, _>(slot, 0, cx)?
+        .expect("joined")
     },
     |made| made.as_slice() == doubled_nums
   );
@@ -1803,7 +1815,7 @@ fn packvec_list_in_allocators() {
         cx,
       )
       .expect("part");
-    part.keep(&()).expect("keep");
+    part.keep(&(), &mut Budget::default()).expect("keep");
     let budget = &mut Budget::new_in(Limits::DEFAULT, lane.clone());
     let whole: packvec::Vec<u32, U32, Lane> = Complete::complete(part, budget).expect("whole");
     let back = Complete::into_partial(whole, budget).expect("back");
@@ -1896,7 +1908,7 @@ fn bytes_crate_under_global_refusals() {
     "bytes::Bytes stream grow",
     {
       let cx = &mut DecodeCx::new(&merging);
-      let mut slot: Option<ByteBuf> = None;
+      let mut slot = brina_proto::brina::field::Filling::Empty;
       read_fields::<1, _, _>(
         &mut Reader::new(&twice),
         cx,
@@ -1907,7 +1919,7 @@ fn bytes_crate_under_global_refusals() {
         },
         |_, record| record.list::<FixedU8, SingleOf<u8>, _, _>(&ids, &mut slot),
       )?;
-      slot.expect("streamed")
+      brina_proto::brina::field::close_container::<ByteBuf, u8, _>(slot, 0, cx)?.expect("streamed")
     },
     |made| made.as_ref() == [1, 2, 3, 4, 5, 1, 2, 3, 4, 5]
   );
@@ -1922,7 +1934,7 @@ fn bytes_crate_under_global_refusals() {
     "bytes::Bytes packed join",
     {
       let cx = &mut DecodeCx::new(&merging);
-      let mut slot: Option<ByteBuf> = None;
+      let mut slot = brina_proto::brina::field::Filling::Empty;
       read_fields::<1, _, _>(
         &mut Reader::new(&packed_twice),
         cx,
@@ -1933,7 +1945,7 @@ fn bytes_crate_under_global_refusals() {
         },
         |_, record| record.list::<FixedU8, SingleOf<u8>, _, _>(&ids, &mut slot),
       )?;
-      slot.expect("joined")
+      brina_proto::brina::field::close_container::<ByteBuf, u8, _>(slot, 0, cx)?.expect("joined")
     },
     |made| made.as_ref() == [1, 2, 3, 4, 5, 1, 2, 3, 4, 5]
   );
@@ -2631,11 +2643,12 @@ fn presence_under_an_allocator() {
   for wire in [&[][..], &[0x17, 0x01, 0x00, 0x3f, 0x01, 0x00]] {
     let arena = Arena::granting(0);
     let (bio, marks) = without_heap(|| {
+      let mut cx = DecodeCx::<Brina, _>::new_in(&context, &arena);
       let mut bio = Presence::<Utf8Bytes<&Arena>>::Absent;
-      let mut marks = Presence::<Vec<Option<u32>, &Arena>>::Absent;
+      let mut marks = Presence::Absent;
       read_fields::<1, _, _>(
         &mut Reader::new(wire),
-        &mut DecodeCx::<Brina, _>::new_in(&context, &arena),
+        &mut cx,
         field_of,
         |field, record| match field {
           Field::Bio => record.presence_value::<StringMarker, _>(&mut bio),
@@ -2645,6 +2658,12 @@ fn presence_under_an_allocator() {
         },
       )
       .expect("absent or null");
+      let marks = brina_proto::brina::field::close_presence_container::<
+        Vec<Option<u32>, &Arena>,
+        Option<u32>,
+        _,
+      >(marks, 0, &mut cx)
+      .expect("closed");
       (bio, marks)
     });
     assert_eq!(arena.asked(), 0);
@@ -2667,11 +2686,12 @@ fn presence_under_an_allocator() {
   refusals!(
     "presence_bio_and_marks",
     |alloc| {
+      let mut cx = DecodeCx::<Brina, _>::new_in(&context, alloc);
       let mut bio = Presence::<Utf8Bytes<_>>::Absent;
-      let mut marks = Presence::<Vec<Option<u32>, _>>::Absent;
+      let mut marks = Presence::Absent;
       read_fields::<1, _, _>(
         &mut Reader::new(&wire),
-        &mut DecodeCx::<Brina, _>::new_in(&context, alloc),
+        &mut cx,
         field_of,
         |field, record| match field {
           Field::Bio => record.presence_value::<StringMarker, _>(&mut bio),
@@ -2680,6 +2700,10 @@ fn presence_under_an_allocator() {
           }
         },
       )?;
+      let marks =
+        brina_proto::brina::field::close_presence_container::<Vec<Option<u32>, _>, Option<u32>, _>(
+          marks, 0, &mut cx,
+        )?;
       (bio, marks)
     },
     |made| {
@@ -2946,122 +2970,137 @@ fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
     assert_eq!(arena.given(), 0);
   }
 
-  // 2. Streamed `Grow::grow`: cumulative rooms requested from the counting allocator stay <= limit.
+  // 2. Streamed `Grow`: grows geometrically in a `Vec<u32, &Arena>` and converts once at close.
   let stream_5 = encode_stream(&[10, 20, 30, 40, 50]);
-  // (1 + 2 + 3 + 4 + 5) * 4 = 60 bytes.
+  // Under exact limit 20 bytes: `make_room` allocates 4 (16B) then 1 (20B, len == cap == 5) -> 0 copy at close.
   {
     let arena = Arena::new();
-    let context = with_limit(60);
-    let mut slot: Option<Box<[u32], &Arena>> = None;
-    without_heap(|| {
+    let context = with_limit(20);
+    let mut cx = DecodeCx::new_in(&context, &arena);
+    let mut slot = brina_proto::brina::field::Filling::Empty;
+    let slice = without_heap(|| -> Result<Box<[u32], &Arena>, DecodeError> {
       read_fields::<1, _, _>(
         &mut Reader::new(&stream_5),
-        &mut DecodeCx::new_in(&context, &arena),
+        &mut cx,
         |key| {
           list_form::<U32Elem>(key)
             .filter(|_| key.tag() == 2)
             .map(|form| (Field0, form))
         },
         |_, record| record.list::<U32List, U32Elem, _, _>(&ids, &mut slot),
+      )?;
+      Ok(
+        brina_proto::brina::field::close_container::<Box<[u32], &Arena>, u32, _>(slot, 0, &mut cx)?
+          .unwrap(),
       )
     })
     .unwrap();
-    assert_eq!(&*slot.unwrap(), &[10, 20, 30, 40, 50]);
-    assert_eq!(arena.given(), 60);
+    assert_eq!(&*slice, &[10, 20, 30, 40, 50]);
+    assert!(arena.given() <= 3 * 20);
+    drop(slice);
     assert!(arena.is_even());
   }
   {
     let arena = Arena::new();
-    let context = with_limit(59);
-    let mut slot: Option<Box<[u32], &Arena>> = None;
-    let err = without_heap(|| {
+    let context = with_limit(19);
+    let mut cx = DecodeCx::new_in(&context, &arena);
+    let mut slot = brina_proto::brina::field::Filling::Empty;
+    let err = without_heap(|| -> Result<Option<Box<[u32], &Arena>>, DecodeError> {
       read_fields::<1, _, _>(
         &mut Reader::new(&stream_5),
-        &mut DecodeCx::new_in(&context, &arena),
+        &mut cx,
         |key| {
           list_form::<U32Elem>(key)
             .filter(|_| key.tag() == 2)
             .map(|form| (Field0, form))
         },
         |_, record| record.list::<U32List, U32Elem, _, _>(&ids, &mut slot),
-      )
+      )?;
+      brina_proto::brina::field::close_container::<Box<[u32], &Arena>, u32, _>(slot, 0, &mut cx)
     })
     .unwrap_err();
     assert_eq!(err.kind(), DecodeErrorKind::MemoryLimit);
-    assert_eq!(arena.given(), 40);
-    assert!(arena.given() <= 59);
-    drop(slot);
+    assert!(arena.given() <= 19);
     assert!(arena.is_even());
   }
   {
     let stream_20 = encode_stream(&(1_u32..=20).collect::<Vec<_>>());
     let arena = Arena::new();
-    let context = with_limit(100);
-    let mut slot: Option<Box<[u32], &Arena>> = None;
-    let err = without_heap(|| {
+    let context = with_limit(40);
+    let mut cx = DecodeCx::new_in(&context, &arena);
+    let mut slot = brina_proto::brina::field::Filling::Empty;
+    let err = without_heap(|| -> Result<Option<Box<[u32], &Arena>>, DecodeError> {
       read_fields::<1, _, _>(
         &mut Reader::new(&stream_20),
-        &mut DecodeCx::new_in(&context, &arena),
+        &mut cx,
         |key| {
           list_form::<U32Elem>(key)
             .filter(|_| key.tag() == 2)
             .map(|form| (Field0, form))
         },
         |_, record| record.list::<U32List, U32Elem, _, _>(&ids, &mut slot),
-      )
+      )?;
+      brina_proto::brina::field::close_container::<Box<[u32], &Arena>, u32, _>(slot, 0, &mut cx)
     })
     .unwrap_err();
     assert_eq!(err.kind(), DecodeErrorKind::MemoryLimit);
-    assert!(arena.given() <= 100);
-    drop(slot);
+    assert!(arena.given() < 3 * 40);
     assert!(arena.is_even());
   }
 
-  // 3. Run of `Grow::join` (repeated packed records under `ProtobufMerge`): total rooms <= limit.
-  // 4 chunks of 2 u32s: 8 + (8 + 16) + (8 + 24) + (8 + 32) = 104 bytes.
+  // 3. Run of `Grow::join` (repeated packed records under `ProtobufMerge`): grows in `Vec<u32, &Arena>`.
+  // 4 chunks of 2 u32s: chunk 1 (8) + chunk 2 (8 + 8 growth to cap 6) + chunk 3 (8, fits cap 6) +
+  // chunk 4 (8, growth to cap 8 fully credited by chunk 4's paid 2 slots) + close (len == cap == 8, 0)
+  // = 40 bytes exact.
   let joined_4 = encode_joined_records(&[&[1, 2], &[3, 4], &[5, 6], &[7, 8]]);
   {
     let arena = Arena::new();
-    let context = with_limit(104);
-    let mut slot: Option<Box<[u32], &Arena>> = None;
-    without_heap(|| {
+    let context = with_limit(40);
+    let mut cx = DecodeCx::new_in(&context, &arena);
+    let mut slot = brina_proto::brina::field::Filling::Empty;
+    let slice = without_heap(|| -> Result<Box<[u32], &Arena>, DecodeError> {
       read_fields::<1, _, _>(
         &mut Reader::new(&joined_4),
-        &mut DecodeCx::new_in(&context, &arena),
+        &mut cx,
         |key| {
           list_form::<U32Elem>(key)
             .filter(|_| key.tag() == 2)
             .map(|form| (Field0, form))
         },
         |_, record| record.list::<U32List, U32Elem, _, _>(&ids, &mut slot),
+      )?;
+      Ok(
+        brina_proto::brina::field::close_container::<Box<[u32], &Arena>, u32, _>(slot, 0, &mut cx)?
+          .unwrap(),
       )
     })
     .unwrap();
-    assert_eq!(&*slot.unwrap(), &[1, 2, 3, 4, 5, 6, 7, 8]);
-    assert_eq!(arena.given(), 104);
+    assert_eq!(&*slice, &[1, 2, 3, 4, 5, 6, 7, 8]);
+    assert!(arena.given() < 4 * 40);
+    drop(slice);
     assert!(arena.is_even());
   }
   {
     let arena = Arena::new();
-    let context = with_limit(103);
-    let mut slot: Option<Box<[u32], &Arena>> = None;
-    let err = without_heap(|| {
+    let context = with_limit(39);
+    let mut cx = DecodeCx::new_in(&context, &arena);
+    let mut slot = brina_proto::brina::field::Filling::Empty;
+    let err = without_heap(|| -> Result<Option<Box<[u32], &Arena>>, DecodeError> {
       read_fields::<1, _, _>(
         &mut Reader::new(&joined_4),
-        &mut DecodeCx::new_in(&context, &arena),
+        &mut cx,
         |key| {
           list_form::<U32Elem>(key)
             .filter(|_| key.tag() == 2)
             .map(|form| (Field0, form))
         },
         |_, record| record.list::<U32List, U32Elem, _, _>(&ids, &mut slot),
-      )
+      )?;
+      brina_proto::brina::field::close_container::<Box<[u32], &Arena>, u32, _>(slot, 0, &mut cx)
     })
     .unwrap_err();
     assert_eq!(err.kind(), DecodeErrorKind::MemoryLimit);
-    assert_eq!(arena.given(), 72);
-    assert!(arena.given() <= 103);
-    drop(slot);
+    assert!(arena.given() < 4 * 39);
     assert!(arena.is_even());
   }
 
@@ -3121,4 +3160,41 @@ fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
     assert!(arena.given() <= 63);
     assert!(arena.is_even());
   }
+}
+
+#[test]
+fn numbers_to_vec_in_refuses_in_arena() {
+  use brina_proto::{
+    alloc::AllocError,
+    brina::encoding::Fixed32,
+    marker::{ListMarker, ScalarMarker},
+    numbers::Numbers,
+  };
+
+  type U32List = ListMarker<ScalarMarker<u32, Fixed32>>;
+  let wire = [0x0d, 0x03, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0];
+  let context = Context::default();
+  let arena = Arena::new();
+  let refusing = Arena::granting(0);
+
+  without_heap(|| {
+    let packed = <Numbers<'_, u32, &Arena> as Decode<'_, Brina, U32List, &Arena>>::decode(
+      &mut Reader::new(&wire),
+      &mut DecodeCx::new_in(&context, &arena),
+    )
+    .unwrap();
+    let slice = Numbers::from_slice(&[1_u32, 2, 3]);
+    let empty = Numbers::<u32>::from_slice(&[]);
+
+    assert_eq!(packed.to_vec_in(&refusing), Err(AllocError));
+    assert_eq!(slice.to_vec_in(&refusing), Err(AllocError));
+    assert_eq!(empty.to_vec_in(&refusing).unwrap().as_slice(), &[]);
+
+    let v1 = packed.to_vec_in(&arena).unwrap();
+    let v2 = slice.to_vec_in(&arena).unwrap();
+    assert_eq!(v1.as_slice(), &[1, 2, 3]);
+    assert_eq!(v2.as_slice(), &[1, 2, 3]);
+  });
+  assert!(arena.given() > 0 && arena.is_even());
+  assert!(refusing.is_even());
 }

@@ -12,7 +12,7 @@ use brina_proto::{
     DuplicateFieldPolicy::{LastWins, ProtobufMerge, Refuse},
   },
   error::{DecodeError, DecodeErrorKind},
-  limits::Limits,
+  limits::{Budget, Limits},
   narrow::narrow,
   shape::IntoOwnedShape,
 };
@@ -293,7 +293,13 @@ fn defaults_projection_narrow_generic_and_allocators() {
     first: Some(10),
     size: Presence::Null,
   };
-  let kept_first = narrow(full_part.clone(), &OrdersArgsSelector::ALL, &only_first).unwrap();
+  let kept_first = narrow(
+    full_part.clone(),
+    &OrdersArgsSelector::ALL,
+    &only_first,
+    &mut Budget::default(),
+  )
+  .unwrap();
   assert_eq!(
     kept_first,
     PartialOrdersArgs {
@@ -303,7 +309,13 @@ fn defaults_projection_narrow_generic_and_allocators() {
   );
   assert_eq!(bytes(&kept_first, &ctx), hex("08 14"));
 
-  let kept_size = narrow(full_part.clone(), &OrdersArgsSelector::ALL, &only_size).unwrap();
+  let kept_size = narrow(
+    full_part.clone(),
+    &OrdersArgsSelector::ALL,
+    &only_size,
+    &mut Budget::default(),
+  )
+  .unwrap();
   assert_eq!(
     kept_size,
     PartialOrdersArgs {

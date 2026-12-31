@@ -25,12 +25,14 @@
 //! **What does not answer.** `BTreeMap`, `BTreeSet`, `std::rc::Rc` (`Rc<T>`, `Rc<str>`, `Rc<[T]>`)
 //! and `std::sync::Arc` (`Arc<T>`, `Arc<str>`, `Arc<[T]>`) end the process where memory is
 //! refused, because std has no stable fallible constructor for them. `HashMap`, `HashSet`,
-//! `Box<[T], A>`, `SmallVec`, `IndexMap`, `IndexSet` and `triomphe::Arc` (`Arc<T>`, `Arc<str>`,
-//! `Arc<[T]>`) reserve or allocate fallibly and answer `OutOfMemory`. A `Clone` and
-//! `Numbers::to_vec` end the process on refusal by their form (including `triomphe::Arc<[T]>`
-//! `merge`, `grow`, `join`, and `Complete` when `T::clone` allocates); decoded values never share,
-//! so only a caller converting values they shared themselves meets `Clone` on an `Rc` or `Arc`,
-//! which clones without asking the budget and answers nobody.
+//! `Box<[T], A>`, `SmallVec`, `IndexMap`, `IndexSet`, `Numbers::to_vec` / `Numbers::to_vec_in`,
+//! and `triomphe::Arc` (`Arc<T>`, `Arc<str>`, `Arc<[T]>`) reserve or allocate fallibly and answer
+//! `OutOfMemory` (or `AllocError`). `Clone` ends the process on refusal by its form (including
+//! `triomphe::Arc<[T]>` `merge`, `grow`, `join`, `Keep`, and `Complete` when `T::clone`
+//! allocates); decoded values never share, so only a caller converting or narrowing values they
+//! shared themselves meets `Clone` on an `Rc` or `Arc` (`Keep` charges the copy's container block
+//! to the budget first and narrows unshared pointers in place without allocating; `Complete`
+//! clones without asking the budget).
 //! [`to_owned_shape`](crate::shape::IntoOwnedShape::to_owned_shape) is
 //! the copy that answers.
 //!

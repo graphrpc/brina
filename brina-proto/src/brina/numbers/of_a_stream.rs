@@ -7,7 +7,7 @@ use crate::{
   brina::{
     Brina, Context, Out, Reader,
     encoding::{Fixed32, Varint},
-    field::{At, list_form, read_fields},
+    field::{At, Filling, close_container, list_form, read_fields},
     stream::{StreamIds, write_list},
   },
   codec::{Decode, Encode},
@@ -33,15 +33,17 @@ where
 {
   let context = Context::default().with_common(common);
   let mut cx = DecodeCx::new(&context);
-  let mut list = None;
+  let mut list = Filling::Empty;
   read_list::<S, P, E>(body, &mut list, &mut cx).map_err(|error| (error.kind(), error.offset()))?;
-  Ok(list.expect("a record of the list"))
+  close_container(list, 0, &mut cx)
+    .map_err(|error| (error.kind(), error.offset()))?
+    .ok_or_else(|| unreachable!("a record of the list"))
 }
 
 /// The same, into a list that may be there already.
 fn read_list<'de, S, P, E>(
   body: &'de [u8],
-  list: &mut Option<Numbers<'de, E>>,
+  list: &mut Filling<Numbers<'de, E>, Numbers<'de, E>>,
   cx: &mut DecodeCx<'_, Brina>,
 ) -> Result<(), DecodeError>
 where
@@ -265,15 +267,39 @@ fn a_list_that_goes_on() {
   let common = policy(DuplicateFieldPolicy::ProtobufMerge);
   let context = Context::default().with_common(common);
   for body in [&[0x18, 1][..], &[0x1b, 0x05, 0x01, 1, 0, 0, 0]] {
-    let mut list = Some(read::<Varints, Fixed, u32>(body, common).unwrap());
-    let grown =
-      read_list::<Varints, Fixed, u32>(&[0x18, 2], &mut list, &mut DecodeCx::new(&context));
+    let mut list = Filling::Whole(read::<Varints, Fixed, u32>(body, common).unwrap());
+    let mut cx = DecodeCx::new(&context);
+    let grown = read_list::<Varints, Fixed, u32>(&[0x18, 2], &mut list, &mut cx);
     if HEAP {
       assert_eq!(grown, Ok(()));
-      assert!(list.unwrap().iter().eq([1, 2]));
+      let closed = close_container(list, 0, &mut cx).unwrap().unwrap();
+      assert!(closed.iter().eq([1, 2]));
     } else {
       let refused = DecodeError::new(DecodeErrorKind::MixedDelivery, 0);
       assert_eq!(grown, Err(refused));
     }
+  }
+
+  // `Numbers::begin` starts at the first record's span; growing with a record from another buffer
+  // is refused with `MixedDelivery` without a heap.
+  let first_buf = [0x18, 1];
+  let other_buf = [0x18, 2];
+  let mut cx = DecodeCx::new(&context);
+  let r1 = crate::brina::Record::new(&first_buf, 0, 0x18, false);
+  let r2 = crate::brina::Record::new(&other_buf, 0, 0x18, false);
+  let mut growing =
+    <Numbers<'_, u32> as crate::codec::Grow<'_, Brina, u32>>::begin(1, 0, r1, &mut cx).unwrap();
+  let res =
+    <Numbers<'_, u32> as crate::codec::Grow<'_, Brina, u32>>::grow(&mut growing, 2, 0, r2, &mut cx);
+  if HEAP {
+    assert_eq!(res, Ok(()));
+    let closed =
+      <Numbers<'_, u32> as crate::codec::Grow<'_, Brina, u32>>::close(growing, 0, &mut cx).unwrap();
+    assert!(closed.iter().eq([1, 2]));
+  } else {
+    assert_eq!(
+      res,
+      Err(DecodeError::new(DecodeErrorKind::MixedDelivery, 0))
+    );
   }
 }

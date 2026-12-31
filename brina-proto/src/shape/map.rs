@@ -5,9 +5,9 @@ use std::{
 
 use crate::{
   alloc::{Allocator, Global},
-  codec::{Decode, EachEntry, Grow, Pairs, PartialDecode, PutEntry},
+  codec::{Decode, EachEntry, Grow, GrowInPlace, Pairs, PartialDecode, PutEntry, sealed::Sealed},
   context::{DecodeCx, Flags},
-  error::{CompleteError, DecodeError, DecodeErrorKind, Edited},
+  error::{CompleteError, DecodeError, DecodeErrorKind, KeepError},
   flavor::Flavor,
   limits::Budget,
   marker::{KeyMarker, MapMarker, Wire},
@@ -158,15 +158,17 @@ impl<K: OwnedShape + Selectable<Null = Never> + Ord, V: Complete> Complete for B
 }
 
 impl<S, K, V: Keep<S>> Keep<S> for BTreeMap<K, V> {
-  fn keep(&mut self, sel: &S) -> Result<(), Edited> {
-    self.values_mut().try_for_each(|value| value.keep(sel))
+  fn keep(&mut self, sel: &S, budget: &mut Budget) -> Result<(), KeepError> {
+    self
+      .values_mut()
+      .try_for_each(|value| value.keep(sel, budget))
   }
 }
 
 /// An entry of a borrowed map.
 impl<S, K, V: Keep<S>> Keep<S> for (K, V) {
-  fn keep(&mut self, sel: &S) -> Result<(), Edited> {
-    self.1.keep(sel)
+  fn keep(&mut self, sel: &S, budget: &mut Budget) -> Result<(), KeepError> {
+    self.1.keep(sel, budget)
   }
 }
 
@@ -402,28 +404,61 @@ fn unite<F: Flavor, K: Ord, V>(
 }
 
 impl<'a, F: Flavor, K: Ord, V> Grow<'a, F, (K, V)> for BTreeMap<K, V> {
+  type Growing = Self;
+
+  #[inline]
+  fn begin(
+    item: (K, V),
+    at: usize,
+    _: F::Record<'a>,
+    cx: &mut DecodeCx<'_, F>,
+  ) -> Result<Self, DecodeError> {
+    let mut map = Self::new();
+    let mut put = Unique::new(&mut map, cx);
+    put.room_for(&item.0, at, cx.budget())?;
+    put.put_whole(item, at)?;
+    Ok(map)
+  }
+
+  #[inline]
+  fn resume(self, _: usize, _: &mut DecodeCx<'_, F>) -> Result<Self, DecodeError> {
+    Ok(self)
+  }
+
+  #[inline]
   fn grow(
-    container: &mut Option<Self>,
+    growing: &mut Self,
     item: (K, V),
     at: usize,
     _: F::Record<'a>,
     cx: &mut DecodeCx<'_, F>,
   ) -> Result<(), DecodeError> {
-    let mut put = Unique::new(container.get_or_insert_default(), cx);
+    let mut put = Unique::new(growing, cx);
     put.room_for(&item.0, at, cx.budget())?;
     put.put_whole(item, at)
   }
 
+  #[inline]
   fn join(
-    self,
+    growing: &mut Self,
     more: Self,
     at: usize,
     _: F::Record<'a>,
     cx: &mut DecodeCx<'_, F>,
-  ) -> Result<Self, DecodeError> {
-    unite(self, more, at, cx)
+  ) -> Result<(), DecodeError> {
+    let map = core::mem::take(growing);
+    *growing = unite(map, more, at, cx)?;
+    Ok(())
+  }
+
+  #[inline]
+  fn close(growing: Self, _: usize, _: &mut DecodeCx<'_, F>) -> Result<Self, DecodeError> {
+    Ok(growing)
   }
 }
+
+impl<K, V> Sealed for BTreeMap<K, V> {}
+impl<F: Flavor, K: Ord, V> GrowInPlace<'_, F, (K, V)> for BTreeMap<K, V> {}
 
 /// Obeys [`Flags::ERR_ON_DUPLICATED_MAP_KEYS`]: when set, a repeat is refused with
 /// [`DuplicateKey`](DecodeErrorKind::DuplicateKey) at offset 0 (because a conversion reads no

@@ -12,7 +12,7 @@ use brina_proto::{
     DuplicateFieldPolicy::{LastWins, ProtobufMerge, Refuse},
   },
   error::{DecodeError, DecodeErrorKind},
-  limits::Limits,
+  limits::{Budget, Limits},
   narrow::narrow,
   shape::{IntoOwnedShape, Keep},
 };
@@ -136,7 +136,7 @@ fn presence_hand_derived_vectors_and_four_shapes() {
   only_price
     .set_price(PriceSelector::of(&[PriceIndex::Mantissa]))
     .unwrap();
-  let narrowed = narrow(part.clone(), &sel, &only_price).unwrap();
+  let narrowed = narrow(part.clone(), &sel, &only_price, &mut Budget::default()).unwrap();
   assert_eq!(narrowed.count, Presence::Absent);
   assert_eq!(narrowed.price, part.price);
 
@@ -146,10 +146,14 @@ fn presence_hand_derived_vectors_and_four_shapes() {
     price: Presence::Null,
     ..PartialPatch::default()
   };
-  cleared_price.keep(&only_price).unwrap();
+  cleared_price
+    .keep(&only_price, &mut Budget::default())
+    .unwrap();
   assert_eq!(cleared_price.price, Presence::Null);
   assert_eq!(bytes(&cleared_price, &ctx), hex("27 01 00"));
-  cleared_price.keep(&PatchSelector::NONE).unwrap();
+  cleared_price
+    .keep(&PatchSelector::NONE, &mut Budget::default())
+    .unwrap();
   assert_eq!(cleared_price.price, Presence::Absent);
   assert_eq!(bytes(&cleared_price, &ctx), &[]);
 }

@@ -10,7 +10,7 @@ use crate::{
   brina::{Brina, Out, WireType},
   codec::{Encode, PartialEncode},
   context::{SizeCx, WriteCx},
-  error::{CompleteError, Edited, EncodeError},
+  error::{CompleteError, EncodeError, KeepError},
   limits::Budget,
   marker::{BytesMarker, StringMarker},
   shape::{Complete, Encodable, Keep, Never, OwnedShape, Selectable},
@@ -58,7 +58,7 @@ macro_rules! leaf_shapes {
 
     impl<S: InlineSize, A: Allocator> Keep<()> for $ty {
       #[inline]
-      fn keep(&mut self, _: &()) -> Result<(), Edited> {
+      fn keep(&mut self, _: &(), _: &mut Budget) -> Result<(), KeepError> {
         Ok(())
       }
     }

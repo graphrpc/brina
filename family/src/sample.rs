@@ -14,11 +14,15 @@ use brina_proto::{
   brina::{
     Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, Whole,
     WriteFields,
-    field::{Form, Head, finish_field, finish_field_ref, null_element, read_fields},
+    field::{
+      Filling, Form, Head, close_container, close_list_partial_ref, close_list_ref,
+      close_map_partial_ref, finish_container, finish_field, finish_field_ref, finish_list_ref,
+      finish_map_ref, null_element, read_fields, require_container, require_container_ref,
+    },
     stream::StreamIds,
   },
   context::DecodeCx,
-  error::{CompleteError, DecodeError, Edited},
+  error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
   narrow::{complete_field, keep_field},
   numbers::Numbers,
@@ -228,7 +232,7 @@ brina_proto::message_parts! {
 
 impl Keep<SampleSelector> for PartialSample {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &SampleSelector) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &SampleSelector, budget: &mut Budget) -> Result<(), KeepError> {
     let Self {
       id,
       name,
@@ -239,21 +243,21 @@ impl Keep<SampleSelector> for PartialSample {
       rows,
       on,
     } = self;
-    keep_field(id, sel.want_id())?;
-    keep_field(name, sel.want_name())?;
-    keep_field(sizes, sel.want_sizes())?;
-    keep_field(notes, sel.want_notes())?;
-    keep_field(counts, sel.want_counts())?;
-    keep_field(marks, sel.want_marks())?;
-    keep_field(rows, sel.want_rows())?;
-    keep_field(on, sel.want_on())?;
+    keep_field(id, sel.want_id(), budget)?;
+    keep_field(name, sel.want_name(), budget)?;
+    keep_field(sizes, sel.want_sizes(), budget)?;
+    keep_field(notes, sel.want_notes(), budget)?;
+    keep_field(counts, sel.want_counts(), budget)?;
+    keep_field(marks, sel.want_marks(), budget)?;
+    keep_field(rows, sel.want_rows(), budget)?;
+    keep_field(on, sel.want_on(), budget)?;
     Ok(())
   }
 }
 
 impl Keep<SampleSelector> for PartialSampleRef<'_> {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &SampleSelector) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &SampleSelector, budget: &mut Budget) -> Result<(), KeepError> {
     let Self {
       id,
       name,
@@ -265,14 +269,14 @@ impl Keep<SampleSelector> for PartialSampleRef<'_> {
       on,
       __meta: _,
     } = self;
-    keep_field(id, sel.want_id())?;
-    keep_field(name, sel.want_name())?;
-    keep_field(sizes, sel.want_sizes())?;
-    keep_field(notes, sel.want_notes())?;
-    keep_field(counts, sel.want_counts())?;
-    keep_field(marks, sel.want_marks())?;
-    keep_field(rows, sel.want_rows())?;
-    keep_field(on, sel.want_on())?;
+    keep_field(id, sel.want_id(), budget)?;
+    keep_field(name, sel.want_name(), budget)?;
+    keep_field(sizes, sel.want_sizes(), budget)?;
+    keep_field(notes, sel.want_notes(), budget)?;
+    keep_field(counts, sel.want_counts(), budget)?;
+    keep_field(marks, sel.want_marks(), budget)?;
+    keep_field(rows, sel.want_rows(), budget)?;
+    keep_field(on, sel.want_on(), budget)?;
     Ok(())
   }
 }
@@ -465,11 +469,11 @@ impl Sample {
     let at = r.offset();
     let mut id = None;
     let mut name = None;
-    let mut sizes = None;
-    let mut notes = None;
-    let mut counts = None;
-    let mut marks = None;
-    let mut rows = None;
+    let mut sizes = Filling::Empty;
+    let mut notes = Filling::Empty;
+    let mut counts = Filling::Empty;
+    let mut marks = Filling::Empty;
+    let mut rows = Filling::Empty;
     let mut on = None;
     if let Some(Self {
       id: old_id,
@@ -484,11 +488,11 @@ impl Sample {
     {
       id = Some(old_id);
       name = Some(old_name);
-      sizes = Some(old_sizes);
-      notes = old_notes;
-      counts = Some(old_counts);
-      marks = Some(old_marks);
-      rows = Some(old_rows);
+      sizes = Filling::Whole(old_sizes);
+      notes = Filling::from_option(old_notes);
+      counts = Filling::Whole(old_counts);
+      marks = Filling::Whole(old_marks);
+      rows = Filling::Whole(old_rows);
       on = Some(old_on);
     }
     read_fields::<1, _, _>(r, cx, field_of, |field, record| {
@@ -503,20 +507,31 @@ impl Sample {
       SampleIndex::On => record.value::<SingleOf<bool>, _>(&mut on),
     }
     })?;
+    let id = finish_field::<SingleOf<u32>, _, _>(id, "Sample.id", at, cx)?;
+    let name = finish_field::<SingleOf<Option<Utf8Bytes>>, _, _>(name, "Sample.name", at, cx)?;
+    require_container::<SingleOf<Vec<u32>>, _, _>(&sizes, "Sample.sizes", at)?;
+    require_container::<SingleOf<BTreeMap<Utf8Bytes, Option<u32>>>, _, _>(
+      &counts,
+      "Sample.counts",
+      at,
+    )?;
+    require_container::<SingleOf<BTreeSet<u32>>, _, _>(&marks, "Sample.marks", at)?;
+    require_container::<SingleOf<Vec<Vec<u32>>>, _, _>(&rows, "Sample.rows", at)?;
+    let on = finish_field::<SingleOf<bool>, _, _>(on, "Sample.on", at, cx)?;
     Ok(Self {
-      id: finish_field::<SingleOf<u32>, _, _>(id, "Sample.id", at, cx)?,
-      name: finish_field::<SingleOf<Option<Utf8Bytes>>, _, _>(name, "Sample.name", at, cx)?,
-      sizes: finish_field::<SingleOf<Vec<u32>>, _, _>(sizes, "Sample.sizes", at, cx)?,
-      notes,
-      counts: finish_field::<SingleOf<BTreeMap<Utf8Bytes, Option<u32>>>, _, _>(
+      id,
+      name,
+      sizes: finish_container::<SingleOf<Vec<u32>>, _, _, _>(sizes, "Sample.sizes", at, cx)?,
+      notes: close_container(notes, at, cx)?,
+      counts: finish_container::<SingleOf<BTreeMap<Utf8Bytes, Option<u32>>>, _, _, _>(
         counts,
         "Sample.counts",
         at,
         cx,
       )?,
-      marks: finish_field::<SingleOf<BTreeSet<u32>>, _, _>(marks, "Sample.marks", at, cx)?,
-      rows: finish_field::<SingleOf<Vec<Vec<u32>>>, _, _>(rows, "Sample.rows", at, cx)?,
-      on: finish_field::<SingleOf<bool>, _, _>(on, "Sample.on", at, cx)?,
+      marks: finish_container::<SingleOf<BTreeSet<u32>>, _, _, _>(marks, "Sample.marks", at, cx)?,
+      rows: finish_container::<SingleOf<Vec<Vec<u32>>>, _, _, _>(rows, "Sample.rows", at, cx)?,
+      on,
     })
   }
 }
@@ -550,19 +565,30 @@ impl<'de> PartialDecodeBody<'de, SampleSelector> for PartialSample {
     sel: &SampleSelector,
     cx: &mut DecodeCx<'_, Brina>,
   ) -> Result<Self, DecodeError> {
+    let at = r.offset();
+    let mut sizes = Filling::from_option(self.sizes.take());
+    let mut notes = Filling::from_option(self.notes.take());
+    let mut counts = Filling::from_option(self.counts.take());
+    let mut marks = Filling::from_option(self.marks.take());
+    let mut rows = Filling::from_option(self.rows.take());
     let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
     read_fields::<1, _, _>(r, cx, wanted, |field, record| {
       match field {
       SampleIndex::Id => record.value_through::<ValueOf<u32>, _>(&mut self.id, sel.want_id()),
       SampleIndex::Name => record.value_through::<ValueOf<Option<Utf8Bytes>>, _>(&mut self.name, sel.want_name()),
-      SampleIndex::Sizes => record.list_through::<ValueOf<Vec<u32>>, SingleOf<u32>, _, _>(&SIZES, &mut self.sizes, sel.want_sizes()),
-      SampleIndex::Notes => record.list_through::<ValueOf<Vec<Option<Utf8Bytes>>>, SingleOf<Option<Utf8Bytes>>, _, _>(&NOTES, &mut self.notes, sel.want_notes()),
-      SampleIndex::Counts => record.map_through::<ValueOf<BTreeMap<Utf8Bytes, Option<u32>>>, SingleOf<Utf8Bytes>, SingleOf<Option<u32>>, _, _, _>(&COUNTS, &mut self.counts, sel.want_counts()),
-      SampleIndex::Marks => record.list_through::<ValueOf<BTreeSet<u32>>, SingleOf<u32>, _, _>(&MARKS, &mut self.marks, sel.want_marks()),
-      SampleIndex::Rows => record.list_through::<ValueOf<Vec<Vec<u32>>>, SingleOf<Vec<u32>>, _, _>(&ROWS, &mut self.rows, sel.want_rows()),
+      SampleIndex::Sizes => record.list_through::<ValueOf<Vec<u32>>, SingleOf<u32>, _, _>(&SIZES, &mut sizes, sel.want_sizes()),
+      SampleIndex::Notes => record.list_through::<ValueOf<Vec<Option<Utf8Bytes>>>, SingleOf<Option<Utf8Bytes>>, _, _>(&NOTES, &mut notes, sel.want_notes()),
+      SampleIndex::Counts => record.map_through::<ValueOf<BTreeMap<Utf8Bytes, Option<u32>>>, SingleOf<Utf8Bytes>, SingleOf<Option<u32>>, _, _, _>(&COUNTS, &mut counts, sel.want_counts()),
+      SampleIndex::Marks => record.list_through::<ValueOf<BTreeSet<u32>>, SingleOf<u32>, _, _>(&MARKS, &mut marks, sel.want_marks()),
+      SampleIndex::Rows => record.list_through::<ValueOf<Vec<Vec<u32>>>, SingleOf<Vec<u32>>, _, _>(&ROWS, &mut rows, sel.want_rows()),
       SampleIndex::On => record.value_through::<ValueOf<bool>, _>(&mut self.on, sel.want_on()),
     }
     })?;
+    self.sizes = close_container(sizes, at, cx)?;
+    self.notes = close_container(notes, at, cx)?;
+    self.counts = close_container(counts, at, cx)?;
+    self.marks = close_container(marks, at, cx)?;
+    self.rows = close_container(rows, at, cx)?;
     Ok(self)
   }
 }
@@ -572,11 +598,11 @@ impl<'a> DecodeBody<'a> for SampleRef<'a> {
     let at = r.offset();
     let mut id = None;
     let mut name = None;
-    let mut sizes = None;
-    let mut notes = None;
-    let mut counts = None;
-    let mut marks = None;
-    let mut rows = None;
+    let mut sizes = Filling::Empty;
+    let mut notes = Filling::Empty;
+    let mut counts = Filling::Empty;
+    let mut marks = Filling::Empty;
+    let mut rows = Filling::Empty;
     let mut on = None;
     read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
       SampleIndex::Id => record.value_ref::<u32>(&mut id),
@@ -591,20 +617,27 @@ impl<'a> DecodeBody<'a> for SampleRef<'a> {
       SampleIndex::Rows => record.list_ref::<Vec<Vec<u32>>, Vec<u32>>(&ROWS, &mut rows),
       SampleIndex::On => record.value_ref::<bool>(&mut on),
     })?;
+    let id = finish_field_ref::<u32, _>(id, "Sample.id", at, cx)?;
+    let name = finish_field_ref::<Option<Utf8Bytes>, _>(name, "Sample.name", at, cx)?;
+    require_container_ref::<Vec<u32>, _, _>(&sizes, "Sample.sizes", at)?;
+    require_container_ref::<BTreeMap<Utf8Bytes, Option<u32>>, _, _>(&counts, "Sample.counts", at)?;
+    require_container_ref::<BTreeSet<u32>, _, _>(&marks, "Sample.marks", at)?;
+    require_container_ref::<Vec<Vec<u32>>, _, _>(&rows, "Sample.rows", at)?;
+    let on = finish_field_ref::<bool, _>(on, "Sample.on", at, cx)?;
     Ok(Self {
-      id: finish_field_ref::<u32, _>(id, "Sample.id", at, cx)?,
-      name: finish_field_ref::<Option<Utf8Bytes>, _>(name, "Sample.name", at, cx)?,
-      sizes: finish_field_ref::<Vec<u32>, _>(sizes, "Sample.sizes", at, cx)?,
-      notes,
-      counts: finish_field_ref::<BTreeMap<Utf8Bytes, Option<u32>>, _>(
+      id,
+      name,
+      sizes: finish_list_ref::<Vec<u32>, u32, _>(sizes, "Sample.sizes", at, cx)?,
+      notes: close_list_ref::<Vec<Option<Utf8Bytes>>, Option<Utf8Bytes>, _>(notes, at, cx)?,
+      counts: finish_map_ref::<BTreeMap<Utf8Bytes, Option<u32>>, Utf8Bytes, Option<u32>, _>(
         counts,
         "Sample.counts",
         at,
         cx,
       )?,
-      marks: finish_field_ref::<BTreeSet<u32>, _>(marks, "Sample.marks", at, cx)?,
-      rows: finish_field_ref::<Vec<Vec<u32>>, _>(rows, "Sample.rows", at, cx)?,
-      on: finish_field_ref::<bool, _>(on, "Sample.on", at, cx)?,
+      marks: finish_list_ref::<BTreeSet<u32>, u32, _>(marks, "Sample.marks", at, cx)?,
+      rows: finish_list_ref::<Vec<Vec<u32>>, Vec<u32>, _>(rows, "Sample.rows", at, cx)?,
+      on,
       __meta: Meta::new(),
     })
   }
@@ -616,6 +649,7 @@ impl<'a> PartialDecodeBody<'a, SampleSelector> for PartialSampleRef<'a> {
     sel: &SampleSelector,
     cx: &mut DecodeCx<'_, Brina>,
   ) -> Result<Self, DecodeError> {
+    let at = r.offset();
     let mut part = Self {
       id: None,
       name: None,
@@ -627,6 +661,11 @@ impl<'a> PartialDecodeBody<'a, SampleSelector> for PartialSampleRef<'a> {
       on: None,
       __meta: Meta::new(),
     };
+    let mut sizes = Filling::Empty;
+    let mut notes = Filling::Empty;
+    let mut counts = Filling::Empty;
+    let mut marks = Filling::Empty;
+    let mut rows = Filling::Empty;
     let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
     read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
       SampleIndex::Id => record.value_ref_through::<u32>(&mut part.id, sel.want_id()),
@@ -634,27 +673,36 @@ impl<'a> PartialDecodeBody<'a, SampleSelector> for PartialSampleRef<'a> {
         record.value_ref_through::<Option<Utf8Bytes>>(&mut part.name, sel.want_name())
       }
       SampleIndex::Sizes => {
-        record.list_ref_through::<Vec<u32>, u32>(&SIZES, &mut part.sizes, sel.want_sizes())
+        record.list_ref_through::<Vec<u32>, u32>(&SIZES, &mut sizes, sel.want_sizes())
       }
       SampleIndex::Notes => record.list_ref_through::<Vec<Option<Utf8Bytes>>, Option<Utf8Bytes>>(
         &NOTES,
-        &mut part.notes,
+        &mut notes,
         sel.want_notes(),
       ),
       SampleIndex::Counts => record
         .map_ref_through::<BTreeMap<Utf8Bytes, Option<u32>>, Utf8Bytes, Option<u32>>(
           &COUNTS,
-          &mut part.counts,
+          &mut counts,
           sel.want_counts(),
         ),
       SampleIndex::Marks => {
-        record.list_ref_through::<BTreeSet<u32>, u32>(&MARKS, &mut part.marks, sel.want_marks())
+        record.list_ref_through::<BTreeSet<u32>, u32>(&MARKS, &mut marks, sel.want_marks())
       }
       SampleIndex::Rows => {
-        record.list_ref_through::<Vec<Vec<u32>>, Vec<u32>>(&ROWS, &mut part.rows, sel.want_rows())
+        record.list_ref_through::<Vec<Vec<u32>>, Vec<u32>>(&ROWS, &mut rows, sel.want_rows())
       }
       SampleIndex::On => record.value_ref_through::<bool>(&mut part.on, sel.want_on()),
     })?;
+    part.sizes = close_list_partial_ref::<Vec<u32>, u32, _>(sizes, at, cx)?;
+    part.notes =
+      close_list_partial_ref::<Vec<Option<Utf8Bytes>>, Option<Utf8Bytes>, _>(notes, at, cx)?;
+    part.counts =
+      close_map_partial_ref::<BTreeMap<Utf8Bytes, Option<u32>>, Utf8Bytes, Option<u32>, _>(
+        counts, at, cx,
+      )?;
+    part.marks = close_list_partial_ref::<BTreeSet<u32>, u32, _>(marks, at, cx)?;
+    part.rows = close_list_partial_ref::<Vec<Vec<u32>>, Vec<u32>, _>(rows, at, cx)?;
     Ok(part)
   }
 }

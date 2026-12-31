@@ -3,7 +3,7 @@
 use vitrina::Presence;
 
 use crate::{
-  error::{CompleteError, Edited, Incomplete, NotNarrowed, NotNarrowedKind},
+  error::{CompleteError, Incomplete, KeepError, NotNarrowed, NotNarrowedKind},
   limits::{Budget, Limits},
   selector::{Selector, Want},
   shape::{Complete, Keep, Never, Selectable},
@@ -18,13 +18,14 @@ use crate::{
 pub fn keep_field<V: Keep<S>, S: Selector>(
   field: &mut Option<V>,
   want: Want<'_, S>,
-) -> Result<(), Edited> {
+  budget: &mut Budget,
+) -> Result<(), KeepError> {
   match (want, field) {
     (Want::None, field) => {
       *field = None;
       Ok(())
     }
-    (Want::Part(part), Some(value)) => value.keep(part),
+    (Want::Part(part), Some(value)) => value.keep(part, budget),
     (Want::All, _) | (Want::Part(_), None) => Ok(()),
   }
 }
@@ -50,14 +51,15 @@ pub fn keep_leaf<V>(field: &mut Option<V>, want: Want<'_, ()>) {
 pub fn keep_presence<V: Keep<S>, S: Selector>(
   field: &mut Presence<V>,
   want: Want<'_, S>,
-) -> Result<(), Edited> {
+  budget: &mut Budget,
+) -> Result<(), KeepError> {
   match want {
     Want::None => {
       *field = Presence::Absent;
       Ok(())
     }
     Want::All => Ok(()),
-    Want::Part(part) => field.keep(part),
+    Want::Part(part) => field.keep(part, budget),
   }
 }
 
@@ -168,6 +170,9 @@ pub fn complete_part_in<T: Complete<A>, A>(part: T::Partial, alloc: A) -> Result
 /// Lets go of what `want` does not want. `had` is what the shape was read through, because a shape
 /// does not hold it.
 ///
+/// `budget` pays for any copy needed when narrowing a shared `Rc` or `Arc`; unshared values are
+/// narrowed in place and charge nothing.
+///
 /// # Errors
 ///
 /// [`NotNarrowed`], which gives the shape back:
@@ -175,18 +180,23 @@ pub fn complete_part_in<T: Complete<A>, A>(part: T::Partial, alloc: A) -> Result
 ///   besides is not there, and nothing would say so; the shape is returned unchanged;
 /// - [`Edited`](NotNarrowedKind::Edited) for a borrowed message that was changed after it was read.
 ///   Earlier entries of a list, map, or other container visited before the edited message may
-///   already have dropped unselected fields and cannot be restored.
+///   already have dropped unselected fields and cannot be restored;
+/// - [`MemoryLimit`](NotNarrowedKind::MemoryLimit) or [`OutOfMemory`](NotNarrowedKind::OutOfMemory)
+///   when copying a shared value exceeds `budget` or the allocator refuses memory. Elements visited
+///   before the failing one may already have let go of what was not wanted; nothing that is wanted
+///   is lost, so calling `narrow` again with a larger budget continues from there.
 pub fn narrow<T: Keep<S>, S: Selector>(
   mut shape: T,
   had: &S,
   want: &S,
+  budget: &mut Budget,
 ) -> Result<T, NotNarrowed<T>> {
   if !want.is_subset_of(had) {
     return Err(NotNarrowed::new(shape, NotNarrowedKind::MoreWanted));
   }
-  match shape.keep(want) {
+  match shape.keep(want, budget) {
     Ok(()) => Ok(shape),
-    Err(edited) => Err(NotNarrowed::new(shape, edited.into())),
+    Err(err) => Err(NotNarrowed::new(shape, err.into())),
   }
 }
 

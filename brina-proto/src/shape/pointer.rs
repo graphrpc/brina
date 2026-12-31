@@ -94,7 +94,7 @@ mod owned {
     alloc::{Allocator, Global, boxed},
     codec::{Decode, PartialDecode},
     context::DecodeCx,
-    error::{CompleteError, DecodeError, Edited},
+    error::{CompleteError, DecodeError, KeepError},
     flavor::Flavor,
     limits::Budget,
     marker::Wire,
@@ -111,8 +111,8 @@ mod owned {
   points_to!([] Arc<T>);
 
   impl<S, R: Keep<S>, A: Allocator> Keep<S> for Box<R, A> {
-    fn keep(&mut self, sel: &S) -> Result<(), Edited> {
-      (**self).keep(sel)
+    fn keep(&mut self, sel: &S, budget: &mut Budget) -> Result<(), KeepError> {
+      (**self).keep(sel, budget)
     }
   }
 
@@ -387,8 +387,15 @@ mod owned {
   macro_rules! shared_pointer {
     ($ptr:ident) => {
       impl<S, R: Keep<S> + Clone> Keep<S> for $ptr<R> {
-        fn keep(&mut self, sel: &S) -> Result<(), Edited> {
-          $ptr::make_mut(self).keep(sel)
+        fn keep(&mut self, sel: &S, budget: &mut Budget) -> Result<(), KeepError> {
+          if let Some(inner) = $ptr::get_mut(self) {
+            return inner.keep(sel, budget);
+          }
+          budget.charge_keep(size_of::<Counted<R>>())?;
+          let mut cloned = (**self).clone();
+          cloned.keep(sel, budget)?;
+          *self = $ptr::new(cloned);
+          Ok(())
         }
       }
 

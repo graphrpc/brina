@@ -7,12 +7,14 @@ use brina_proto::{
     Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, Whole,
     WriteFields,
     field::{
-      Form, Head, finish_field, finish_field_ref, list_form, null_element, read_fields, value_form,
+      Filling, Form, Head, close_container, close_list_partial_ref, finish_container, finish_field,
+      finish_field_ref, finish_list_ref, list_form, null_element, read_fields, require_container,
+      require_container_ref, require_field, require_field_ref, value_form,
     },
     stream::StreamIds,
   },
   context::DecodeCx,
-  error::{CompleteError, DecodeError, Edited},
+  error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
   narrow::{complete_field, keep_field},
   numbers::Numbers,
@@ -101,6 +103,90 @@ macro_rules! field {
   };
   (lend_part $list:ident, $record:expr, $tag:literal, $slot:expr, $want:expr, $ty:ty, $element:ty, $mty:ty, $mel:ty) => {
     $record.list_ref_through::<$ty, $element>(&field!(ids $tag, $element), $slot, $want)
+  };
+  (slot_empty value) => {
+    None
+  };
+  (slot_empty value_as) => {
+    None
+  };
+  (slot_empty $list:ident) => {
+    Filling::Empty
+  };
+  (slot_whole value, $val:expr) => {
+    Some($val)
+  };
+  (slot_whole value_as, $val:expr) => {
+    Some($val)
+  };
+  (slot_whole $list:ident, $val:expr) => {
+    Filling::Whole($val)
+  };
+  (slot_from_opt value, $val:expr) => {
+    $val
+  };
+  (slot_from_opt value_as, $val:expr) => {
+    $val
+  };
+  (slot_from_opt $list:ident, $val:expr) => {
+    Filling::from_option($val)
+  };
+  (require value, $slot:expr, $name:expr, $at:expr, $ty:ty) => {
+    require_field::<SingleOf<$ty>, _>($slot, $name, $at)
+  };
+  (require value_as, $slot:expr, $name:expr, $at:expr, $ty:ty) => {
+    require_field::<SingleOf<$ty>, _>($slot, $name, $at)
+  };
+  (require $list:ident, $slot:expr, $name:expr, $at:expr, $ty:ty) => {
+    require_container::<SingleOf<$ty>, _, _>($slot, $name, $at)
+  };
+  (require_ref value, $slot:expr, $name:expr, $at:expr, $ty:ty) => {
+    require_field_ref::<$ty, _>($slot, $name, $at)
+  };
+  (require_ref value_as, $slot:expr, $name:expr, $at:expr, $ty:ty) => {
+    require_field_ref::<$ty, _>($slot, $name, $at)
+  };
+  (require_ref $list:ident, $slot:expr, $name:expr, $at:expr, $ty:ty) => {
+    require_container_ref::<$ty, _, _>($slot, $name, $at)
+  };
+  (finish value, $slot:expr, $name:expr, $at:expr, $cx:expr, $ty:ty, $element:ty) => {
+    finish_field::<SingleOf<$ty>, _, _>($slot, $name, $at, $cx)
+  };
+  (finish value_as, $slot:expr, $name:expr, $at:expr, $cx:expr, $ty:ty, $element:ty) => {
+    finish_field::<SingleOf<$ty>, _, _>($slot, $name, $at, $cx)
+  };
+  (finish $list:ident, $slot:expr, $name:expr, $at:expr, $cx:expr, $ty:ty, $element:ty) => {
+    finish_container::<SingleOf<$ty>, _, _, _>($slot, $name, $at, $cx)
+  };
+  (close_part value, $slot:expr, $at:expr, $cx:expr) => {
+    Ok::<_, DecodeError>($slot)
+  };
+  (close_part value_as, $slot:expr, $at:expr, $cx:expr) => {
+    Ok::<_, DecodeError>($slot)
+  };
+  (close_part $list:ident, $slot:expr, $at:expr, $cx:expr) => {
+    close_container($slot, $at, $cx)
+  };
+  (finish_ref value, $slot:expr, $name:expr, $at:expr, $cx:expr, $ty:ty, $element:ty) => {
+    finish_field_ref::<$ty, _>($slot, $name, $at, $cx)
+  };
+  (finish_ref value_as, $slot:expr, $name:expr, $at:expr, $cx:expr, $ty:ty, $element:ty) => {
+    finish_field_ref::<$ty, _>($slot, $name, $at, $cx)
+  };
+  (finish_ref $list:ident, $slot:expr, $name:expr, $at:expr, $cx:expr, $ty:ty, $element:ty) => {
+    finish_list_ref::<$ty, $element, _>($slot, $name, $at, $cx)
+  };
+  (close_lend_part value, $slot:expr, $at:expr, $cx:expr, $ty:ty, $element:ty) => {
+    Ok::<_, DecodeError>($slot)
+  };
+  (close_lend_part value_as, $slot:expr, $at:expr, $cx:expr, $ty:ty, $element:ty) => {
+    Ok::<_, DecodeError>($slot)
+  };
+  (close_lend_part list_as, $slot:expr, $at:expr, $cx:expr, $ty:ty, $element:ty) => {
+    close_container($slot, $at, $cx)
+  };
+  (close_lend_part $list:ident, $slot:expr, $at:expr, $cx:expr, $ty:ty, $element:ty) => {
+    close_list_partial_ref::<$ty, $element, _>($slot, $at, $cx)
   };
   (ids $tag:literal, $element:ty) => {
     const { StreamIds::list::<SingleOf<$element>>($tag) }
@@ -224,15 +310,15 @@ macro_rules! message {
     }
 
     impl<$($writes)* $($sel_params)*> Keep<$sel_ty> for $part $($args)* {
-      fn keep(&mut self, sel: &$sel_ty) -> Result<(), Edited> {
-        $(keep_field(&mut self.$field, sel.$want())?;)*
+      fn keep(&mut self, sel: &$sel_ty, budget: &mut Budget) -> Result<(), KeepError> {
+        $(keep_field(&mut self.$field, sel.$want(), budget)?;)*
         Ok(())
       }
     }
 
     impl<$a, $($writes)* $($sel_params)*> Keep<$sel_ty> for $lent_part $($lent_args)* {
-      fn keep(&mut self, sel: &$sel_ty) -> Result<(), Edited> {
-        $(keep_field(&mut self.$field, sel.$want())?;)*
+      fn keep(&mut self, sel: &$sel_ty, budget: &mut Budget) -> Result<(), KeepError> {
+        $(keep_field(&mut self.$field, sel.$want(), budget)?;)*
         Ok(())
       }
     }
@@ -297,16 +383,20 @@ macro_rules! message {
         cx: &mut DecodeCx<'_, Brina, $alloc>,
       ) -> Result<Self, DecodeError> {
         let at = r.offset();
-        $(let mut $field = None;)*
+        $(let mut $field = field!(slot_empty $kind);)*
         read_fields::<1, _, _>(r, cx, Self::__field_of, |field, record| match field {
           $($index::$variant => field!(read $kind, record, $tag, &mut $field, $ty, $element),)*
         })?;
+        $(field!(require $kind, &$field, concat!($name, ".", stringify!($field)), at, $ty)?;)*
         Ok(Self {
-          $($field: finish_field::<SingleOf<$ty>, _, _>(
+          $($field: field!(
+            finish $kind,
             $field,
             concat!($name, ".", stringify!($field)),
             at,
             cx,
+            $ty,
+            $element
           )?,)*
         })
       }
@@ -317,16 +407,20 @@ macro_rules! message {
         cx: &mut DecodeCx<'_, Brina, $alloc>,
       ) -> Result<Self, DecodeError> {
         let at = r.offset();
-        $(let mut $field = Some(self.$field);)*
+        $(let mut $field = field!(slot_whole $kind, self.$field);)*
         read_fields::<1, _, _>(r, cx, Self::__field_of, |field, record| match field {
           $($index::$variant => field!(read $kind, record, $tag, &mut $field, $ty, $element),)*
         })?;
+        $(field!(require $kind, &$field, concat!($name, ".", stringify!($field)), at, $ty)?;)*
         Ok(Self {
-          $($field: finish_field::<SingleOf<$ty>, _, _>(
+          $($field: field!(
+            finish $kind,
             $field,
             concat!($name, ".", stringify!($field)),
             at,
             cx,
+            $ty,
+            $element
           )?,)*
         })
       }
@@ -344,19 +438,24 @@ macro_rules! message {
       }
 
       fn partial_merge_body(
-        mut self,
+        self,
         r: &mut Reader<$de>,
         sel: &$sel_ty,
         cx: &mut DecodeCx<'_, Brina, $alloc>,
       ) -> Result<Self, DecodeError> {
+        let at = r.offset();
+        let _ = at;
+        $(let mut $field = field!(slot_from_opt $kind, self.$field);)*
         let wanted =
           |key| <$message $($args)*>::__field_of(key).filter(|(field, _)| sel.contains(*field));
         read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
           $($index::$variant => {
-            field!(part $kind, record, $tag, &mut self.$field, sel.$want(), $ty, $element, $mty, $mel)
+            field!(part $kind, record, $tag, &mut $field, sel.$want(), $ty, $element, $mty, $mel)
           })*
         })?;
-        Ok(self)
+        Ok(Self {
+          $($field: field!(close_part $kind, $field, at, cx)?,)*
+        })
       }
     }
 
@@ -366,17 +465,21 @@ macro_rules! message {
         cx: &mut DecodeCx<'_, Brina, $alloc>,
       ) -> Result<Self, DecodeError> {
         let at = r.offset();
-        $(let mut $field = None;)*
+        $(let mut $field = field!(slot_empty $kind);)*
         let field_of = <$message $($args)*>::__field_of;
         read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
           $($index::$variant => field!(lend $kind, record, $tag, &mut $field, $ty, $element),)*
         })?;
+        $(field!(require_ref $kind, &$field, concat!($name, ".", stringify!($field)), at, $ty)?;)*
         Ok(Self {
-          $($field: finish_field_ref::<$ty, _>(
+          $($field: field!(
+            finish_ref $kind,
             $field,
             concat!($name, ".", stringify!($field)),
             at,
             cx,
+            $ty,
+            $element
           )?,)*
           __meta: Meta::new(),
         })
@@ -391,15 +494,20 @@ macro_rules! message {
         sel: &$sel_ty,
         cx: &mut DecodeCx<'_, Brina, $alloc>,
       ) -> Result<Self, DecodeError> {
-        let mut part = Self { $($field: None,)* __meta: Meta::new() };
+        let at = r.offset();
+        let _ = at;
+        $(let mut $field = field!(slot_empty $kind);)*
         let wanted =
           |key| <$message $($args)*>::__field_of(key).filter(|(field, _)| sel.contains(*field));
         read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
           $($index::$variant => {
-            field!(lend_part $kind, record, $tag, &mut part.$field, sel.$want(), $ty, $element, $mty, $mel)
+            field!(lend_part $kind, record, $tag, &mut $field, sel.$want(), $ty, $element, $mty, $mel)
           })*
         })?;
-        Ok(part)
+        Ok(Self {
+          $($field: field!(close_lend_part $kind, $field, at, cx, $ty, $element)?,)*
+          __meta: Meta::new(),
+        })
       }
     }
 

@@ -10,7 +10,7 @@ use brina_proto::{
     field::{Form, Head, finish_field, finish_field_ref, null_element, read_fields},
   },
   context::DecodeCx,
-  error::{CompleteError, DecodeError, Edited},
+  error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
   narrow::{complete_field, keep_field},
   shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
@@ -133,24 +133,24 @@ brina_proto::message_parts! {
 
 impl Keep<PriceSelector> for PartialPrice {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &PriceSelector) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &PriceSelector, budget: &mut Budget) -> Result<(), KeepError> {
     let Self { mantissa, exponent } = self;
-    keep_field(mantissa, sel.want_mantissa())?;
-    keep_field(exponent, sel.want_exponent())?;
+    keep_field(mantissa, sel.want_mantissa(), budget)?;
+    keep_field(exponent, sel.want_exponent(), budget)?;
     Ok(())
   }
 }
 
 impl Keep<PriceSelector> for PartialPriceRef<'_> {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &PriceSelector) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &PriceSelector, budget: &mut Budget) -> Result<(), KeepError> {
     let Self {
       mantissa,
       exponent,
       __meta: _,
     } = self;
-    keep_field(mantissa, sel.want_mantissa())?;
-    keep_field(exponent, sel.want_exponent())?;
+    keep_field(mantissa, sel.want_mantissa(), budget)?;
+    keep_field(exponent, sel.want_exponent(), budget)?;
     Ok(())
   }
 }

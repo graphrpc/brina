@@ -366,28 +366,65 @@ pub trait Entries<'de, F: Flavor, A = Global> {
 /// `E` is what an element becomes: `T`, `Option<T>` or `(K, V)`. A container of another crate can have
 /// it too.
 ///
+/// While elements arrive, the field stays in [`Growing`](Self::Growing) until [`close`](Self::close)
+/// runs behind the last record of the message. Containers that grow in place use `Growing = Self`;
+/// fixed-capacity arrays and shared slices grow in an intermediate buffer and turn into `Self` once
+/// at the end.
+///
 /// What the container takes for an element is charged before it is taken, and it is taken in a way
 /// that can be refused (except for `BTreeMap` and `BTreeSet`, whose standard-library allocations
 /// abort on failure; see [`crate::alloc`]). [`Budget::make_room`](crate::limits::Budget#method.make_room)
 /// does both for a `Vec`.
 pub trait Grow<'a, F: Flavor, E, A = Global>: Sized {
-  /// Adds one element, and makes the container for the first one.
+  /// What elements are added to until the field is complete: a `Vec` for a shared slice, the
+  /// container itself for all that can grow where they are.
+  type Growing;
+
+  /// Begins with the first element.
   ///
-  /// `at` is where the element's record begins, and `record` is that record. A container that keeps where
-  /// its records stand asks it for the message from the first of them on, and refuses the record where
-  /// that is none of this message's. What the element takes in the container is charged before it is
-  /// added.
+  /// `at` is where the element's record begins, and `record` is that record. A container that keeps
+  /// where its records stand asks it for the message from the first of them on, and refuses the
+  /// record where that is none of this message's.
+  ///
+  /// # Errors
+  ///
+  /// [`MemoryLimit`](DecodeErrorKind::MemoryLimit) when the element needs more memory than is left,
+  /// [`OutOfMemory`](DecodeErrorKind::OutOfMemory) when the allocator has none, and
+  /// [`CapacityExceeded`](DecodeErrorKind::CapacityExceeded) when the container has no room for even
+  /// one element. Each is at `at`.
+  fn begin(
+    item: E,
+    at: usize,
+    record: F::Record<'a>,
+    cx: &mut DecodeCx<'_, F, A>,
+  ) -> Result<Self::Growing, DecodeError>;
+
+  /// Goes on with a container that came whole before.
+  ///
+  /// `at` is where the record that asked to extend the container begins.
+  ///
+  /// # Errors
+  ///
+  /// [`MemoryLimit`](DecodeErrorKind::MemoryLimit), [`OutOfMemory`](DecodeErrorKind::OutOfMemory),
+  /// or [`Rejected`](DecodeErrorKind::Rejected) when the container cannot be opened for growth.
+  fn resume(self, at: usize, cx: &mut DecodeCx<'_, F, A>) -> Result<Self::Growing, DecodeError>;
+
+  /// Adds one more element.
+  ///
+  /// `at` is where the element's record begins, and `record` is that record. What the element takes
+  /// in the container is charged before it is added.
   ///
   /// # Errors
   ///
   /// [`MemoryLimit`](DecodeErrorKind::MemoryLimit) when the element needs more memory than is left,
   /// [`OutOfMemory`](DecodeErrorKind::OutOfMemory) when the allocator has none,
+  /// [`CapacityExceeded`](DecodeErrorKind::CapacityExceeded) when a fixed-capacity container is full,
   /// [`MixedDelivery`](DecodeErrorKind::MixedDelivery) when a heapless view cannot combine the
   /// record with what it already holds, and [`DuplicateKey`](DecodeErrorKind::DuplicateKey) or
   /// [`DuplicateElement`](DecodeErrorKind::DuplicateElement) for one that was there before. Each is at
   /// `at`.
   fn grow(
-    container: &mut Option<Self>,
+    growing: &mut Self::Growing,
     item: E,
     at: usize,
     record: F::Record<'a>,
@@ -405,12 +442,47 @@ pub trait Grow<'a, F: Flavor, E, A = Global>: Sized {
   ///
   /// As for [`grow`](Self::grow).
   fn join(
-    self,
+    growing: &mut Self::Growing,
     more: Self,
     at: usize,
     record: F::Record<'a>,
     cx: &mut DecodeCx<'_, F, A>,
+  ) -> Result<(), DecodeError>;
+
+  /// Makes the container. It is called once, after the last record of the message, with `at` at the
+  /// start of the message.
+  ///
+  /// A container whose `close` can be refused should keep the `at` passed to its
+  /// [`begin`](Self::begin) or [`resume`](Self::resume) inside [`Growing`](Self::Growing) and
+  /// report that offset instead of the message's beginning.
+  ///
+  /// # Errors
+  ///
+  /// [`MemoryLimit`](DecodeErrorKind::MemoryLimit) or [`OutOfMemory`](DecodeErrorKind::OutOfMemory)
+  /// when closing allocates a final buffer, or [`Rejected`](DecodeErrorKind::Rejected) when the
+  /// container requires an exact count or size that was not met.
+  fn close(
+    growing: Self::Growing,
+    at: usize,
+    cx: &mut DecodeCx<'_, F, A>,
   ) -> Result<Self, DecodeError>;
+}
+
+/// Containers that grow in place in the caller's own slot (`Growing = Self`).
+///
+/// Sealed so the note below is reported directly when a fixed-length array or shared slice is
+/// passed to a caller-owned slot API rather than a type-equality mismatch on `Grow::Growing`.
+#[diagnostic::on_unimplemented(
+  message = "`{Self}` cannot grow in the caller's own slot",
+  note = "read into a `Vec` and convert at the end"
+)]
+pub trait GrowInPlace<'a, F: Flavor, E, A = Global>:
+  Grow<'a, F, E, A, Growing = Self> + sealed::Sealed
+{
+}
+
+pub(crate) mod sealed {
+  pub trait Sealed {}
 }
 
 /// Shows each element by reference, as often as it is asked. A container is written from it where

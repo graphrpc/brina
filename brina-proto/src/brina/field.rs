@@ -95,14 +95,15 @@ impl Head {
   pub const fn identifier(&self) -> u32 {
     let mut n = 0;
     let mut i = 0;
-    loop {
+    while i < 5 {
       let byte = self.bytes[i];
       n |= ((byte & 0x7f) as u32) << (7 * i);
       if byte & 0x80 == 0 {
-        return n;
+        break;
       }
       i += 1;
     }
+    n
   }
 }
 
@@ -291,6 +292,92 @@ where
     Want::Part(part) => put_presence::<M, T, _>(head, null, value, &Select(part), out, cx),
   }
 }
+
+/// Where a container field stands while its message is read.
+///
+/// A packed record stays [`Whole`](Self::Whole) without conversion, while elements or a merged
+/// second packed record move the slot into [`Growing`](Self::Growing) until the body ends.
+#[doc(hidden)]
+#[derive(Debug, Default)]
+pub enum Filling<C, G> {
+  /// No record of the field has arrived yet.
+  #[default]
+  Empty,
+  /// A whole container arrived in a packed record or from an earlier body.
+  Whole(C),
+  /// The container is being built from elements or merged records.
+  Growing(G),
+}
+
+impl<C, G> Filling<C, G> {
+  /// Whether no record of the field has arrived yet.
+  #[inline]
+  pub const fn is_empty(&self) -> bool {
+    matches!(self, Self::Empty)
+  }
+
+  /// Starts from an optional whole container (such as a field of a partial message being merged
+  /// into, or an `Option<C>` field from an earlier body).
+  #[inline]
+  pub fn from_option(value: Option<C>) -> Self {
+    match value {
+      Some(whole) => Self::Whole(whole),
+      None => Self::Empty,
+    }
+  }
+
+  /// Starts from a three-state field (such as a `Presence<C>` field from an earlier body).
+  #[inline]
+  pub fn from_presence(value: Presence<C>) -> Presence<Self> {
+    match value {
+      Presence::Absent => Presence::Absent,
+      Presence::Null => Presence::Null,
+      Presence::Value(whole) => Presence::Value(Self::Whole(whole)),
+    }
+  }
+}
+
+/// A [`Filling`] slot for container `C` with elements `E` under allocator `A`.
+#[doc(hidden)]
+pub type ContainerSlot<'de, C, E, A = Global> = Filling<C, <C as Grow<'de, Brina, E, A>>::Growing>;
+
+/// A [`Filling`] slot for the borrowed shape of list or set `C` with element `E`.
+#[doc(hidden)]
+pub type ListRefSlot<'de, C, E, A = Global> =
+  ContainerSlot<'de, <C as Shape<Brina, A>>::Ref<'de>, <E as Shape<Brina, A>>::Ref<'de>, A>;
+
+/// A [`Filling`] slot for the partial borrowed shape of list or set `C` with element `E`.
+#[doc(hidden)]
+pub type ListPartialRefSlot<'de, C, E, A = Global> = ContainerSlot<
+  'de,
+  <C as Shape<Brina, A>>::PartialRefValue<'de>,
+  <E as Shape<Brina, A>>::PartialRef<'de>,
+  A,
+>;
+
+/// A [`Filling`] slot for the borrowed shape of map `C` with key `K` and value `V`.
+#[doc(hidden)]
+pub type MapRefSlot<'de, C, K, V, A = Global> = ContainerSlot<
+  'de,
+  <C as Shape<Brina, A>>::Ref<'de>,
+  (
+    <K as Shape<Brina, A>>::Ref<'de>,
+    <V as Shape<Brina, A>>::Ref<'de>,
+  ),
+  A,
+>;
+
+/// A [`Filling`] slot for the partial borrowed shape of map `C` with key `K` and value `V`.
+#[doc(hidden)]
+pub type MapPartialRefSlot<'de, C, K, V, A = Global> = ContainerSlot<
+  'de,
+  <C as Shape<Brina, A>>::PartialRefValue<'de>,
+  (
+    <K as Shape<Brina, A>>::Ref<'de>,
+    <V as Shape<Brina, A>>::PartialRef<'de>,
+  ),
+  A,
+>;
 
 /// How a record writes its field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -636,7 +723,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   pub fn list<MC, M, C, E>(
     mut self,
     ids: &StreamIds,
-    slot: &mut Option<C>,
+    slot: &mut ContainerSlot<'de, C, E, A>,
   ) -> Result<Taken, DecodeError>
   where
     MC: Wire<Brina>,
@@ -655,7 +742,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   pub fn list_through<MC, M, C, E>(
     mut self,
     ids: &StreamIds,
-    slot: &mut Option<C>,
+    slot: &mut ContainerSlot<'de, C, E, A>,
     want: Want<'_, M::Selector>,
   ) -> Result<Taken, DecodeError>
   where
@@ -684,7 +771,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   pub fn list_ref<C, E>(
     mut self,
     ids: &StreamIds,
-    slot: &mut Option<C::Ref<'de>>,
+    slot: &mut ListRefSlot<'de, C, E, A>,
   ) -> Result<Taken, DecodeError>
   where
     C: Shape<Brina, A> + 'de,
@@ -703,7 +790,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   pub fn list_ref_through<C, E>(
     mut self,
     ids: &StreamIds,
-    slot: &mut Option<C::PartialRefValue<'de>>,
+    slot: &mut ListPartialRefSlot<'de, C, E, A>,
     want: Want<'_, E::Selector>,
   ) -> Result<Taken, DecodeError>
   where
@@ -732,7 +819,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   pub fn map<MC, KM, VM, C, K, V>(
     mut self,
     ids: &StreamIds,
-    slot: &mut Option<C>,
+    slot: &mut ContainerSlot<'de, C, (K, V), A>,
   ) -> Result<Taken, DecodeError>
   where
     MC: Wire<Brina>,
@@ -757,7 +844,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   pub fn map_through<MC, KM, VM, C, K, V>(
     mut self,
     ids: &StreamIds,
-    slot: &mut Option<C>,
+    slot: &mut ContainerSlot<'de, C, (K, V), A>,
     want: Want<'_, VM::Selector>,
   ) -> Result<Taken, DecodeError>
   where
@@ -789,7 +876,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   pub fn map_ref<C, K, V>(
     mut self,
     ids: &StreamIds,
-    slot: &mut Option<C::Ref<'de>>,
+    slot: &mut MapRefSlot<'de, C, K, V, A>,
   ) -> Result<Taken, DecodeError>
   where
     C: Shape<Brina, A> + 'de,
@@ -818,7 +905,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   pub fn map_ref_through<C, K, V>(
     mut self,
     ids: &StreamIds,
-    slot: &mut Option<C::PartialRefValue<'de>>,
+    slot: &mut MapPartialRefSlot<'de, C, K, V, A>,
     want: Want<'_, V::Selector>,
   ) -> Result<Taken, DecodeError>
   where
@@ -970,7 +1057,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   pub fn presence_list<MC, M, C, E>(
     mut self,
     ids: &StreamIds,
-    slot: &mut Presence<C>,
+    slot: &mut Presence<ContainerSlot<'de, C, E, A>>,
   ) -> Result<Taken, DecodeError>
   where
     MC: Wire<Brina>,
@@ -996,7 +1083,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   pub fn presence_list_through<MC, M, C, E>(
     mut self,
     ids: &StreamIds,
-    slot: &mut Presence<C>,
+    slot: &mut Presence<ContainerSlot<'de, C, E, A>>,
     want: Want<'_, M::Selector>,
   ) -> Result<Taken, DecodeError>
   where
@@ -1031,7 +1118,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   pub fn presence_list_ref<C, E>(
     mut self,
     ids: &StreamIds,
-    slot: &mut Presence<C::Ref<'de>>,
+    slot: &mut Presence<ListRefSlot<'de, C, E, A>>,
   ) -> Result<Taken, DecodeError>
   where
     C: Shape<Brina, A> + Selectable<Null = Never> + 'de,
@@ -1049,7 +1136,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   pub fn presence_list_ref_through<C, E>(
     mut self,
     ids: &StreamIds,
-    slot: &mut Presence<C::PartialRefValue<'de>>,
+    slot: &mut Presence<ListPartialRefSlot<'de, C, E, A>>,
     want: Want<'_, E::Selector>,
   ) -> Result<Taken, DecodeError>
   where
@@ -1080,7 +1167,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   pub fn presence_map<MC, KM, VM, C, K, V>(
     mut self,
     ids: &StreamIds,
-    slot: &mut Presence<C>,
+    slot: &mut Presence<ContainerSlot<'de, C, (K, V), A>>,
   ) -> Result<Taken, DecodeError>
   where
     MC: Wire<Brina>,
@@ -1110,7 +1197,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   pub fn presence_map_through<MC, KM, VM, C, K, V>(
     mut self,
     ids: &StreamIds,
-    slot: &mut Presence<C>,
+    slot: &mut Presence<ContainerSlot<'de, C, (K, V), A>>,
     want: Want<'_, VM::Selector>,
   ) -> Result<Taken, DecodeError>
   where
@@ -1148,7 +1235,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   pub fn presence_map_ref<C, K, V>(
     mut self,
     ids: &StreamIds,
-    slot: &mut Presence<C::Ref<'de>>,
+    slot: &mut Presence<MapRefSlot<'de, C, K, V, A>>,
   ) -> Result<Taken, DecodeError>
   where
     C: Shape<Brina, A> + Selectable<Null = Never> + 'de,
@@ -1176,7 +1263,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   pub fn presence_map_ref_through<C, K, V>(
     mut self,
     ids: &StreamIds,
-    slot: &mut Presence<C::PartialRefValue<'de>>,
+    slot: &mut Presence<MapPartialRefSlot<'de, C, K, V, A>>,
     want: Want<'_, V::Selector>,
   ) -> Result<Taken, DecodeError>
   where
@@ -1329,10 +1416,13 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   }
 
   /// One record of a three-state container.
+  ///
+  /// Invariant: `slot` never holds `Presence::Value(Filling::Empty)`. Only non-empty [`Filling`]
+  /// values are stored back under [`Presence::Value`].
   fn presence_container<C, E>(
     &mut self,
     ids: &StreamIds,
-    slot: &mut Presence<C>,
+    slot: &mut Presence<Filling<C, C::Growing>>,
     whole: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<C, DecodeError>,
     one: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<E, DecodeError>,
     null: impl FnOnce(usize, &mut DecodeCx<'_, Brina, A>) -> Result<Option<E>, DecodeError>,
@@ -1359,12 +1449,12 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
       return Err(DecodeError::new(DecodeErrorKind::DuplicateField, at));
     }
     let mut inner = match core::mem::take(slot) {
-      Presence::Value(value) => Some(value),
-      Presence::Absent | Presence::Null => None,
+      Presence::Value(value) => value,
+      Presence::Absent | Presence::Null => Filling::Empty,
     };
     let taken = self.container(ids, &mut inner, whole, one, null)?;
-    if let Some(value) = inner {
-      *slot = Presence::Value(value);
+    if !inner.is_empty() {
+      *slot = Presence::Value(inner);
     }
     Ok(taken)
   }
@@ -1374,7 +1464,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   pub(super) fn container<C, E>(
     &mut self,
     ids: &StreamIds,
-    slot: &mut Option<C>,
+    slot: &mut Filling<C, C::Growing>,
     whole: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<C, DecodeError>,
     one: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<E, DecodeError>,
     null: impl FnOnce(usize, &mut DecodeCx<'_, Brina, A>) -> Result<Option<E>, DecodeError>,
@@ -1396,26 +1486,33 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     let last = &mut self.elements[self.place as usize / 64];
     let bit = 1_u64 << (self.place % 64);
     let was_element = *last & bit != 0;
-    // Two elements of one container are no repeat.
-    if slot.is_some() && !(element && was_element) {
-      match policy(self.cx) {
-        DuplicateFieldPolicy::Refuse if element == was_element => {
-          return Err(refused(DecodeErrorKind::DuplicateField));
-        }
-        DuplicateFieldPolicy::Refuse => return Err(refused(DecodeErrorKind::MixedDelivery)),
-        DuplicateFieldPolicy::LastWins => *slot = None,
-        DuplicateFieldPolicy::ProtobufMerge => {}
-      }
-    }
-    *last = if element { *last | bit } else { *last & !bit };
 
+    // Read the record's payload first so frame errors precede any memory charge in `resume`,
+    // `begin`, `grow`, or `join`.
     if !element {
+      if !slot.is_empty() {
+        on_repeat(slot, policy(self.cx), false, was_element, at)?;
+      }
+      if was_element {
+        *last &= !bit;
+      }
       let more = whole(self.r, self.cx)?;
-      *slot = Some(match slot.take() {
-        Some(first) => first.join(more, at, self.record(ids), self.cx)?,
-        None => more,
-      });
+      match slot {
+        Filling::Empty => *slot = Filling::Whole(more),
+        _ => {
+          let record = self.record(ids);
+          join_whole(slot, more, at, record, self.cx)?;
+        }
+      }
       return Ok(Taken(()));
+    }
+
+    // Two elements of one container are no repeat.
+    if !was_element {
+      if !slot.is_empty() {
+        on_repeat(slot, policy(self.cx), true, false, at)?;
+      }
+      *last |= bit;
     }
     let item = if null_element {
       // Its frame first, and then what it takes in memory.
@@ -1424,16 +1521,102 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     } else {
       one(self.r, self.cx)?
     };
-    let record = self.record(ids);
-    C::grow(slot, item, at, record, self.cx)?;
+    match slot {
+      Filling::Growing(growing) => {
+        let record = self.record(ids);
+        C::grow(growing, item, at, record, self.cx)?;
+      }
+      Filling::Empty => {
+        let record = self.record(ids);
+        *slot = Filling::Growing(C::begin(item, at, record, self.cx)?);
+      }
+      Filling::Whole(_) => {
+        let record = self.record(ids);
+        resume_and_grow(slot, item, at, record, self.cx)?;
+      }
+    }
     Ok(Taken(()))
   }
 
   /// This record, and the message in front of it.
+  #[inline]
   fn record(&self, ids: &StreamIds) -> Record<'de> {
     let begins = self.before.offset() - self.start.offset();
     let element = ids.element().identifier();
     Record::new(self.r.since(self.start), begins, element, ids.zigzag())
+  }
+}
+
+/// Joins a second packed container onto a non-empty slot.
+#[cold]
+#[inline(never)]
+fn join_whole<'de, C, E, A>(
+  slot: &mut Filling<C, C::Growing>,
+  more: C,
+  at: usize,
+  record: Record<'de>,
+  cx: &mut DecodeCx<'_, Brina, A>,
+) -> Result<(), DecodeError>
+where
+  C: Grow<'de, Brina, E, A>,
+{
+  match slot {
+    Filling::Growing(growing) => C::join(growing, more, at, record, cx),
+    Filling::Whole(_) => {
+      let Filling::Whole(first) = core::mem::take(slot) else {
+        unreachable!()
+      };
+      let mut growing = first.resume(at, cx)?;
+      C::join(&mut growing, more, at, record, cx)?;
+      *slot = Filling::Growing(growing);
+      Ok(())
+    }
+    Filling::Empty => unreachable!(),
+  }
+}
+
+/// Resumes a packed container and appends a streamed element.
+#[cold]
+#[inline(never)]
+fn resume_and_grow<'de, C, E, A>(
+  slot: &mut Filling<C, C::Growing>,
+  item: E,
+  at: usize,
+  record: Record<'de>,
+  cx: &mut DecodeCx<'_, Brina, A>,
+) -> Result<(), DecodeError>
+where
+  C: Grow<'de, Brina, E, A>,
+{
+  let Filling::Whole(first) = core::mem::take(slot) else {
+    unreachable!()
+  };
+  let mut growing = first.resume(at, cx)?;
+  C::grow(&mut growing, item, at, record, cx)?;
+  *slot = Filling::Growing(growing);
+  Ok(())
+}
+
+/// Applies the duplicate-field policy to a repeated or mixed-delivery container record.
+#[cold]
+#[inline(never)]
+fn on_repeat<C, G>(
+  slot: &mut Filling<C, G>,
+  dup: DuplicateFieldPolicy,
+  element: bool,
+  was_element: bool,
+  at: usize,
+) -> Result<(), DecodeError> {
+  match dup {
+    DuplicateFieldPolicy::Refuse if element == was_element => {
+      Err(DecodeError::new(DecodeErrorKind::DuplicateField, at))
+    }
+    DuplicateFieldPolicy::Refuse => Err(DecodeError::new(DecodeErrorKind::MixedDelivery, at)),
+    DuplicateFieldPolicy::LastWins => {
+      *slot = Filling::Empty;
+      Ok(())
+    }
+    DuplicateFieldPolicy::ProtobufMerge => Ok(()),
   }
 }
 
@@ -1443,6 +1626,81 @@ fn no_entry_is_null<E, A>(
   _: &mut DecodeCx<'_, Brina, A>,
 ) -> Result<Option<E>, DecodeError> {
   Ok(None)
+}
+
+/// Checks whether a required field came, before closing any growing containers in the message.
+///
+/// # Errors
+///
+/// [`MissingField`](DecodeErrorKind::MissingField) with `name` at `at` when `came` is empty and
+/// `M` is not nullable.
+#[inline]
+pub fn require_field<M: Wire<Brina>, T>(
+  came: &Option<T>,
+  name: &'static str,
+  at: usize,
+) -> Result<(), DecodeError> {
+  if came.is_none() && !M::NULLABLE {
+    return Err(missing(name, at));
+  }
+  Ok(())
+}
+
+/// Checks whether a required container field came, before closing any growing containers in the
+/// message.
+///
+/// # Errors
+///
+/// [`MissingField`](DecodeErrorKind::MissingField) with `name` at `at` when `came` is
+/// [`Filling::Empty`] and `M` is not nullable.
+#[inline]
+pub fn require_container<M: Wire<Brina>, C, G>(
+  came: &Filling<C, G>,
+  name: &'static str,
+  at: usize,
+) -> Result<(), DecodeError> {
+  if came.is_empty() && !M::NULLABLE {
+    return Err(missing(name, at));
+  }
+  Ok(())
+}
+
+/// Checks whether a required field of a borrowed message came, before closing any growing
+/// containers in the message.
+///
+/// # Errors
+///
+/// [`MissingField`](DecodeErrorKind::MissingField) with `name` at `at` when `came` is empty and
+/// `T`'s marker is not nullable.
+#[inline]
+pub fn require_field_ref<T: Encodable<Brina>, R>(
+  came: &Option<R>,
+  name: &'static str,
+  at: usize,
+) -> Result<(), DecodeError> {
+  if came.is_none() && !<SingleOf<T>>::NULLABLE {
+    return Err(missing(name, at));
+  }
+  Ok(())
+}
+
+/// Checks whether a required container field of a borrowed message came, before closing any
+/// growing containers in the message.
+///
+/// # Errors
+///
+/// [`MissingField`](DecodeErrorKind::MissingField) with `name` at `at` when `came` is
+/// [`Filling::Empty`] and `C`'s marker is not nullable.
+#[inline]
+pub fn require_container_ref<C: Encodable<Brina>, R, G>(
+  came: &Filling<R, G>,
+  name: &'static str,
+  at: usize,
+) -> Result<(), DecodeError> {
+  if came.is_empty() && !<SingleOf<C>>::NULLABLE {
+    return Err(missing(name, at));
+  }
+  Ok(())
 }
 
 /// A field of a whole message: what `came`, and otherwise what a missing one stands for, as
@@ -1487,6 +1745,289 @@ pub fn finish_field_ref<'a, T: Shape<Brina, A> + 'a, A>(
     None => T::null_ref(at, cx)?,
   };
   value.ok_or(missing(name, at))
+}
+
+/// Finishes a container field of a whole message, closing any growing slot at `at` (the start of
+/// the message).
+///
+/// # Errors
+///
+/// [`MissingField`](DecodeErrorKind::MissingField) with `name` at `at`, those of [`Decode::null`],
+/// and those of [`Grow::close`].
+#[inline]
+pub fn finish_container<'de, M, C, E, A>(
+  came: ContainerSlot<'de, C, E, A>,
+  name: &'static str,
+  at: usize,
+  cx: &mut DecodeCx<'_, Brina, A>,
+) -> Result<C, DecodeError>
+where
+  M: Wire<Brina>,
+  C: Decode<'de, Brina, M, A> + Grow<'de, Brina, E, A>,
+{
+  match came {
+    Filling::Whole(whole) => Ok(whole),
+    Filling::Growing(growing) => C::close(growing, at, cx),
+    Filling::Empty => C::null(at, cx)?.ok_or(missing(name, at)),
+  }
+}
+
+/// Finishes an optional container field (of a partial message, or an `Option<C>` field of a whole
+/// message), closing any growing slot at `at`.
+///
+/// # Errors
+///
+/// Those of [`Grow::close`].
+#[inline]
+pub fn close_container<'de, C, E, A>(
+  came: ContainerSlot<'de, C, E, A>,
+  at: usize,
+  cx: &mut DecodeCx<'_, Brina, A>,
+) -> Result<Option<C>, DecodeError>
+where
+  C: Grow<'de, Brina, E, A>,
+{
+  match came {
+    Filling::Empty => Ok(None),
+    Filling::Whole(whole) => Ok(Some(whole)),
+    Filling::Growing(growing) => C::close(growing, at, cx).map(Some),
+  }
+}
+
+/// Finishes a three-state container field, closing any growing slot at `at`.
+///
+/// # Errors
+///
+/// Those of [`Grow::close`].
+#[inline]
+pub fn close_presence_container<'de, C, E, A>(
+  came: Presence<ContainerSlot<'de, C, E, A>>,
+  at: usize,
+  cx: &mut DecodeCx<'_, Brina, A>,
+) -> Result<Presence<C>, DecodeError>
+where
+  C: Grow<'de, Brina, E, A>,
+{
+  match came {
+    Presence::Absent => Ok(Presence::Absent),
+    Presence::Null => Ok(Presence::Null),
+    Presence::Value(Filling::Empty) => Ok(Presence::Absent),
+    Presence::Value(Filling::Whole(whole)) => Ok(Presence::Value(whole)),
+    Presence::Value(Filling::Growing(growing)) => C::close(growing, at, cx).map(Presence::Value),
+  }
+}
+
+/// Finishes a list or set field of a borrowed message, closing any growing slot at `at`.
+///
+/// `C` is the container that owns, and `E` its element.
+///
+/// # Errors
+///
+/// As for [`finish_field_ref`] and [`Grow::close`].
+#[inline]
+pub fn finish_list_ref<'a, C, E, A>(
+  came: ListRefSlot<'a, C, E, A>,
+  name: &'static str,
+  at: usize,
+  cx: &mut DecodeCx<'_, Brina, A>,
+) -> Result<C::Ref<'a>, DecodeError>
+where
+  C: Shape<Brina, A> + 'a,
+  E: Shape<Brina, A> + 'a,
+  C::Ref<'a>: Grow<'a, Brina, E::Ref<'a>, A>,
+{
+  match came {
+    Filling::Whole(whole) => Ok(whole),
+    Filling::Growing(growing) => C::Ref::close(growing, at, cx),
+    Filling::Empty => C::null_ref(at, cx)?.ok_or(missing(name, at)),
+  }
+}
+
+/// Finishes an optional list or set field of a borrowed message, closing any growing slot at `at`.
+///
+/// # Errors
+///
+/// Those of [`Grow::close`].
+#[inline]
+pub fn close_list_ref<'a, C, E, A>(
+  came: ListRefSlot<'a, C, E, A>,
+  at: usize,
+  cx: &mut DecodeCx<'_, Brina, A>,
+) -> Result<Option<C::Ref<'a>>, DecodeError>
+where
+  C: Shape<Brina, A> + 'a,
+  E: Shape<Brina, A> + 'a,
+  C::Ref<'a>: Grow<'a, Brina, E::Ref<'a>, A>,
+{
+  close_container::<C::Ref<'a>, E::Ref<'a>, A>(came, at, cx)
+}
+
+/// Finishes an optional list or set field of a partial borrowed message, closing any growing slot
+/// at `at`.
+///
+/// # Errors
+///
+/// Those of [`Grow::close`].
+#[inline]
+pub fn close_list_partial_ref<'a, C, E, A>(
+  came: ListPartialRefSlot<'a, C, E, A>,
+  at: usize,
+  cx: &mut DecodeCx<'_, Brina, A>,
+) -> Result<Option<C::PartialRefValue<'a>>, DecodeError>
+where
+  C: Shape<Brina, A> + 'a,
+  E: Shape<Brina, A> + 'a,
+  C::PartialRefValue<'a>: Grow<'a, Brina, E::PartialRef<'a>, A>,
+{
+  close_container::<C::PartialRefValue<'a>, E::PartialRef<'a>, A>(came, at, cx)
+}
+
+/// Finishes a three-state list or set field of a borrowed message, closing any growing slot at `at`.
+///
+/// # Errors
+///
+/// Those of [`Grow::close`].
+#[inline]
+pub fn close_presence_list_ref<'a, C, E, A>(
+  came: Presence<ListRefSlot<'a, C, E, A>>,
+  at: usize,
+  cx: &mut DecodeCx<'_, Brina, A>,
+) -> Result<Presence<C::Ref<'a>>, DecodeError>
+where
+  C: Shape<Brina, A> + 'a,
+  E: Shape<Brina, A> + 'a,
+  C::Ref<'a>: Grow<'a, Brina, E::Ref<'a>, A>,
+{
+  close_presence_container::<C::Ref<'a>, E::Ref<'a>, A>(came, at, cx)
+}
+
+/// Finishes a three-state list or set field of a partial borrowed message, closing any growing slot
+/// at `at`.
+///
+/// # Errors
+///
+/// Those of [`Grow::close`].
+#[inline]
+pub fn close_presence_list_partial_ref<'a, C, E, A>(
+  came: Presence<ListPartialRefSlot<'a, C, E, A>>,
+  at: usize,
+  cx: &mut DecodeCx<'_, Brina, A>,
+) -> Result<Presence<C::PartialRefValue<'a>>, DecodeError>
+where
+  C: Shape<Brina, A> + 'a,
+  E: Shape<Brina, A> + 'a,
+  C::PartialRefValue<'a>: Grow<'a, Brina, E::PartialRef<'a>, A>,
+{
+  close_presence_container::<C::PartialRefValue<'a>, E::PartialRef<'a>, A>(came, at, cx)
+}
+
+/// Finishes a map field of a borrowed message, closing any growing slot at `at`.
+///
+/// `C` is the map that owns, and `K` and `V` are its key and its value.
+///
+/// # Errors
+///
+/// As for [`finish_field_ref`] and [`Grow::close`].
+#[inline]
+pub fn finish_map_ref<'a, C, K, V, A>(
+  came: MapRefSlot<'a, C, K, V, A>,
+  name: &'static str,
+  at: usize,
+  cx: &mut DecodeCx<'_, Brina, A>,
+) -> Result<C::Ref<'a>, DecodeError>
+where
+  C: Shape<Brina, A> + 'a,
+  K: Shape<Brina, A> + 'a,
+  V: Shape<Brina, A> + 'a,
+  C::Ref<'a>: Grow<'a, Brina, (K::Ref<'a>, V::Ref<'a>), A>,
+{
+  match came {
+    Filling::Whole(whole) => Ok(whole),
+    Filling::Growing(growing) => C::Ref::close(growing, at, cx),
+    Filling::Empty => C::null_ref(at, cx)?.ok_or(missing(name, at)),
+  }
+}
+
+/// Finishes an optional map field of a borrowed message, closing any growing slot at `at`.
+///
+/// # Errors
+///
+/// Those of [`Grow::close`].
+#[inline]
+pub fn close_map_ref<'a, C, K, V, A>(
+  came: MapRefSlot<'a, C, K, V, A>,
+  at: usize,
+  cx: &mut DecodeCx<'_, Brina, A>,
+) -> Result<Option<C::Ref<'a>>, DecodeError>
+where
+  C: Shape<Brina, A> + 'a,
+  K: Shape<Brina, A> + 'a,
+  V: Shape<Brina, A> + 'a,
+  C::Ref<'a>: Grow<'a, Brina, (K::Ref<'a>, V::Ref<'a>), A>,
+{
+  close_container::<C::Ref<'a>, (K::Ref<'a>, V::Ref<'a>), A>(came, at, cx)
+}
+
+/// Finishes an optional map field of a partial borrowed message, closing any growing slot at `at`.
+///
+/// # Errors
+///
+/// Those of [`Grow::close`].
+#[inline]
+pub fn close_map_partial_ref<'a, C, K, V, A>(
+  came: MapPartialRefSlot<'a, C, K, V, A>,
+  at: usize,
+  cx: &mut DecodeCx<'_, Brina, A>,
+) -> Result<Option<C::PartialRefValue<'a>>, DecodeError>
+where
+  C: Shape<Brina, A> + 'a,
+  K: Shape<Brina, A> + 'a,
+  V: Shape<Brina, A> + 'a,
+  C::PartialRefValue<'a>: Grow<'a, Brina, (K::Ref<'a>, V::PartialRef<'a>), A>,
+{
+  close_container::<C::PartialRefValue<'a>, (K::Ref<'a>, V::PartialRef<'a>), A>(came, at, cx)
+}
+
+/// Finishes a three-state map field of a borrowed message, closing any growing slot at `at`.
+///
+/// # Errors
+///
+/// Those of [`Grow::close`].
+#[inline]
+pub fn close_presence_map_ref<'a, C, K, V, A>(
+  came: Presence<MapRefSlot<'a, C, K, V, A>>,
+  at: usize,
+  cx: &mut DecodeCx<'_, Brina, A>,
+) -> Result<Presence<C::Ref<'a>>, DecodeError>
+where
+  C: Shape<Brina, A> + 'a,
+  K: Shape<Brina, A> + 'a,
+  V: Shape<Brina, A> + 'a,
+  C::Ref<'a>: Grow<'a, Brina, (K::Ref<'a>, V::Ref<'a>), A>,
+{
+  close_presence_container::<C::Ref<'a>, (K::Ref<'a>, V::Ref<'a>), A>(came, at, cx)
+}
+
+/// Finishes a three-state map field of a partial borrowed message, closing any growing slot at `at`.
+///
+/// # Errors
+///
+/// Those of [`Grow::close`].
+#[inline]
+pub fn close_presence_map_partial_ref<'a, C, K, V, A>(
+  came: Presence<MapPartialRefSlot<'a, C, K, V, A>>,
+  at: usize,
+  cx: &mut DecodeCx<'_, Brina, A>,
+) -> Result<Presence<C::PartialRefValue<'a>>, DecodeError>
+where
+  C: Shape<Brina, A> + 'a,
+  K: Shape<Brina, A> + 'a,
+  V: Shape<Brina, A> + 'a,
+  C::PartialRefValue<'a>: Grow<'a, Brina, (K::Ref<'a>, V::PartialRef<'a>), A>,
+{
+  close_presence_container::<C::PartialRefValue<'a>, (K::Ref<'a>, V::PartialRef<'a>), A>(
+    came, at, cx,
+  )
 }
 
 const fn missing(name: &'static str, at: usize) -> DecodeError {

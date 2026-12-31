@@ -9,11 +9,15 @@ use brina_proto::{
   brina::{
     Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, Whole,
     WriteFields,
-    field::{Form, Head, finish_field, finish_field_ref, list_form, read_fields, value_form},
+    field::{
+      Filling, Form, Head, close_container, close_list_partial_ref, finish_container, finish_field,
+      finish_field_ref, finish_list_ref, list_form, read_fields, require_container,
+      require_container_ref, require_field, require_field_ref, value_form,
+    },
     stream::StreamIds,
   },
   context::DecodeCx,
-  error::{CompleteError, DecodeError, Edited},
+  error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
   narrow::{complete_field, keep_field},
   shape::{
@@ -169,24 +173,32 @@ brina_proto::message_parts! {
 
 impl<T: OwnedShape> Keep<PageSelector<T::Selector>> for PartialPage<T> {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &PageSelector<T::Selector>) -> Result<(), Edited> {
+  fn keep(
+    &mut self,
+    sel: &PageSelector<T::Selector>,
+    budget: &mut Budget,
+  ) -> Result<(), KeepError> {
     let Self {
       items,
       maybe,
       first,
       feed,
     } = self;
-    keep_field(items, sel.want_items())?;
-    keep_field(maybe, sel.want_maybe())?;
-    keep_field(first, sel.want_first())?;
-    keep_field(feed, sel.want_feed())?;
+    keep_field(items, sel.want_items(), budget)?;
+    keep_field(maybe, sel.want_maybe(), budget)?;
+    keep_field(first, sel.want_first(), budget)?;
+    keep_field(feed, sel.want_feed(), budget)?;
     Ok(())
   }
 }
 
 impl<'a, T: Param<Scope, Brina> + 'a> Keep<PageSelector<T::Selector>> for PartialPageRef<'a, T> {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &PageSelector<T::Selector>) -> Result<(), Edited> {
+  fn keep(
+    &mut self,
+    sel: &PageSelector<T::Selector>,
+    budget: &mut Budget,
+  ) -> Result<(), KeepError> {
     let Self {
       items,
       maybe,
@@ -194,10 +206,10 @@ impl<'a, T: Param<Scope, Brina> + 'a> Keep<PageSelector<T::Selector>> for Partia
       feed,
       __meta: _,
     } = self;
-    keep_field(items, sel.want_items())?;
-    keep_field(maybe, sel.want_maybe())?;
-    keep_field(first, sel.want_first())?;
-    keep_field(feed, sel.want_feed())?;
+    keep_field(items, sel.want_items(), budget)?;
+    keep_field(maybe, sel.want_maybe(), budget)?;
+    keep_field(first, sel.want_first(), budget)?;
+    keep_field(feed, sel.want_feed(), budget)?;
     Ok(())
   }
 }
@@ -347,10 +359,10 @@ impl<T: Param<Scope, Brina>> Page<T> {
     cx: &mut DecodeCx<'_, Brina>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
-    let mut items = None;
+    let mut items = Filling::Empty;
     let mut maybe = None;
     let mut first = None;
-    let mut feed = None;
+    let mut feed = Filling::Empty;
     if let Some(Self {
       items: old_items,
       maybe: old_maybe,
@@ -358,10 +370,10 @@ impl<T: Param<Scope, Brina>> Page<T> {
       feed: old_feed,
     }) = old
     {
-      items = Some(old_items);
+      items = Filling::Whole(old_items);
       maybe = Some(old_maybe);
       first = Some(old_first);
-      feed = Some(old_feed);
+      feed = Filling::Whole(old_feed);
     }
     read_fields::<1, _, _>(r, cx, field_of::<T>, |field, record| match field {
       PageIndex::Items => {
@@ -373,11 +385,15 @@ impl<T: Param<Scope, Brina>> Page<T> {
         record.list::<SingleOf<Vec<T>>, SingleOf<T>, _, _>(&Page::<T>::__FEED, &mut feed)
       }
     })?;
+    require_container::<SingleOf<Vec<T>>, _, _>(&items, "Page.items", at)?;
+    require_field::<SingleOf<T>, _>(&maybe, "Page.maybe", at)?;
+    require_field::<SingleOf<NonNull<T>>, _>(&first, "Page.first", at)?;
+    require_container::<SingleOf<Vec<T>>, _, _>(&feed, "Page.feed", at)?;
     Ok(Self {
-      items: finish_field::<SingleOf<Vec<T>>, _, _>(items, "Page.items", at, cx)?,
+      items: finish_container::<SingleOf<Vec<T>>, _, _, _>(items, "Page.items", at, cx)?,
       maybe: finish_field::<SingleOf<T>, _, _>(maybe, "Page.maybe", at, cx)?,
       first: finish_field::<SingleOf<NonNull<T>>, _, _>(first, "Page.first", at, cx)?,
-      feed: finish_field::<SingleOf<Vec<T>>, _, _>(feed, "Page.feed", at, cx)?,
+      feed: finish_container::<SingleOf<Vec<T>>, _, _, _>(feed, "Page.feed", at, cx)?,
     })
   }
 }
@@ -413,11 +429,14 @@ impl<'de, T: Param<Scope, Brina>> PartialDecodeBody<'de, PageSelector<T::Selecto
     sel: &PageSelector<T::Selector>,
     cx: &mut DecodeCx<'_, Brina>,
   ) -> Result<Self, DecodeError> {
+    let at = r.offset();
+    let mut items = Filling::from_option(self.items.take());
+    let mut feed = Filling::from_option(self.feed.take());
     let wanted = |key| field_of::<T>(key).filter(|(field, _)| sel.contains(*field));
     read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
       PageIndex::Items => record.list_through::<ValueOf<Vec<T>>, SingleOf<T>, _, _>(
         &Page::<T>::__ITEMS,
-        &mut self.items,
+        &mut items,
         sel.want_items(),
       ),
       PageIndex::Maybe => record.value_through::<ValueOf<T>, _>(&mut self.maybe, sel.want_maybe()),
@@ -426,10 +445,12 @@ impl<'de, T: Param<Scope, Brina>> PartialDecodeBody<'de, PageSelector<T::Selecto
       }
       PageIndex::Feed => record.list_through::<ValueOf<Vec<T>>, SingleOf<T>, _, _>(
         &Page::<T>::__FEED,
-        &mut self.feed,
+        &mut feed,
         sel.want_feed(),
       ),
     })?;
+    self.items = close_container(items, at, cx)?;
+    self.feed = close_container(feed, at, cx)?;
     Ok(self)
   }
 }
@@ -437,21 +458,25 @@ impl<'de, T: Param<Scope, Brina>> PartialDecodeBody<'de, PageSelector<T::Selecto
 impl<'a, T: Param<Scope, Brina> + 'a> DecodeBody<'a> for PageRef<'a, T> {
   fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
     let at = r.offset();
-    let mut items = None;
+    let mut items = Filling::Empty;
     let mut maybe = None;
     let mut first = None;
-    let mut feed = None;
+    let mut feed = Filling::Empty;
     read_fields::<1, _, _>(r, cx, field_of::<T>, |field, record| match field {
       PageIndex::Items => record.list_ref::<Vec<T>, T>(&Page::<T>::__ITEMS, &mut items),
       PageIndex::Maybe => record.value_ref::<T>(&mut maybe),
       PageIndex::First => record.value_ref::<NonNull<T>>(&mut first),
       PageIndex::Feed => record.list_ref::<Vec<T>, T>(&Page::<T>::__FEED, &mut feed),
     })?;
+    require_container_ref::<Vec<T>, _, _>(&items, "Page.items", at)?;
+    require_field_ref::<T, _>(&maybe, "Page.maybe", at)?;
+    require_field_ref::<NonNull<T>, _>(&first, "Page.first", at)?;
+    require_container_ref::<Vec<T>, _, _>(&feed, "Page.feed", at)?;
     Ok(Self {
-      items: finish_field_ref::<Vec<T>, _>(items, "Page.items", at, cx)?,
+      items: finish_list_ref::<Vec<T>, T, _>(items, "Page.items", at, cx)?,
       maybe: finish_field_ref::<T, _>(maybe, "Page.maybe", at, cx)?,
       first: finish_field_ref::<NonNull<T>, _>(first, "Page.first", at, cx)?,
-      feed: finish_field_ref::<Vec<T>, _>(feed, "Page.feed", at, cx)?,
+      feed: finish_list_ref::<Vec<T>, T, _>(feed, "Page.feed", at, cx)?,
       __meta: Meta::new(),
     })
   }
@@ -465,6 +490,7 @@ impl<'a, T: Param<Scope, Brina> + 'a> PartialDecodeBody<'a, PageSelector<T::Sele
     sel: &PageSelector<T::Selector>,
     cx: &mut DecodeCx<'_, Brina>,
   ) -> Result<Self, DecodeError> {
+    let at = r.offset();
     let mut part = Self {
       items: None,
       maybe: None,
@@ -472,17 +498,21 @@ impl<'a, T: Param<Scope, Brina> + 'a> PartialDecodeBody<'a, PageSelector<T::Sele
       feed: None,
       __meta: Meta::new(),
     };
+    let mut items = Filling::Empty;
+    let mut feed = Filling::Empty;
     let wanted = |key| field_of::<T>(key).filter(|(field, _)| sel.contains(*field));
     read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
       PageIndex::Items => {
-        record.list_ref_through::<Vec<T>, T>(&Page::<T>::__ITEMS, &mut part.items, sel.want_items())
+        record.list_ref_through::<Vec<T>, T>(&Page::<T>::__ITEMS, &mut items, sel.want_items())
       }
       PageIndex::Maybe => record.value_ref_through::<T>(&mut part.maybe, sel.want_maybe()),
       PageIndex::First => record.value_ref_through::<T>(&mut part.first, sel.want_first()),
       PageIndex::Feed => {
-        record.list_ref_through::<Vec<T>, T>(&Page::<T>::__FEED, &mut part.feed, sel.want_feed())
+        record.list_ref_through::<Vec<T>, T>(&Page::<T>::__FEED, &mut feed, sel.want_feed())
       }
     })?;
+    part.items = close_list_partial_ref::<Vec<T>, T, _>(items, at, cx)?;
+    part.feed = close_list_partial_ref::<Vec<T>, T, _>(feed, at, cx)?;
     Ok(part)
   }
 }

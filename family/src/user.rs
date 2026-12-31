@@ -9,7 +9,7 @@ use brina_proto::{
     field::{Form, Head, finish_field, finish_field_ref, null_element, read_fields},
   },
   context::DecodeCx,
-  error::{CompleteError, DecodeError, Edited},
+  error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
   narrow::{complete_field, keep_field},
   shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
@@ -158,24 +158,24 @@ brina_proto::message_parts! {
 
 impl Keep<UserSelector> for PartialUser {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &UserSelector) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &UserSelector, budget: &mut Budget) -> Result<(), KeepError> {
     let Self {
       id,
       name,
       nick,
       admin,
     } = self;
-    keep_field(id, sel.want_id())?;
-    keep_field(name, sel.want_name())?;
-    keep_field(nick, sel.want_nick())?;
-    keep_field(admin, sel.want_admin())?;
+    keep_field(id, sel.want_id(), budget)?;
+    keep_field(name, sel.want_name(), budget)?;
+    keep_field(nick, sel.want_nick(), budget)?;
+    keep_field(admin, sel.want_admin(), budget)?;
     Ok(())
   }
 }
 
 impl Keep<UserSelector> for PartialUserRef<'_> {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &UserSelector) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &UserSelector, budget: &mut Budget) -> Result<(), KeepError> {
     let Self {
       id,
       name,
@@ -183,10 +183,10 @@ impl Keep<UserSelector> for PartialUserRef<'_> {
       admin,
       __meta: _,
     } = self;
-    keep_field(id, sel.want_id())?;
-    keep_field(name, sel.want_name())?;
-    keep_field(nick, sel.want_nick())?;
-    keep_field(admin, sel.want_admin())?;
+    keep_field(id, sel.want_id(), budget)?;
+    keep_field(name, sel.want_name(), budget)?;
+    keep_field(nick, sel.want_nick(), budget)?;
+    keep_field(admin, sel.want_admin(), budget)?;
     Ok(())
   }
 }

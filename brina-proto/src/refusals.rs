@@ -911,7 +911,8 @@ pub enum ASetterForAnotherAllocator {}
 /// ```
 /// use brina_proto::{
 ///   alloc::{Allocator, Global},
-///   error::Edited,
+///   error::KeepError,
+///   limits::Budget,
 ///   shape::{Keep, Never, OwnedShape, Selectable},
 /// };
 /// brina_proto::message_selector! {
@@ -925,7 +926,7 @@ pub enum ASetterForAnotherAllocator {}
 ///   type Null = Never;
 /// }
 /// impl Keep<LegSelector> for PartialLeg {
-///   fn keep(&mut self, _: &LegSelector) -> Result<(), Edited> {
+///   fn keep(&mut self, _: &LegSelector, _: &mut Budget) -> Result<(), KeepError> {
 ///     Ok(())
 ///   }
 /// }
@@ -943,7 +944,8 @@ pub enum ASetterForAnotherAllocator {}
 /// ```compile_fail,E0271
 /// use brina_proto::{
 ///   alloc::{Allocator, Global},
-///   error::Edited,
+///   error::KeepError,
+///   limits::Budget,
 ///   shape::{Keep, Never, OwnedShape, Selectable},
 /// };
 /// use packvec::DefaultSize;
@@ -958,7 +960,7 @@ pub enum ASetterForAnotherAllocator {}
 ///   type Null = Never;
 /// }
 /// impl Keep<LegSelector> for PartialLeg {
-///   fn keep(&mut self, _: &LegSelector) -> Result<(), Edited> {
+///   fn keep(&mut self, _: &LegSelector, _: &mut Budget) -> Result<(), KeepError> {
 ///     Ok(())
 ///   }
 /// }
@@ -1204,23 +1206,23 @@ pub enum ACowerOfBytesWithoutALabel {}
 #[cfg(any(feature = "std", feature = "alloc"))]
 pub enum AVecDequeThatIsRead {}
 
-/// A fixed-length array `[T; N]` cannot hold a half-filled value between streamed records, so it
-/// does not implement `Grow`. Use `Vec<T, A>` or `arrayvec::ArrayVec<T, N>` where elements may
-/// arrive as a stream.
+/// A fixed-length array `[T; N]` grows through its intermediate slot when streamed, so it
+/// implements `Grow` for lists of `T` but not `GrowInPlace`.
 ///
 /// ```
-/// use brina_proto::{codec::Grow, brina::Brina};
+/// use brina_proto::{codec::{Grow, GrowInPlace}, brina::Brina, numbers::Numbers};
 /// fn grows<'a, C: Grow<'a, Brina, u32>>() {}
-/// grows::<Vec<u32>>();
+/// fn in_place<'a, C: GrowInPlace<'a, Brina, u32>>() {}
+/// grows::<[u32; 4]>();
+/// in_place::<Numbers<'_, u32>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{codec::Grow, brina::Brina};
-/// fn grows<'a, C: Grow<'a, Brina, u32>>() {}
-/// grows::<[u32; 4]>();
+/// use brina_proto::{codec::GrowInPlace, brina::Brina};
+/// fn in_place<'a, C: GrowInPlace<'a, Brina, u32>>() {}
+/// in_place::<[u32; 4]>();
 /// ```
-#[cfg(any(feature = "std", feature = "alloc"))]
-pub enum AnArrayCannotGrow {}
+pub enum AnArrayCannotGrowInPlace {}
 
 /// `HashMap` takes its memory from `Global` alone.
 ///
@@ -1848,3 +1850,123 @@ pub enum AnInsideSelectorOverABox {}
 /// }
 /// ```
 pub enum AMarkedSelectorOverAnUnmarkedOne {}
+
+/// Containers whose growing buffer differs from their final form (`Rc<[T]>`, `Arc<[T]>`,
+/// `Box<[T]>`, `packvec::Vec<T>`) implement `Grow` but not `GrowInPlace`.
+///
+/// ```
+/// use std::collections::{BTreeMap, BTreeSet};
+/// use brina_proto::{codec::GrowInPlace, brina::Brina};
+/// fn in_place<'a, E, C: GrowInPlace<'a, Brina, E>>() {}
+/// in_place::<u8, Vec<u8>>();
+/// in_place::<u8, BTreeSet<u8>>();
+/// in_place::<(u8, u8), BTreeMap<u8, u8>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use std::rc::Rc;
+/// use brina_proto::{codec::GrowInPlace, brina::Brina};
+/// fn in_place<'a, C: GrowInPlace<'a, Brina, u8>>() {}
+/// in_place::<Rc<[u8]>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use std::sync::Arc;
+/// use brina_proto::{codec::GrowInPlace, brina::Brina};
+/// fn in_place<'a, C: GrowInPlace<'a, Brina, u8>>() {}
+/// in_place::<Arc<[u8]>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{codec::GrowInPlace, brina::Brina};
+/// fn in_place<'a, C: GrowInPlace<'a, Brina, u8>>() {}
+/// in_place::<Box<[u8]>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{codec::GrowInPlace, brina::Brina};
+/// use packvec::DefaultSize;
+/// fn in_place<'a, C: GrowInPlace<'a, Brina, u8>>() {}
+/// in_place::<packvec::Vec<u8, DefaultSize>>();
+/// ```
+#[cfg(any(feature = "std", feature = "alloc"))]
+pub enum AContainerThatCannotGrowInPlace {}
+
+/// `bytes::Bytes` grows in a `Vec<u8>` until close, so it implements `Grow` but not `GrowInPlace`.
+///
+/// ```
+/// use brina_proto::{codec::{Grow, GrowInPlace}, brina::Brina};
+/// fn grows<'a, C: Grow<'a, Brina, u8>>() {}
+/// fn in_place<'a, C: GrowInPlace<'a, Brina, u8>>() {}
+/// grows::<bytes_1::Bytes>();
+/// in_place::<Vec<u8>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{codec::GrowInPlace, brina::Brina};
+/// fn in_place<'a, C: GrowInPlace<'a, Brina, u8>>() {}
+/// in_place::<bytes_1::Bytes>();
+/// ```
+#[cfg(all(feature = "bytes_1", any(feature = "std", feature = "alloc")))]
+pub enum ABytesThatCannotGrowInPlace {}
+
+/// `triomphe::Arc<[T]>` grows in a `Vec<T>` until close, so it implements `Grow` but not
+/// `GrowInPlace`.
+///
+/// ```
+/// use brina_proto::{codec::{Grow, GrowInPlace}, brina::Brina};
+/// fn grows<'a, C: Grow<'a, Brina, u8>>() {}
+/// fn in_place<'a, C: GrowInPlace<'a, Brina, u8>>() {}
+/// grows::<triomphe_0_1::Arc<[u8]>>();
+/// in_place::<Vec<u8>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{codec::GrowInPlace, brina::Brina};
+/// fn in_place<'a, C: GrowInPlace<'a, Brina, u8>>() {}
+/// in_place::<triomphe_0_1::Arc<[u8]>>();
+/// ```
+#[cfg(all(
+  feature = "triomphe_0_1",
+  any(feature = "std", feature = "alloc"),
+  target_has_atomic = "ptr"
+))]
+pub enum ATriompheSliceThatCannotGrowInPlace {}
+
+/// `GrowInPlace` is sealed, so an external type cannot implement it.
+///
+/// ```
+/// use brina_proto::{codec::GrowInPlace, brina::Brina, numbers::Numbers};
+/// fn in_place<'a, C: GrowInPlace<'a, Brina, u32>>() {}
+/// in_place::<Numbers<'_, u32>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   codec::{Grow, GrowInPlace},
+///   context::DecodeCx,
+///   error::DecodeError,
+///   brina::{Brina, Record},
+/// };
+/// struct Mine;
+/// impl<'a> Grow<'a, Brina, u32> for Mine {
+///   type Growing = Self;
+///   fn begin(_: u32, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+///     Ok(Self)
+///   }
+///   fn resume(self, _: usize, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+///     Ok(self)
+///   }
+///   fn grow(_: &mut Self, _: u32, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Brina>) -> Result<(), DecodeError> {
+///     Ok(())
+///   }
+///   fn join(_: &mut Self, _: Self, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Brina>) -> Result<(), DecodeError> {
+///     Ok(())
+///   }
+///   fn close(growing: Self, _: usize, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+///     Ok(growing)
+///   }
+/// }
+/// impl<'a> GrowInPlace<'a, Brina, u32> for Mine {}
+/// ```
+pub enum AGrowInPlaceOfAUsersOwn {}

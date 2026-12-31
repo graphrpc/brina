@@ -5,22 +5,175 @@
 //! [`DecodeErrorKind::CapacityExceeded`], and one with fewer than `N` elements with
 //! [`DecodeErrorKind::Rejected`].
 //!
-//! A fixed-length array cannot hold a half-filled value between streamed records, so it does not
-//! implement [`Grow`](crate::codec::Grow). Use `Vec<T, A>` or `arrayvec::ArrayVec<T, N>` (behind
-//! the `arrayvec_0_7` feature) where a list may arrive as a stream. The borrowed shape is a list
-//! of any length; `to_owned_shape` asks for `N`.
+//! Both packed and streamed forms are accepted. A packed record must contain all `N` elements
+//! (a short packed record is refused immediately and cannot be completed by later records).
+//! Streamed elements accumulate in `ArraySlots<T, N>` and check at [`Grow::close`] that
+//! exactly `N` arrived. Joining a second packed record onto a non-empty array is refused with
+//! [`DecodeErrorKind::CapacityExceeded`]; `[T; 0]` accepts another empty packed record. The
+//! borrowed shape is a list of any length; `to_owned_shape` asks for `N`.
+
+use core::mem::{ManuallyDrop, MaybeUninit};
 
 use crate::{
-  codec::{Decode, Each, PartialDecode, Put},
+  codec::{Decode, Each, Grow, PartialDecode, Put},
   context::DecodeCx,
-  error::{CompleteError, DecodeError, DecodeErrorKind, Edited, Rejected},
+  error::{CompleteError, DecodeError, DecodeErrorKind, KeepError, Rejected},
   flavor::Flavor,
   limits::Budget,
   marker::{ListMarker, Wire},
   shape::{Complete, IntoOwnedList, IntoOwnedShape, Keep, OwnedShape, list::list},
 };
 
+const FEWER_ELEMENTS: &str = "fewer elements than the array holds";
+
 list!([, const N: usize] [T; N]);
+
+/// Intermediate growing buffer for a streamed fixed-length array `[T; N]`.
+///
+/// Stores elements in `[MaybeUninit<T>; N]` so the slot has the same footprint as `[T; N]` rather
+/// than doubling the stack frame with `[Option<T>; N]`.
+#[doc(hidden)]
+pub struct ArraySlots<T, const N: usize> {
+  // INVARIANT: `filled <= N`, and `slots[..filled]` are initialised while `slots[filled..]` are
+  // uninitialised. Only `new`, `from_array`, `push`, `into_array`, and `Drop::drop` touch `slots`
+  // or `filled`.
+  slots: [MaybeUninit<T>; N],
+  filled: usize,
+  started: usize,
+}
+
+impl<T, const N: usize> Drop for ArraySlots<T, N> {
+  #[allow(
+    unsafe_code,
+    reason = "drops only the initialised prefix of uninitialised array slots"
+  )]
+  fn drop(&mut self) {
+    let filled = self.filled;
+    // Clear `filled` first so a panicking element destructor cannot leave a dropped prefix marked
+    // as initialised.
+    self.filled = 0;
+    // SAFETY: by the type invariant, `filled <= N` and every slot in `slots[..filled]` is
+    // initialised. `self.filled` is now 0 and `Drop::drop` has exclusive access to `self`, so
+    // none of those elements can be read or dropped again.
+    unsafe {
+      core::ptr::drop_in_place(core::ptr::slice_from_raw_parts_mut(
+        self.slots.as_mut_ptr().cast::<T>(),
+        filled,
+      ));
+    }
+  }
+}
+
+impl<T, const N: usize> ArraySlots<T, N> {
+  const fn new(started: usize) -> Self {
+    Self {
+      slots: [const { MaybeUninit::uninit() }; N],
+      filled: 0,
+      started,
+    }
+  }
+
+  #[inline]
+  fn from_array(array: [T; N], started: usize) -> Self {
+    Self {
+      slots: array.map(MaybeUninit::new),
+      filled: N,
+      started,
+    }
+  }
+
+  fn push(&mut self, item: T, at: usize) -> Result<(), DecodeError> {
+    let Some(slot) = self.slots.get_mut(self.filled) else {
+      return Err(DecodeError::new(DecodeErrorKind::CapacityExceeded, at));
+    };
+    slot.write(item);
+    self.filled += 1;
+    Ok(())
+  }
+
+  #[inline]
+  #[allow(
+    unsafe_code,
+    reason = "moves an initialised `[MaybeUninit<T>; N]` out as `[T; N]` without extra stack space"
+  )]
+  fn into_array(self, short: DecodeErrorKind, at: usize) -> Result<[T; N], DecodeError> {
+    if self.filled != N {
+      return Err(DecodeError::new(short, at));
+    }
+    let this = ManuallyDrop::new(self);
+    // SAFETY: `this.filled == N` was checked above, so by the type invariant all `N` elements of
+    // `this.slots` are initialised. `MaybeUninit<T>` is `#[repr(transparent)]`, so
+    // `[MaybeUninit<T>; N]` has the exact layout of `[T; N]`. `ManuallyDrop` stops
+    // `ArraySlots::drop` from running on the moved elements.
+    Ok(unsafe { this.slots.as_ptr().cast::<[T; N]>().read() })
+  }
+
+  #[inline]
+  fn close(self) -> Result<[T; N], DecodeError> {
+    let started = self.started;
+    self.into_array(
+      DecodeErrorKind::Rejected(Rejected::new(FEWER_ELEMENTS)),
+      started,
+    )
+  }
+}
+
+impl<'a, F: Flavor, T, A, const N: usize> Grow<'a, F, T, A> for [T; N] {
+  type Growing = ArraySlots<T, N>;
+
+  #[inline]
+  fn begin(
+    item: T,
+    at: usize,
+    _: F::Record<'a>,
+    _: &mut DecodeCx<'_, F, A>,
+  ) -> Result<ArraySlots<T, N>, DecodeError> {
+    let mut slots = ArraySlots::new(at);
+    slots.push(item, at)?;
+    Ok(slots)
+  }
+
+  #[inline]
+  fn resume(self, at: usize, _: &mut DecodeCx<'_, F, A>) -> Result<ArraySlots<T, N>, DecodeError> {
+    Ok(ArraySlots::from_array(self, at))
+  }
+
+  #[inline]
+  fn grow(
+    growing: &mut ArraySlots<T, N>,
+    item: T,
+    at: usize,
+    _: F::Record<'a>,
+    _: &mut DecodeCx<'_, F, A>,
+  ) -> Result<(), DecodeError> {
+    growing.push(item, at)
+  }
+
+  #[inline]
+  fn join(
+    _: &mut ArraySlots<T, N>,
+    _: Self,
+    at: usize,
+    _: F::Record<'a>,
+    _: &mut DecodeCx<'_, F, A>,
+  ) -> Result<(), DecodeError> {
+    if N == 0 {
+      return Ok(());
+    }
+    // A packed record for a non-empty `[T; N]` is already full, so joining a second one exceeds
+    // its capacity.
+    Err(DecodeError::new(DecodeErrorKind::CapacityExceeded, at))
+  }
+
+  #[inline]
+  fn close(
+    growing: ArraySlots<T, N>,
+    _: usize,
+    _: &mut DecodeCx<'_, F, A>,
+  ) -> Result<Self, DecodeError> {
+    growing.close()
+  }
+}
 
 /// Maps each element of `array` through `f`, stopping at the first error.
 fn map_array<T, U, const N: usize>(
@@ -64,34 +217,26 @@ impl<T: Complete<A>, A, const N: usize> Complete<A> for [T; N] {
 }
 
 impl<S, R: Keep<S>, const N: usize> Keep<S> for [R; N] {
-  fn keep(&mut self, sel: &S) -> Result<(), Edited> {
-    self.iter_mut().try_for_each(|item| item.keep(sel))
+  fn keep(&mut self, sel: &S, budget: &mut Budget) -> Result<(), KeepError> {
+    self.iter_mut().try_for_each(|item| item.keep(sel, budget))
   }
 }
 
 /// Fills an array of `N` elements from a list sink.
 struct ArraySink<T, const N: usize> {
-  slots: [Option<T>; N],
-  filled: usize,
+  slots: ArraySlots<T, N>,
 }
 
 impl<T, const N: usize> ArraySink<T, N> {
   const fn new() -> Self {
     Self {
-      slots: [const { None }; N],
-      filled: 0,
+      slots: ArraySlots::new(0),
     }
   }
 
+  #[inline]
   fn finish(self, at: usize) -> Result<[T; N], DecodeError> {
-    if self.filled != N {
-      return Err(DecodeError::new(DecodeErrorKind::LengthMismatch, at));
-    }
-    Ok(
-      self
-        .slots
-        .map(|slot| slot.expect("every slot of the array was filled")),
-    )
+    self.slots.into_array(DecodeErrorKind::LengthMismatch, at)
   }
 }
 
@@ -112,7 +257,7 @@ impl<T, const N: usize> Put<T> for &mut ArraySink<T, N> {
 
   #[inline]
   fn room_for<A>(&mut self, _: &T, at: usize, _: &mut Budget<A>) -> Result<(), DecodeError> {
-    if self.filled >= N {
+    if self.slots.filled >= N {
       return Err(DecodeError::new(DecodeErrorKind::CapacityExceeded, at));
     }
     Ok(())
@@ -120,12 +265,7 @@ impl<T, const N: usize> Put<T> for &mut ArraySink<T, N> {
 
   #[inline]
   fn put(&mut self, item: T, at: usize) -> Result<(), DecodeError> {
-    let Some(slot) = self.slots.get_mut(self.filled) else {
-      return Err(DecodeError::new(DecodeErrorKind::CapacityExceeded, at));
-    };
-    *slot = Some(item);
-    self.filled += 1;
-    Ok(())
+    self.slots.push(item, at)
   }
 }
 
@@ -311,5 +451,141 @@ mod tests {
         0
       ))
     );
+  }
+
+  #[test]
+  fn array_slots_drop_and_close_invariants() {
+    use core::cell::Cell;
+
+    use super::ArraySlots;
+
+    #[derive(Debug)]
+    struct Tracked<'a> {
+      id: u32,
+      drops: &'a Cell<usize>,
+    }
+
+    impl Drop for Tracked<'_> {
+      fn drop(&mut self) {
+        self.drops.set(self.drops.get() + 1);
+      }
+    }
+
+    // Partial fill drops only the initialised prefix and never touches uninitialised slots.
+    let drops = Cell::new(0);
+    {
+      let mut slots = ArraySlots::<Tracked<'_>, 4>::new(7);
+      slots
+        .push(
+          Tracked {
+            id: 1,
+            drops: &drops,
+          },
+          0,
+        )
+        .unwrap();
+      slots
+        .push(
+          Tracked {
+            id: 2,
+            drops: &drops,
+          },
+          1,
+        )
+        .unwrap();
+      assert_eq!(drops.get(), 0);
+      let err = slots.close().unwrap_err();
+      assert_eq!(
+        (err.kind(), err.offset()),
+        (
+          DecodeErrorKind::Rejected(Rejected::new("fewer elements than the array holds")),
+          7
+        )
+      );
+    }
+    assert_eq!(drops.get(), 2);
+
+    // Full fill moves elements out without double-drop, and overfill rejects cleanly.
+    let drops = Cell::new(0);
+    {
+      let mut slots = ArraySlots::<Tracked<'_>, 2>::new(0);
+      slots
+        .push(
+          Tracked {
+            id: 10,
+            drops: &drops,
+          },
+          0,
+        )
+        .unwrap();
+      slots
+        .push(
+          Tracked {
+            id: 20,
+            drops: &drops,
+          },
+          1,
+        )
+        .unwrap();
+      let err = slots
+        .push(
+          Tracked {
+            id: 30,
+            drops: &drops,
+          },
+          2,
+        )
+        .unwrap_err();
+      assert_eq!(
+        (err.kind(), err.offset()),
+        (DecodeErrorKind::CapacityExceeded, 2)
+      );
+      assert_eq!(drops.get(), 1);
+      let array = slots.close().unwrap();
+      assert_eq!(drops.get(), 1);
+      assert_eq!([array[0].id, array[1].id], [10, 20]);
+    }
+    assert_eq!(drops.get(), 3);
+
+    // `from_array` followed by drop drops every element once.
+    let drops = Cell::new(0);
+    {
+      let slots = ArraySlots::from_array(
+        [
+          Tracked {
+            id: 1,
+            drops: &drops,
+          },
+          Tracked {
+            id: 2,
+            drops: &drops,
+          },
+        ],
+        0,
+      );
+      assert_eq!(drops.get(), 0);
+      drop(slots);
+    }
+    assert_eq!(drops.get(), 2);
+
+    // Zero-length array slots close cleanly and reject pushes.
+    let drops = Cell::new(0);
+    let mut empty = ArraySlots::<Tracked<'_>, 0>::new(0);
+    let err = empty
+      .push(
+        Tracked {
+          id: 9,
+          drops: &drops,
+        },
+        4,
+      )
+      .unwrap_err();
+    assert_eq!(
+      (err.kind(), err.offset()),
+      (DecodeErrorKind::CapacityExceeded, 4)
+    );
+    assert_eq!(drops.get(), 1);
+    assert!(empty.close().unwrap().is_empty());
+    assert_eq!(drops.get(), 1);
   }
 }

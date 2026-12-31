@@ -5,9 +5,13 @@
 //! without reallocating when built from an exact-capacity `Vec`; `Rc<[T]>` and `Arc<[T]>` are
 //! read under [`Global`] alone and require `T: Clone`.
 //!
-//! A list that a peer may stream is a `Vec`; a slice (`Box<[T]>`, `Rc<[T]>`, `Arc<[T]>`) is for
-//! lists that come whole, because growing or joining one allocates a new room and copies every
-//! existing element, and every room that is made is charged whole against the memory limit.
+//! Streamed elements grow in a `Vec` and turn into the slice once when the field closes. For
+//! `Rc<[T]>` and `Arc<[T]>`, closing charges the reference-counted block beside the growing `Vec`.
+//! Under [`ProtobufMerge`](crate::context::DuplicateFieldPolicy::ProtobufMerge), a nested message
+//! that arrives in many bodies opens and closes its shared slice once per body (cloning on
+//! resume), and a slice merged through [`Decode::merge`] (such as at
+//! a type parameter, in an `Option`, or behind a pointer) copies on each record and charges the
+//! whole new room.
 
 #[cfg(target_has_atomic = "ptr")]
 use std::sync::Arc;
@@ -17,7 +21,7 @@ use crate::{
   alloc::{Allocator, Global},
   codec::{Decode, Each, EachRef, Grow, PartialDecode, Put},
   context::DecodeCx,
-  error::{CompleteError, DecodeError, DecodeErrorKind, Edited},
+  error::{CompleteError, DecodeError, DecodeErrorKind, KeepError},
   flavor::Flavor,
   limits::Budget,
   marker::{ListMarker, Wire},
@@ -149,8 +153,8 @@ impl<T: Complete<A>, A: Allocator + Clone> Complete<A> for Box<[T], A> {
 }
 
 impl<S, R: Keep<S>, A: Allocator> Keep<S> for Box<[R], A> {
-  fn keep(&mut self, sel: &S) -> Result<(), Edited> {
-    self.iter_mut().try_for_each(|item| item.keep(sel))
+  fn keep(&mut self, sel: &S, budget: &mut Budget) -> Result<(), KeepError> {
+    self.iter_mut().try_for_each(|item| item.keep(sel, budget))
   }
 }
 
@@ -204,41 +208,75 @@ where
 }
 
 impl<'a, F: Flavor, T, A: Allocator + Clone> Grow<'a, F, T, A> for Box<[T], A> {
+  type Growing = (Vec<T, A>, usize);
+
+  #[inline]
+  fn begin(
+    item: T,
+    at: usize,
+    _: F::Record<'a>,
+    cx: &mut DecodeCx<'_, F, A>,
+  ) -> Result<(Vec<T, A>, usize), DecodeError> {
+    let mut list = cx.budget().list();
+    cx.budget().make_room(&mut list, 1, at)?;
+    push(&mut list, item, at)?;
+    Ok((list, at))
+  }
+
+  #[inline]
+  fn resume(
+    self,
+    at: usize,
+    _: &mut DecodeCx<'_, F, A>,
+  ) -> Result<(Vec<T, A>, usize), DecodeError> {
+    Ok((Vec::from(self), at))
+  }
+
+  #[inline]
   fn grow(
-    container: &mut Option<Self>,
+    growing: &mut (Vec<T, A>, usize),
     item: T,
     at: usize,
     _: F::Record<'a>,
     cx: &mut DecodeCx<'_, F, A>,
   ) -> Result<(), DecodeError> {
-    let old_len = container.as_ref().map_or(0, |slice| slice.len());
-    let new_len = old_len
-      .checked_add(1)
-      .ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, at))?;
-    cx.budget().charge_elements(new_len, size_of::<T>(), at)?;
-    let mut list = container
-      .take()
-      .map(Vec::from)
-      .unwrap_or_else(|| cx.budget().list());
-    if list.try_reserve_exact(1).is_err() {
-      if !list.is_empty() {
-        *container = Some(list.into_boxed_slice());
-      }
-      return Err(DecodeError::new(DecodeErrorKind::OutOfMemory, at));
-    }
-    push(&mut list, item, at)?;
-    *container = Some(into_boxed_slice(list, at, cx.budget())?);
-    Ok(())
+    cx.budget().make_room(&mut growing.0, 1, at)?;
+    push(&mut growing.0, item, at)
   }
 
+  #[inline]
   fn join(
-    self,
+    growing: &mut (Vec<T, A>, usize),
     more: Self,
     at: usize,
     _: F::Record<'a>,
     cx: &mut DecodeCx<'_, F, A>,
+  ) -> Result<(), DecodeError> {
+    let more = Vec::from(more);
+    if more.is_empty() {
+      return Ok(());
+    }
+    if growing.0.is_empty() {
+      growing.0 = more;
+      return Ok(());
+    }
+    let combined = crate::shape::list::add(
+      core::mem::replace(&mut growing.0, cx.budget().list()),
+      more,
+      at,
+      cx.budget(),
+    )?;
+    growing.0 = combined;
+    Ok(())
+  }
+
+  #[inline]
+  fn close(
+    growing: (Vec<T, A>, usize),
+    _: usize,
+    cx: &mut DecodeCx<'_, F, A>,
   ) -> Result<Self, DecodeError> {
-    join_boxed(self, Vec::from(more), at, cx.budget())
+    into_boxed_slice(growing.0, growing.1, cx.budget())
   }
 }
 
@@ -300,12 +338,26 @@ macro_rules! shared_slice {
     }
 
     impl<S, R: Keep<S> + Clone> Keep<S> for $ptr<[R]> {
-      fn keep(&mut self, sel: &S) -> Result<(), Edited> {
+      fn keep(&mut self, sel: &S, budget: &mut Budget) -> Result<(), KeepError> {
         if let Some(slice) = $ptr::get_mut(self) {
-          return slice.iter_mut().try_for_each(|item| item.keep(sel));
+          return slice
+            .iter_mut()
+            .try_for_each(|item| item.keep(sel, budget));
         }
-        let mut cloned: Vec<R> = self.iter().cloned().collect();
-        cloned.iter_mut().try_for_each(|item| item.keep(sel))?;
+        if self.is_empty() {
+          return Ok(());
+        }
+        let count = self.len();
+        let cost = slice_build_bytes::<R>(count, 0).map_err(|_| KeepError::MemoryLimit)?;
+        budget.charge_keep(cost)?;
+        let mut cloned = Vec::new();
+        cloned
+          .try_reserve_exact(count)
+          .map_err(|_| KeepError::OutOfMemory)?;
+        cloned.extend(self.iter().cloned());
+        cloned
+          .iter_mut()
+          .try_for_each(|item| item.keep(sel, budget))?;
         *self = $ptr::from(cloned);
         Ok(())
       }
@@ -487,56 +539,70 @@ macro_rules! shared_slice {
     }
 
     impl<'a, F: Flavor, T: Clone> Grow<'a, F, T> for $ptr<[T]> {
+      type Growing = (Vec<T>, usize);
+
+      #[inline]
+      fn begin(
+        item: T,
+        at: usize,
+        _: F::Record<'a>,
+        cx: &mut DecodeCx<'_, F>,
+      ) -> Result<(Vec<T>, usize), DecodeError> {
+        let mut items = Vec::new();
+        cx.budget().make_room(&mut items, 1, at)?;
+        push(&mut items, item, at)?;
+        Ok((items, at))
+      }
+
+      fn resume(
+        self,
+        at: usize,
+        cx: &mut DecodeCx<'_, F>,
+      ) -> Result<(Vec<T>, usize), DecodeError> {
+        let mut items = Vec::new();
+        if !self.is_empty() {
+          cx.budget().make_exact_room(&mut items, self.len(), at)?;
+          items.extend(self.iter().cloned());
+        }
+        Ok((items, at))
+      }
+
+      #[inline]
       fn grow(
-        container: &mut Option<Self>,
+        growing: &mut (Vec<T>, usize),
         item: T,
         at: usize,
         _: F::Record<'a>,
         cx: &mut DecodeCx<'_, F>,
       ) -> Result<(), DecodeError> {
-        let old_len = container.as_ref().map_or(0, |slice| slice.len());
-        let new_len = old_len
-          .checked_add(1)
-          .ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, at))?;
-        let cost = slice_build_bytes::<T>(new_len, at)?;
-        cx.budget().charge_elements(1, cost, at)?;
-        let mut items = Vec::new();
-        items
-          .try_reserve_exact(new_len)
-          .map_err(|_| DecodeError::new(DecodeErrorKind::OutOfMemory, at))?;
-        if let Some(existing) = container.as_ref() {
-          items.extend(existing.iter().cloned());
-        }
-        items.push(item);
-        *container = Some($ptr::from(items));
-        Ok(())
+        cx.budget().make_room(&mut growing.0, 1, at)?;
+        push(&mut growing.0, item, at)
       }
 
       fn join(
-        self,
+        growing: &mut (Vec<T>, usize),
         more: Self,
         at: usize,
         _: F::Record<'a>,
         cx: &mut DecodeCx<'_, F>,
-      ) -> Result<Self, DecodeError> {
+      ) -> Result<(), DecodeError> {
         if more.is_empty() {
-          return Ok(self);
+          return Ok(());
         }
-        if self.is_empty() {
-          return Ok(more);
-        }
-        let total = self
-          .len()
-          .checked_add(more.len())
-          .ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, at))?;
-        let cost = slice_build_bytes::<T>(total, at)?;
-        cx.budget().charge_elements(1, cost, at)?;
-        let mut items = Vec::new();
-        items
-          .try_reserve_exact(total)
-          .map_err(|_| DecodeError::new(DecodeErrorKind::OutOfMemory, at))?;
-        items.extend(self.iter().cloned());
-        items.extend(more.iter().cloned());
+        cx.budget().make_room(&mut growing.0, more.len(), at)?;
+        growing.0.extend(more.iter().cloned());
+        Ok(())
+      }
+
+      fn close(
+        growing: (Vec<T>, usize),
+        _: usize,
+        cx: &mut DecodeCx<'_, F>,
+      ) -> Result<Self, DecodeError> {
+        let (items, started) = growing;
+        let bytes = slice_counted_bytes::<T>(items.len())
+          .ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, started))?;
+        cx.budget().charge_elements(1, bytes, started)?;
         Ok($ptr::from(items))
       }
     }

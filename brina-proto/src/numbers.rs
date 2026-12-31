@@ -16,6 +16,8 @@ use core::marker::PhantomData;
 #[cfg(any(feature = "std", feature = "alloc"))]
 use std::vec::Vec;
 
+#[cfg(any(feature = "std", feature = "alloc"))]
+use crate::alloc::AllocError;
 #[cfg(not(any(feature = "std", feature = "alloc")))]
 use crate::brina::{NULL_ELEMENT, Reader, WireType};
 use crate::{
@@ -656,14 +658,36 @@ impl<'a, E: NumberItem, A: Allocator> Numbers<'a, E, A> {
   }
 
   /// All elements, in a vector of their own, which takes its memory from the default allocator.
+  ///
+  /// # Errors
+  ///
+  /// [`AllocError`] when the allocator gives no memory.
   #[cfg(any(feature = "std", feature = "alloc"))]
   #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-  pub fn to_vec(&self) -> std::vec::Vec<E> {
+  pub fn to_vec(&self) -> Result<std::vec::Vec<E>, AllocError> {
+    self.to_vec_in(Global)
+  }
+
+  /// All elements, in a vector of their own, which takes its memory from `alloc`.
+  ///
+  /// # Errors
+  ///
+  /// [`AllocError`] when `alloc` gives no memory.
+  #[cfg(any(feature = "std", feature = "alloc"))]
+  #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
+  pub fn to_vec_in<B: Allocator>(&self, alloc: B) -> Result<std::vec::Vec<E, B>, AllocError> {
+    let mut out = std::vec::Vec::new_in(alloc);
+    out.try_reserve_exact(self.count).map_err(|_| AllocError)?;
     match &self.form {
-      Form::Slice(items) => items.to_vec(),
-      Form::Collected(items) => items.to_vec(),
-      Form::Packed { .. } => self.iter().collect(),
+      Form::Slice(items) => out.extend_from_slice(items),
+      Form::Collected(items) => out.extend_from_slice(items),
+      Form::Packed { .. } => {
+        for item in self.iter() {
+          out.push(item);
+        }
+      }
     }
+    Ok(out)
   }
 }
 

@@ -433,19 +433,23 @@ fn a_list_asks_each_element_to_keep() {
   /// Refuses to be asked twice.
   struct Asked(bool);
   impl Keep<()> for Asked {
-    fn keep(&mut self, _: &()) -> Result<(), Edited> {
+    fn keep(&mut self, _: &(), _: &mut Budget) -> Result<(), crate::error::KeepError> {
       if core::mem::replace(&mut self.0, true) {
-        Err(Edited)
+        Err(crate::error::Edited.into())
       } else {
         Ok(())
       }
     }
   }
 
+  let mut budget = Budget::default();
   let mut list = vec![Asked(false), Asked(false)];
-  assert_eq!(list.keep(&()), Ok(()));
+  assert_eq!(list.keep(&(), &mut budget), Ok(()));
   assert!(list.iter().all(|element| element.0));
-  assert_eq!(list.keep(&()), Err(Edited));
+  assert_eq!(
+    list.keep(&(), &mut budget),
+    Err(crate::error::Edited.into())
+  );
 }
 
 #[derive(Clone, Copy)]
@@ -679,10 +683,11 @@ fn arrays_and_vecdeque_and_slices() {
       )
     },
   );
-  let mut box_slot: Option<Box<[u32]>> = None;
+  let mut cx = DecodeCx::new(&context);
+  let mut box_slot = crate::brina::field::Filling::Empty;
   read_fields::<1, _, _>(
     &mut Reader::new(&streamed),
-    &mut DecodeCx::new(&context),
+    &mut cx,
     |key| {
       list_form::<Single<u32>>(key)
         .filter(|_| key.tag() == 2)
@@ -691,12 +696,16 @@ fn arrays_and_vecdeque_and_slices() {
     |_, record| record.list::<Single<Box<[u32]>>, Single<u32>, _, _>(&ids, &mut box_slot),
   )
   .unwrap();
-  assert_eq!(box_slot.unwrap().as_ref(), &[10, 20, 30]);
+  let box_val = crate::brina::field::close_container::<Box<[u32]>, u32, _>(box_slot, 0, &mut cx)
+    .unwrap()
+    .unwrap();
+  assert_eq!(box_val.as_ref(), &[10, 20, 30]);
 
-  let mut rc_slot: Option<Rc<[u32]>> = None;
+  let mut cx = DecodeCx::new(&context);
+  let mut rc_slot = crate::brina::field::Filling::Empty;
   read_fields::<1, _, _>(
     &mut Reader::new(&streamed),
-    &mut DecodeCx::new(&context),
+    &mut cx,
     |key| {
       list_form::<Single<u32>>(key)
         .filter(|_| key.tag() == 2)
@@ -705,23 +714,27 @@ fn arrays_and_vecdeque_and_slices() {
     |_, record| record.list::<Single<Rc<[u32]>>, Single<u32>, _, _>(&ids, &mut rc_slot),
   )
   .unwrap();
-  assert_eq!(rc_slot.unwrap().as_ref(), &[10, 20, 30]);
+  let rc_val = crate::brina::field::close_container::<Rc<[u32]>, u32, _>(rc_slot, 0, &mut cx)
+    .unwrap()
+    .unwrap();
+  assert_eq!(rc_val.as_ref(), &[10, 20, 30]);
 
   // `Keep` on both unique and shared `Rc<[R]>`.
   #[derive(Clone)]
   struct Track(bool);
   impl Keep<()> for Track {
-    fn keep(&mut self, _: &()) -> Result<(), Edited> {
+    fn keep(&mut self, _: &(), _: &mut Budget) -> Result<(), crate::error::KeepError> {
       self.0 = true;
       Ok(())
     }
   }
+  let mut budget = Budget::default();
   let mut unique = Rc::<[Track]>::from([Track(false)]);
-  unique.keep(&()).unwrap();
+  unique.keep(&(), &mut budget).unwrap();
   assert!(unique[0].0);
   let mut shared = Rc::<[Track]>::from([Track(false)]);
   let alias = Rc::clone(&shared);
-  shared.keep(&()).unwrap();
+  shared.keep(&(), &mut budget).unwrap();
   assert!(shared[0].0);
   assert!(!alias[0].0);
 }
@@ -877,10 +890,11 @@ fn hash_maps_and_hash_sets() {
   );
   let merging_ctx = Context::default()
     .with_common(Common::default().with_duplicates(DuplicateFieldPolicy::ProtobufMerge));
-  let mut hmap_slot: Option<HashMap<u32, u32>> = None;
+  let mut cx = DecodeCx::new(&merging_ctx);
+  let mut hmap_slot = crate::brina::field::Filling::Empty;
   read_fields::<1, _, _>(
     &mut Reader::new(&streamed_map),
-    &mut DecodeCx::new(&merging_ctx),
+    &mut cx,
     |key| {
       map_form(key)
         .filter(|_| key.tag() == 1)
@@ -894,7 +908,11 @@ fn hash_maps_and_hash_sets() {
     },
   )
   .unwrap();
-  assert_eq!(hmap_slot.unwrap(), HashMap::from([(1, 10), (2, 20)]));
+  let hmap =
+    crate::brina::field::close_container::<HashMap<u32, u32>, (u32, u32), _>(hmap_slot, 0, &mut cx)
+      .unwrap()
+      .unwrap();
+  assert_eq!(hmap, HashMap::from([(1, 10), (2, 20)]));
 
   let set_ids = StreamIds::list::<Single<u32>>(3);
   let streamed_set = both_ways(
@@ -903,10 +921,11 @@ fn hash_maps_and_hash_sets() {
       write_list::<Single<u32>, u32, _, _>(&set_ids, &vec![4_u32, 5], &crate::codec::Whole, out, cx)
     },
   );
-  let mut hset_slot: Option<HashSet<u32>> = None;
+  let mut cx = DecodeCx::new(&merging_ctx);
+  let mut hset_slot = crate::brina::field::Filling::Empty;
   read_fields::<1, _, _>(
     &mut Reader::new(&streamed_set),
-    &mut DecodeCx::new(&merging_ctx),
+    &mut cx,
     |key| {
       list_form::<Single<u32>>(key)
         .filter(|_| key.tag() == 3)
@@ -915,7 +934,10 @@ fn hash_maps_and_hash_sets() {
     |_, record| record.list::<Single<HashSet<u32>>, Single<u32>, _, _>(&set_ids, &mut hset_slot),
   )
   .unwrap();
-  assert_eq!(hset_slot.unwrap(), HashSet::from([4, 5]));
+  let hset = crate::brina::field::close_container::<HashSet<u32>, u32, _>(hset_slot, 0, &mut cx)
+    .unwrap()
+    .unwrap();
+  assert_eq!(hset, HashSet::from([4, 5]));
 }
 
 #[cfg(feature = "arrayvec_0_7")]
@@ -987,7 +1009,7 @@ fn arrayvec_containers() {
     },
   );
   let context = Context::default();
-  let mut slot: Option<ArrayVec<u32, 3>> = None;
+  let mut slot = crate::brina::field::Filling::<ArrayVec<u32, 3>, ArrayVec<u32, 3>>::Empty;
   let err = read_fields::<1, _, _>(
     &mut Reader::new(&streamed4),
     &mut DecodeCx::new(&context),
@@ -1082,10 +1104,11 @@ fn smallvec_containers() {
     },
   );
   let context = Context::default();
-  let mut slot: Option<SmallVec<[u32; 2]>> = None;
+  let mut cx = DecodeCx::new(&context);
+  let mut slot = crate::brina::field::Filling::Empty;
   read_fields::<1, _, _>(
     &mut Reader::new(&streamed),
-    &mut DecodeCx::new(&context),
+    &mut cx,
     |key| {
       list_form::<Single<u32>>(key)
         .filter(|_| key.tag() == 5)
@@ -1094,7 +1117,10 @@ fn smallvec_containers() {
     |_, record| record.list::<Single<SmallVec<[u32; 2]>>, Single<u32>, _, _>(&ids, &mut slot),
   )
   .unwrap();
-  assert_eq!(slot.unwrap().as_slice(), &[1, 2, 3, 4, 5]);
+  let sv = crate::brina::field::close_container::<SmallVec<[u32; 2]>, u32, _>(slot, 0, &mut cx)
+    .unwrap()
+    .unwrap();
+  assert_eq!(sv.as_slice(), &[1, 2, 3, 4, 5]);
 }
 
 #[cfg(feature = "indexmap_2")]
@@ -1252,6 +1278,7 @@ fn slice_stream_and_joins_charge_whole_room() {
   }
 
   fn check_counted<C>(
+    slice_cost: fn(usize) -> usize,
     build_cost: fn(usize) -> usize,
     wires: &CountedWires<'_>,
     with_limit: &impl Fn(usize) -> Context,
@@ -1281,14 +1308,15 @@ fn slice_stream_and_joins_charge_whole_room() {
       DecodeErrorKind::MemoryLimit
     );
 
-    // Streamed `Grow::grow`: charges every whole room.
-    let stream_cost = build_cost(1) + build_cost(2) + build_cost(3) + build_cost(4);
+    // Streamed `Grow`: grows in a `Vec` (capacity 4) and pays the shared slice block once at close.
+    let stream_cost = build_cost(4);
     let run_stream = |limit: usize| -> Result<Option<C>, DecodeErrorKind> {
       let context = with_limit(limit);
-      let mut slot: Option<C> = None;
+      let mut cx = DecodeCx::new(&context);
+      let mut slot = crate::brina::field::Filling::Empty;
       read_fields::<1, _, _>(
         &mut Reader::new(stream_4),
-        &mut DecodeCx::new(&context),
+        &mut cx,
         |key| {
           list_form::<Single<u32>>(key)
             .filter(|_| key.tag() == 2)
@@ -1297,7 +1325,7 @@ fn slice_stream_and_joins_charge_whole_room() {
         |_, record| record.list::<U32List, Single<u32>, _, _>(ids, &mut slot),
       )
       .map_err(|e| e.kind())?;
-      Ok(slot)
+      crate::brina::field::close_container::<C, u32, _>(slot, 0, &mut cx).map_err(|e| e.kind())
     };
     assert_eq!(
       run_stream(stream_cost).unwrap().unwrap().as_ref(),
@@ -1308,14 +1336,18 @@ fn slice_stream_and_joins_charge_whole_room() {
       DecodeErrorKind::MemoryLimit
     );
 
-    // Run of `Grow::join` (3 packed chunks of 2 elements).
-    let join_cost = 3 * build_cost(2) + build_cost(4) + build_cost(6);
+    // Run of `Grow::join` (3 packed chunks of 2 elements):
+    // 3 packed decodes (`3 * build_cost(2)`) + `resume` of chunk 1 (`2 * 4`) +
+    // `join` chunk 2 (4 -> cap 6, +4 * 4 = 16) + `join` chunk 3 (cap 6 already fits) +
+    // `close` (`slice_cost(6)`).
+    let join_cost = 3 * build_cost(2) + 6 * size_of::<u32>() + slice_cost(6);
     let run_join = |limit: usize| -> Result<Option<C>, DecodeErrorKind> {
       let context = with_limit(limit);
-      let mut slot: Option<C> = None;
+      let mut cx = DecodeCx::new(&context);
+      let mut slot = crate::brina::field::Filling::Empty;
       read_fields::<1, _, _>(
         &mut Reader::new(joined_3),
-        &mut DecodeCx::new(&context),
+        &mut cx,
         |key| {
           list_form::<Single<u32>>(key)
             .filter(|_| key.tag() == 2)
@@ -1324,7 +1356,7 @@ fn slice_stream_and_joins_charge_whole_room() {
         |_, record| record.list::<U32List, Single<u32>, _, _>(ids, &mut slot),
       )
       .map_err(|e| e.kind())?;
-      Ok(slot)
+      crate::brina::field::close_container::<C, u32, _>(slot, 0, &mut cx).map_err(|e| e.kind())
     };
     assert_eq!(
       run_join(join_cost).unwrap().unwrap().as_ref(),
@@ -1358,18 +1390,22 @@ fn slice_stream_and_joins_charge_whole_room() {
     chunk_1: &chunk_1,
     chunk_2: &chunk_2,
   };
+  let std_slice =
+    |k: usize| -> usize { crate::limits::header_and_items::<[usize; 2], u32>(k, 0).unwrap() };
   let std_cost = |k: usize| -> usize {
     k * size_of::<u32>() + crate::limits::header_and_items::<[usize; 2], u32>(k, 0).unwrap()
   };
-  check_counted::<Rc<[u32]>>(std_cost, &wires, &with_limit);
+  check_counted::<Rc<[u32]>>(std_slice, std_cost, &wires, &with_limit);
   #[cfg(target_has_atomic = "ptr")]
-  check_counted::<Arc<[u32]>>(std_cost, &wires, &with_limit);
+  check_counted::<Arc<[u32]>>(std_slice, std_cost, &wires, &with_limit);
   #[cfg(all(feature = "triomphe_0_1", target_has_atomic = "ptr"))]
   {
+    let triomphe_slice =
+      |k: usize| -> usize { crate::limits::header_and_items::<usize, u32>(k, 0).unwrap() };
     let triomphe_cost = |k: usize| -> usize {
       k * size_of::<u32>() + crate::limits::header_and_items::<usize, u32>(k, 0).unwrap()
     };
-    check_counted::<triomphe_0_1::Arc<[u32]>>(triomphe_cost, &wires, &with_limit);
+    check_counted::<triomphe_0_1::Arc<[u32]>>(triomphe_slice, triomphe_cost, &wires, &with_limit);
   }
 }
 
@@ -1412,7 +1448,8 @@ fn bytes_crate_stream_and_joins_charge_whole_room() {
     DecodeErrorKind::MemoryLimit
   );
 
-  // Streamed `Grow::grow`: 1 + 2 + 3 + 4 + 5 = 15 bytes.
+  // Streamed `Grow`: grows in `Vec<u8>` (4 -> 8 -> exact shrink 5 at close = 8 + 5 = 13 bytes;
+  // under tight limit 5 the Vec caps at 5 so len == capacity and close copies nothing).
   let stream_5 = both_ways(
     |cx| list_len::<Single<u8>, u8, _, _>(&ids, &vec![10_u8, 20, 30, 40, 50], &Whole, cx),
     |out, cx| {
@@ -1421,10 +1458,11 @@ fn bytes_crate_stream_and_joins_charge_whole_room() {
   );
   let run_stream = |limit: usize| -> Result<Option<Bytes>, DecodeErrorKind> {
     let context = with_limit(limit);
-    let mut slot: Option<Bytes> = None;
+    let mut cx = DecodeCx::new(&context);
+    let mut slot = crate::brina::field::Filling::Empty;
     read_fields::<1, _, _>(
       &mut Reader::new(&stream_5),
-      &mut DecodeCx::new(&context),
+      &mut cx,
       |key| {
         list_form::<Single<u8>>(key)
           .filter(|_| key.tag() == 2)
@@ -1433,15 +1471,17 @@ fn bytes_crate_stream_and_joins_charge_whole_room() {
       |_, record| record.list::<U8List, Single<u8>, _, _>(&ids, &mut slot),
     )
     .map_err(|e| e.kind())?;
-    Ok(slot)
+    crate::brina::field::close_container::<Bytes, u8, _>(slot, 0, &mut cx).map_err(|e| e.kind())
   };
   assert_eq!(
-    run_stream(15).unwrap().unwrap().as_ref(),
+    run_stream(5).unwrap().unwrap().as_ref(),
     &[10, 20, 30, 40, 50]
   );
-  assert_eq!(run_stream(14).unwrap_err(), DecodeErrorKind::MemoryLimit);
+  assert_eq!(run_stream(4).unwrap_err(), DecodeErrorKind::MemoryLimit);
 
-  // Run of `Grow::join`: [1, 2] + [3, 4] + [5, 6] => 2 + (2 + 4) + (2 + 6) = 16 bytes.
+  // Run of `Grow::join`: [1, 2] + [3, 4] + [5, 6]:
+  // 3 packed decodes (2 + 2 + 2 = 6) + resume chunk 1 (2) + join chunk 2 (4 -> cap 6, +4 = 6) +
+  // join chunk 3 (fits cap 6) + close (len == cap == 6, 0) = 12 bytes.
   let mut joined_3 = Vec::new();
   for chunk in [[1_u8, 2], [3, 4], [5, 6]] {
     joined_3.extend_from_slice(head.as_bytes());
@@ -1449,10 +1489,11 @@ fn bytes_crate_stream_and_joins_charge_whole_room() {
   }
   let run_join = |limit: usize| -> Result<Option<Bytes>, DecodeErrorKind> {
     let context = with_limit(limit);
-    let mut slot: Option<Bytes> = None;
+    let mut cx = DecodeCx::new(&context);
+    let mut slot = crate::brina::field::Filling::Empty;
     read_fields::<1, _, _>(
       &mut Reader::new(&joined_3),
-      &mut DecodeCx::new(&context),
+      &mut cx,
       |key| {
         list_form::<Single<u8>>(key)
           .filter(|_| key.tag() == 2)
@@ -1461,10 +1502,10 @@ fn bytes_crate_stream_and_joins_charge_whole_room() {
       |_, record| record.list::<U8List, Single<u8>, _, _>(&ids, &mut slot),
     )
     .map_err(|e| e.kind())?;
-    Ok(slot)
+    crate::brina::field::close_container::<Bytes, u8, _>(slot, 0, &mut cx).map_err(|e| e.kind())
   };
-  assert_eq!(run_join(16).unwrap().unwrap().as_ref(), &[1, 2, 3, 4, 5, 6]);
-  assert_eq!(run_join(15).unwrap_err(), DecodeErrorKind::MemoryLimit);
+  assert_eq!(run_join(12).unwrap().unwrap().as_ref(), &[1, 2, 3, 4, 5, 6]);
+  assert_eq!(run_join(11).unwrap_err(), DecodeErrorKind::MemoryLimit);
 
   // `Decode::merge`: 2 + 2 + 4 = 8 bytes.
   let c1 = written::<U8List, Vec<u8>>(&vec![1, 2]);
@@ -1549,4 +1590,1602 @@ fn indexmap_repeated_merges_grow_geometrically() {
   }
   assert_eq!(set.len(), 20);
   assert!(set.capacity() >= 28);
+}
+
+#[derive(Clone, Copy)]
+enum TestField {
+  F0,
+  F1,
+  F2,
+}
+
+impl From<TestField> for u32 {
+  fn from(f: TestField) -> u32 {
+    match f {
+      TestField::F0 => 0,
+      TestField::F1 => 1,
+      TestField::F2 => 2,
+    }
+  }
+}
+
+impl crate::selector::Place for TestField {
+  const PLACES: u32 = 3;
+}
+
+#[test]
+fn streamed_array_exact_length_interleaved_and_policies() {
+  use crate::{
+    brina::{
+      Reader,
+      field::{At, Filling, Head, close_container, leaf_form, list_form, read_fields},
+      stream::{StreamIds, list_len, write_list},
+    },
+    codec::Whole,
+    context::DuplicateFieldPolicy::{self, LastWins, ProtobufMerge, Refuse},
+    testing::both_ways,
+  };
+
+  type U32Single = Single<u32>;
+  type Arr3 = Single<[u32; 3]>;
+  type Arr0 = Single<[u32; 0]>;
+
+  let ids = StreamIds::list::<U32Single>(2);
+  let head_arr3 = Head::field::<Arr3>(2);
+  let head_tag1 = Head::field::<U32Single>(1);
+
+  let encode_stream = |items: &[u32]| -> Vec<u8> {
+    let list = items.to_vec();
+    both_ways(
+      |cx| list_len::<U32Single, u32, _, _>(&ids, &list, &Whole, cx),
+      |out, cx| write_list::<U32Single, u32, _, _>(&ids, &list, &Whole, out, cx),
+    )
+  };
+  let encode_packed = |items: &[u32]| -> Vec<u8> {
+    let mut out = head_arr3.as_bytes().to_vec();
+    out.extend_from_slice(&bytes(&items.to_vec()));
+    out
+  };
+
+  type ArrDecoded = (Option<u32>, Option<[u32; 3]>);
+  let decode_arr = |wire: &[u8],
+                    policy: DuplicateFieldPolicy,
+                    start_at: usize|
+   -> Result<ArrDecoded, (DecodeErrorKind, usize)> {
+    let ctx = Context::default().with_common(Common::default().with_duplicates(policy));
+    let mut cx = DecodeCx::new(&ctx);
+    let mut other = None::<u32>;
+    let mut slot = Filling::Empty;
+    let mut reader = Reader::new(wire);
+    // Advance past a leading prefix so `start_at` tests non-zero message offsets.
+    for _ in 0..start_at {
+      let _ = reader.array::<1>().unwrap();
+    }
+    read_fields::<1, _, _>(
+      &mut reader,
+      &mut cx,
+      |key| match key.tag() {
+        1 => leaf_form::<U32Single>(key).map(|form| (TestField::F0, form)),
+        2 => list_form::<U32Single>(key).map(|form| (TestField::F1, form)),
+        _ => None,
+      },
+      |field, record| match field {
+        TestField::F0 => record.value::<U32Single, _>(&mut other),
+        TestField::F1 => record.list::<Arr3, U32Single, _, _>(&ids, &mut slot),
+        TestField::F2 => unreachable!(),
+      },
+    )
+    .map_err(|e| (e.kind(), e.offset()))?;
+    let arr = close_container::<[u32; 3], u32, _>(slot, start_at, &mut cx)
+      .map_err(|e| (e.kind(), e.offset()))?;
+    Ok((other, arr))
+  };
+
+  let fewer = DecodeErrorKind::Rejected(Rejected::new("fewer elements than the array holds"));
+
+  // Stream of 2 elements after a preceding field -> `Rejected` at the first element's offset.
+  let mut prefixed_2 = vec![0_u8; 3];
+  prefixed_2.extend_from_slice(head_tag1.as_bytes());
+  prefixed_2.push(7);
+  let first_elem_at = prefixed_2.len();
+  prefixed_2.extend_from_slice(&encode_stream(&[10, 20]));
+  assert_eq!(
+    decode_arr(&prefixed_2, Refuse, 3),
+    Err((fewer, first_elem_at))
+  );
+
+  // Stream of 3 elements -> `Ok([10, 20, 30])`.
+  assert_eq!(
+    decode_arr(&encode_stream(&[10, 20, 30]), Refuse, 0),
+    Ok((None, Some([10, 20, 30])))
+  );
+
+  // Stream of 4 elements -> `CapacityExceeded` at the 4th element's offset.
+  let stream_3 = encode_stream(&[10, 20, 30]);
+  let mut stream_4 = stream_3.clone();
+  stream_4.extend_from_slice(&encode_stream(&[40]));
+  assert_eq!(
+    decode_arr(&stream_4, Refuse, 0),
+    Err((DecodeErrorKind::CapacityExceeded, stream_3.len()))
+  );
+
+  // 3 elements with another field interleaved between them.
+  let mut interleaved = encode_stream(&[10]);
+  interleaved.extend_from_slice(head_tag1.as_bytes());
+  interleaved.push(99);
+  interleaved.extend_from_slice(&encode_stream(&[20, 30]));
+  assert_eq!(
+    decode_arr(&interleaved, Refuse, 0),
+    Ok((Some(99), Some([10, 20, 30])))
+  );
+
+  // `[u32; 0]` streamed 1 element -> `CapacityExceeded` at `begin` (offset 0).
+  {
+    let one_elem = encode_stream(&[1]);
+    let ctx = Context::default();
+    let mut cx = DecodeCx::new(&ctx);
+    let mut slot: Filling<[u32; 0], _> = Filling::Empty;
+    let err = read_fields::<1, _, _>(
+      &mut Reader::new(&one_elem),
+      &mut cx,
+      |key| {
+        list_form::<U32Single>(key)
+          .filter(|_| key.tag() == 2)
+          .map(|form| (At::<0>, form))
+      },
+      |_, record| record.list::<Arr0, U32Single, _, _>(&ids, &mut slot),
+    )
+    .unwrap_err();
+    assert_eq!(
+      (err.kind(), err.offset()),
+      (DecodeErrorKind::CapacityExceeded, 0)
+    );
+  }
+
+  // Short packed record (2 elements) followed by a 3rd streamed element is refused immediately at
+  // the packed record under every policy and is never completed by later records.
+  let mut short_then_elem = encode_packed(&[1, 2]);
+  short_then_elem.extend_from_slice(&encode_stream(&[3]));
+  for policy in [Refuse, LastWins, ProtobufMerge] {
+    assert_eq!(
+      decode_arr(&short_then_elem, policy, 0),
+      Err((fewer, head_arr3.as_bytes().len() + 1))
+    );
+  }
+
+  // Two empty packed records for `[u32; 0]` and `[u8; 0]` (`0b 01 00 0b 01 00`) succeed under
+  // `ProtobufMerge`.
+  {
+    let empty_packed = encode_packed(&[]);
+    let mut two_empty = empty_packed.clone();
+    two_empty.extend_from_slice(&empty_packed);
+    let ctx = Context::default().with_common(Common::default().with_duplicates(ProtobufMerge));
+    let mut cx = DecodeCx::new(&ctx);
+    let mut slot: Filling<[u32; 0], _> = Filling::Empty;
+    read_fields::<1, _, _>(
+      &mut Reader::new(&two_empty),
+      &mut cx,
+      |key| {
+        list_form::<U32Single>(key)
+          .filter(|_| key.tag() == 2)
+          .map(|form| (At::<0>, form))
+      },
+      |_, record| record.list::<Arr0, U32Single, _, _>(&ids, &mut slot),
+    )
+    .unwrap();
+    assert_eq!(
+      close_container::<[u32; 0], u32, _>(slot, 0, &mut cx),
+      Ok(Some([]))
+    );
+
+    type U8Single = Single<u8>;
+    type ArrU8Zero = Single<[u8; 0]>;
+    let u8_ids = StreamIds::list::<U8Single>(1);
+    let two_empty_u8 = [0x0b, 0x01, 0x00, 0x0b, 0x01, 0x00];
+    let mut cx = DecodeCx::new(&ctx);
+    let mut slot: Filling<[u8; 0], _> = Filling::Empty;
+    read_fields::<1, _, _>(
+      &mut Reader::new(&two_empty_u8),
+      &mut cx,
+      |key| {
+        list_form::<U8Single>(key)
+          .filter(|_| key.tag() == 1)
+          .map(|form| (At::<0>, form))
+      },
+      |_, record| record.list::<ArrU8Zero, U8Single, _, _>(&u8_ids, &mut slot),
+    )
+    .unwrap();
+    assert_eq!(
+      close_container::<[u8; 0], u8, _>(slot, 0, &mut cx),
+      Ok(Some([]))
+    );
+  }
+
+  // Whole packed `[1, 2, 3]` followed by an element `4`:
+  // - `Refuse` -> `MixedDelivery`
+  // - `ProtobufMerge` -> `CapacityExceeded` at the element
+  // - `LastWins` -> starts again and is `Rejected` at close unless 3 elements arrive.
+  let whole_3 = encode_packed(&[1, 2, 3]);
+  let mut whole_then_1 = whole_3.clone();
+  whole_then_1.extend_from_slice(&encode_stream(&[4]));
+  assert_eq!(
+    decode_arr(&whole_then_1, Refuse, 0),
+    Err((DecodeErrorKind::MixedDelivery, whole_3.len()))
+  );
+  assert_eq!(
+    decode_arr(&whole_then_1, ProtobufMerge, 0),
+    Err((DecodeErrorKind::CapacityExceeded, whole_3.len()))
+  );
+  assert_eq!(
+    decode_arr(&whole_then_1, LastWins, 0),
+    Err((fewer, whole_3.len()))
+  );
+
+  let mut whole_then_3 = whole_3.clone();
+  whole_then_3.extend_from_slice(&encode_stream(&[4, 5, 6]));
+  assert_eq!(
+    decode_arr(&whole_then_3, LastWins, 0),
+    Ok((None, Some([4, 5, 6])))
+  );
+
+  // Streamed elements `[1, 2]` followed by whole packed `[4, 5, 6]`:
+  // - `Refuse` -> `MixedDelivery`
+  // - `ProtobufMerge` -> `CapacityExceeded` at the packed record
+  // - `LastWins` -> `Ok([4, 5, 6])`.
+  let stream_2 = encode_stream(&[1, 2]);
+  let mut elem_then_whole = stream_2.clone();
+  elem_then_whole.extend_from_slice(&encode_packed(&[4, 5, 6]));
+  assert_eq!(
+    decode_arr(&elem_then_whole, Refuse, 0),
+    Err((DecodeErrorKind::MixedDelivery, stream_2.len()))
+  );
+  assert_eq!(
+    decode_arr(&elem_then_whole, ProtobufMerge, 0),
+    Err((DecodeErrorKind::CapacityExceeded, stream_2.len()))
+  );
+  assert_eq!(
+    decode_arr(&elem_then_whole, LastWins, 0),
+    Ok((None, Some([4, 5, 6])))
+  );
+}
+
+#[test]
+fn whole_and_stream_policies_match_vec_for_every_container() {
+  use crate::{
+    brina::{
+      Reader,
+      field::{At, Filling, Head, close_container, list_form, map_form, read_fields},
+      stream::{StreamIds, list_len, map_len, write_list, write_map},
+    },
+    codec::{Grow, Whole},
+    context::DuplicateFieldPolicy::{self, LastWins, ProtobufMerge, Refuse},
+    marker::{MapMarker, SetMarker},
+    testing::both_ways,
+  };
+
+  type U32Single = Single<u32>;
+  type U32List = Single<Vec<u32>>;
+  type U32Set = SetMarker<<u32 as Encodable<Brina>>::Element>;
+
+  let list_ids = StreamIds::list::<U32Single>(2);
+  let list_head = Head::field::<U32List>(2);
+  let encode_stream_u32 = |items: &[u32]| -> Vec<u8> {
+    let v = items.to_vec();
+    both_ways(
+      |cx| list_len::<U32Single, u32, _, _>(&list_ids, &v, &Whole, cx),
+      |out, cx| write_list::<U32Single, u32, _, _>(&list_ids, &v, &Whole, out, cx),
+    )
+  };
+  let encode_packed_u32 = |items: &[u32]| -> Vec<u8> {
+    let mut out = list_head.as_bytes().to_vec();
+    out.extend_from_slice(&bytes(&items.to_vec()));
+    out
+  };
+
+  let mut whole_then_elem = encode_packed_u32(&[1, 2]);
+  whole_then_elem.extend_from_slice(&encode_stream_u32(&[3]));
+  let mut elem_then_whole = encode_stream_u32(&[1]);
+  elem_then_whole.extend_from_slice(&encode_packed_u32(&[2, 3]));
+
+  fn run_list<M, C>(
+    wire: &[u8],
+    ids: &StreamIds,
+    policy: DuplicateFieldPolicy,
+  ) -> Result<Vec<u32>, (DecodeErrorKind, usize)>
+  where
+    M: Wire<Brina>,
+    C: for<'de> Decode<'de, Brina, M> + for<'a> Grow<'a, Brina, u32> + IntoIterator<Item = u32>,
+  {
+    let ctx = Context::default().with_common(Common::default().with_duplicates(policy));
+    let mut cx = DecodeCx::new(&ctx);
+    let mut slot = Filling::Empty;
+    read_fields::<1, _, _>(
+      &mut Reader::new(wire),
+      &mut cx,
+      |key| {
+        list_form::<U32Single>(key)
+          .filter(|_| key.tag() == 2)
+          .map(|form| (At::<0>, form))
+      },
+      |_, record| record.list::<M, U32Single, _, _>(ids, &mut slot),
+    )
+    .map_err(|e| (e.kind(), e.offset()))?;
+    let got = close_container::<C, u32, _>(slot, 0, &mut cx)
+      .map_err(|e| (e.kind(), e.offset()))?
+      .expect("present");
+    let mut items: Vec<u32> = got.into_iter().collect();
+    items.sort_unstable();
+    Ok(items)
+  }
+
+  fn run_slice_list<C>(
+    wire: &[u8],
+    ids: &StreamIds,
+    policy: DuplicateFieldPolicy,
+  ) -> Result<Vec<u32>, (DecodeErrorKind, usize)>
+  where
+    C: for<'de> Decode<'de, Brina, U32List> + for<'a> Grow<'a, Brina, u32> + AsRef<[u32]>,
+  {
+    let ctx = Context::default().with_common(Common::default().with_duplicates(policy));
+    let mut cx = DecodeCx::new(&ctx);
+    let mut slot = Filling::Empty;
+    read_fields::<1, _, _>(
+      &mut Reader::new(wire),
+      &mut cx,
+      |key| {
+        list_form::<U32Single>(key)
+          .filter(|_| key.tag() == 2)
+          .map(|form| (At::<0>, form))
+      },
+      |_, record| record.list::<U32List, U32Single, _, _>(ids, &mut slot),
+    )
+    .map_err(|e| (e.kind(), e.offset()))?;
+    let got = close_container::<C, u32, _>(slot, 0, &mut cx)
+      .map_err(|e| (e.kind(), e.offset()))?
+      .expect("present");
+    Ok(got.as_ref().to_vec())
+  }
+
+  for wire in [&whole_then_elem, &elem_then_whole] {
+    for policy in [Refuse, LastWins, ProtobufMerge] {
+      let expected = run_list::<U32List, Vec<u32>>(wire, &list_ids, policy);
+      assert_eq!(
+        run_slice_list::<Box<[u32]>>(wire, &list_ids, policy),
+        expected
+      );
+      assert_eq!(
+        run_slice_list::<Rc<[u32]>>(wire, &list_ids, policy),
+        expected
+      );
+      #[cfg(target_has_atomic = "ptr")]
+      assert_eq!(
+        run_slice_list::<Arc<[u32]>>(wire, &list_ids, policy),
+        expected
+      );
+      #[cfg(all(feature = "triomphe_0_1", target_has_atomic = "ptr"))]
+      assert_eq!(
+        run_slice_list::<triomphe_0_1::Arc<[u32]>>(wire, &list_ids, policy),
+        expected
+      );
+      assert_eq!(
+        run_slice_list::<packvec::Vec<u32, packvec::DefaultSize>>(wire, &list_ids, policy),
+        expected
+      );
+      assert_eq!(
+        run_list::<U32Set, std::collections::BTreeSet<u32>>(wire, &list_ids, policy),
+        expected
+      );
+      #[cfg(feature = "std")]
+      assert_eq!(
+        run_list::<U32Set, std::collections::HashSet<u32>>(wire, &list_ids, policy),
+        expected
+      );
+      #[cfg(feature = "smallvec_1")]
+      assert_eq!(
+        run_slice_list::<smallvec_1::SmallVec<[u32; 2]>>(wire, &list_ids, policy),
+        expected
+      );
+      #[cfg(feature = "arrayvec_0_7")]
+      assert_eq!(
+        run_slice_list::<arrayvec_0_7::ArrayVec<u32, 8>>(wire, &list_ids, policy),
+        expected
+      );
+      #[cfg(all(feature = "indexmap_2", feature = "std"))]
+      assert_eq!(
+        run_list::<U32Set, indexmap_2::IndexSet<u32>>(wire, &list_ids, policy),
+        expected
+      );
+    }
+  }
+
+  // `bytes::Bytes` under `u8` list matches `Vec<u8>`.
+  #[cfg(feature = "bytes_1")]
+  {
+    type U8Single = Single<u8>;
+    type U8List = ListMarker<<u8 as Encodable<Brina>>::Element>;
+    let u8_ids = StreamIds::list::<U8Single>(2);
+    let u8_head = Head::field::<U8List>(2);
+    let encode_stream_u8 = |items: &[u8]| -> Vec<u8> {
+      let v = items.to_vec();
+      both_ways(
+        |cx| list_len::<U8Single, u8, _, _>(&u8_ids, &v, &Whole, cx),
+        |out, cx| write_list::<U8Single, u8, _, _>(&u8_ids, &v, &Whole, out, cx),
+      )
+    };
+    let encode_packed_u8 = |items: &[u8]| -> Vec<u8> {
+      let mut out = u8_head.as_bytes().to_vec();
+      out.extend_from_slice(&written::<U8List, Vec<u8>>(&items.to_vec()));
+      out
+    };
+    let mut u8_wte = encode_packed_u8(&[1, 2]);
+    u8_wte.extend_from_slice(&encode_stream_u8(&[3]));
+    let mut u8_etw = encode_stream_u8(&[1]);
+    u8_etw.extend_from_slice(&encode_packed_u8(&[2, 3]));
+
+    for wire in [&u8_wte, &u8_etw] {
+      for policy in [Refuse, LastWins, ProtobufMerge] {
+        let run_u8 = |as_bytes: bool| -> Result<Vec<u8>, (DecodeErrorKind, usize)> {
+          let ctx = Context::default().with_common(Common::default().with_duplicates(policy));
+          let mut cx = DecodeCx::new(&ctx);
+          if as_bytes {
+            let mut slot = Filling::Empty;
+            read_fields::<1, _, _>(
+              &mut Reader::new(wire),
+              &mut cx,
+              |key| {
+                list_form::<U8Single>(key)
+                  .filter(|_| key.tag() == 2)
+                  .map(|form| (At::<0>, form))
+              },
+              |_, record| record.list::<U8List, U8Single, _, _>(&u8_ids, &mut slot),
+            )
+            .map_err(|e| (e.kind(), e.offset()))?;
+            Ok(
+              close_container::<bytes_1::Bytes, u8, _>(slot, 0, &mut cx)
+                .map_err(|e| (e.kind(), e.offset()))?
+                .unwrap()
+                .to_vec(),
+            )
+          } else {
+            let mut slot = Filling::Empty;
+            read_fields::<1, _, _>(
+              &mut Reader::new(wire),
+              &mut cx,
+              |key| {
+                list_form::<U8Single>(key)
+                  .filter(|_| key.tag() == 2)
+                  .map(|form| (At::<0>, form))
+              },
+              |_, record| record.list::<U8List, U8Single, _, _>(&u8_ids, &mut slot),
+            )
+            .map_err(|e| (e.kind(), e.offset()))?;
+            Ok(
+              close_container::<Vec<u8>, u8, _>(slot, 0, &mut cx)
+                .map_err(|e| (e.kind(), e.offset()))?
+                .unwrap(),
+            )
+          }
+        };
+        assert_eq!(run_u8(true), run_u8(false));
+      }
+    }
+  }
+
+  // Maps: whole map + streamed entry, and streamed entry + whole map, under all 3 policies.
+  type U32Map = MapMarker<<u32 as Encodable<Brina>>::Element, <u32 as Encodable<Brina>>::Element>;
+  let map_ids = StreamIds::map(2);
+  let map_head = Head::field::<U32Map>(2);
+  let encode_map_stream = |entries: &[(u32, u32)]| -> Vec<u8> {
+    let map: std::collections::BTreeMap<u32, u32> = entries.iter().copied().collect();
+    both_ways(
+      |cx| map_len::<U32Single, U32Single, u32, u32, _, _>(&map_ids, &map, &Whole, cx),
+      |out, cx| write_map::<U32Single, U32Single, u32, u32, _, _>(&map_ids, &map, &Whole, out, cx),
+    )
+  };
+  let encode_map_packed = |entries: &[(u32, u32)]| -> Vec<u8> {
+    let map: std::collections::BTreeMap<u32, u32> = entries.iter().copied().collect();
+    let mut out = map_head.as_bytes().to_vec();
+    out.extend_from_slice(&bytes(&map));
+    out
+  };
+  let mut map_wte = encode_map_packed(&[(1, 10), (2, 20)]);
+  map_wte.extend_from_slice(&encode_map_stream(&[(3, 30)]));
+  let mut map_etw = encode_map_stream(&[(1, 10)]);
+  map_etw.extend_from_slice(&encode_map_packed(&[(2, 20), (3, 30)]));
+
+  fn run_map<C>(
+    wire: &[u8],
+    ids: &StreamIds,
+    policy: DuplicateFieldPolicy,
+  ) -> Result<Vec<(u32, u32)>, (DecodeErrorKind, usize)>
+  where
+    C: for<'de> Decode<'de, Brina, U32Map>
+      + for<'a> Grow<'a, Brina, (u32, u32)>
+      + IntoIterator<Item = (u32, u32)>,
+  {
+    let ctx = Context::default().with_common(Common::default().with_duplicates(policy));
+    let mut cx = DecodeCx::new(&ctx);
+    let mut slot = Filling::Empty;
+    read_fields::<1, _, _>(
+      &mut Reader::new(wire),
+      &mut cx,
+      |key| {
+        map_form(key)
+          .filter(|_| key.tag() == 2)
+          .map(|form| (At::<0>, form))
+      },
+      |_, record| record.map::<U32Map, U32Single, U32Single, _, _, _>(ids, &mut slot),
+    )
+    .map_err(|e| (e.kind(), e.offset()))?;
+    let mut got: Vec<(u32, u32)> = close_container::<C, (u32, u32), _>(slot, 0, &mut cx)
+      .map_err(|e| (e.kind(), e.offset()))?
+      .unwrap()
+      .into_iter()
+      .collect();
+    got.sort_unstable();
+    Ok(got)
+  }
+
+  for (wire, last_expected) in [
+    (&map_wte, vec![(3, 30)]),
+    (&map_etw, vec![(2, 20), (3, 30)]),
+  ] {
+    for (policy, want_ok) in [
+      (Refuse, None),
+      (LastWins, Some(last_expected.clone())),
+      (ProtobufMerge, Some(vec![(1, 10), (2, 20), (3, 30)])),
+    ] {
+      let btree = run_map::<std::collections::BTreeMap<u32, u32>>(wire, &map_ids, policy);
+      match &want_ok {
+        Some(expected) => assert_eq!(btree.as_ref().unwrap(), expected),
+        None => assert_eq!(
+          btree.as_ref().unwrap_err().0,
+          DecodeErrorKind::MixedDelivery
+        ),
+      }
+      #[cfg(feature = "std")]
+      assert_eq!(
+        run_map::<std::collections::HashMap<u32, u32>>(wire, &map_ids, policy),
+        btree
+      );
+      #[cfg(all(feature = "indexmap_2", feature = "std"))]
+      assert_eq!(
+        run_map::<indexmap_2::IndexMap<u32, u32>>(wire, &map_ids, policy),
+        btree
+      );
+    }
+  }
+}
+
+#[cfg(target_has_atomic = "ptr")]
+#[test]
+fn untouched_arc_close_ordering_presence_and_selectors() {
+  use vitrina::Presence;
+
+  use crate::{
+    brina::{
+      Reader,
+      field::{
+        At, Filling, Head, close_container, close_list_partial_ref, close_presence_container,
+        finish_container, finish_field, leaf_form, list_form, read_fields, require_container,
+        require_field, with_null,
+      },
+      stream::{StreamIds, list_len, write_list},
+    },
+    codec::Whole,
+    context::DuplicateFieldPolicy::{LastWins, ProtobufMerge, Refuse},
+    testing::both_ways,
+  };
+
+  type U32Single = Single<u32>;
+  type U32List = Single<Arc<[u32]>>;
+  type Arr3 = Single<[u32; 3]>;
+
+  let id_head = Head::field::<U32Single>(1);
+  let items_ids = StreamIds::list::<U32Single>(2);
+  let arr_ids = StreamIds::list::<U32Single>(3);
+  let extra_head = Head::field::<U32Single>(4);
+
+  let stream_u32 = |ids: &StreamIds, vals: &[u32]| -> Vec<u8> {
+    let list = vals.to_vec();
+    both_ways(
+      |cx| list_len::<U32Single, u32, _, _>(ids, &list, &Whole, cx),
+      |out, cx| write_list::<U32Single, u32, _, _>(ids, &list, &Whole, out, cx),
+    )
+  };
+
+  // 1. Merging a body that touches only another field leaves `Arc<[u32]>` at the same address.
+  {
+    let initial = Arc::<[u32]>::from([10, 20, 30]);
+    let saved = Arc::clone(&initial);
+    let mut id_slot = Some(1_u32);
+    let mut items_slot = Filling::Whole(initial);
+    let mut body = id_head.as_bytes().to_vec();
+    body.push(42);
+    let ctx = Context::default().with_common(Common::default().with_duplicates(ProtobufMerge));
+    let mut cx = DecodeCx::new(&ctx);
+    read_fields::<1, _, _>(
+      &mut Reader::new(&body),
+      &mut cx,
+      |key| match key.tag() {
+        1 => leaf_form::<U32Single>(key).map(|form| (TestField::F0, form)),
+        2 => list_form::<U32Single>(key).map(|form| (TestField::F1, form)),
+        _ => None,
+      },
+      |field, record| match field {
+        TestField::F0 => record.value::<U32Single, _>(&mut id_slot),
+        TestField::F1 => record.list::<U32List, U32Single, _, _>(&items_ids, &mut items_slot),
+        TestField::F2 => unreachable!(),
+      },
+    )
+    .unwrap();
+    let id = finish_field::<U32Single, _, _>(id_slot, "M.id", 0, &mut cx).unwrap();
+    let items = finish_container::<U32List, _, _, _>(items_slot, "M.items", 0, &mut cx).unwrap();
+    assert_eq!(id, 42);
+    assert!(Arc::ptr_eq(&saved, &items));
+  }
+
+  // 2. Stream into `Arc<[u32]>` under a limit that fits the growing `Vec` (16 B) but not the
+  // final `Arc<[u32]>` block: alone -> `MemoryLimit` at the first element's offset, with a
+  // malformed record behind -> malformed record error wins, with a required field missing ->
+  // `MissingField` wins at message start.
+  {
+    let vec_bytes = 4 * size_of::<u32>();
+    let arc_block = crate::limits::header_and_items::<[usize; 2], u32>(4, 0).unwrap();
+    let limit = vec_bytes + arc_block - 1;
+    let ctx = Context::default()
+      .with_common(Common::default().with_limits(Limits::DEFAULT.with_element_memory(limit)));
+
+    let decode_msg = |wire: &[u8], start_at: usize| -> Result<(u32, Arc<[u32]>), DecodeError> {
+      let mut cx = DecodeCx::new(&ctx);
+      let mut reader = Reader::new(wire);
+      for _ in 0..start_at {
+        let _ = reader.array::<1>().unwrap();
+      }
+      let mut id = None::<u32>;
+      let mut items = Filling::Empty;
+      let mut extra = None::<u32>;
+      read_fields::<1, _, _>(
+        &mut reader,
+        &mut cx,
+        |key| match key.tag() {
+          1 => leaf_form::<U32Single>(key).map(|form| (TestField::F0, form)),
+          2 => list_form::<U32Single>(key).map(|form| (TestField::F1, form)),
+          4 => leaf_form::<U32Single>(key).map(|form| (TestField::F2, form)),
+          _ => None,
+        },
+        |field, record| match field {
+          TestField::F0 => record.value::<U32Single, _>(&mut id),
+          TestField::F1 => record.list::<U32List, U32Single, _, _>(&items_ids, &mut items),
+          TestField::F2 => record.value::<U32Single, _>(&mut extra),
+        },
+      )?;
+      require_field::<U32Single, _>(&id, "M.id", start_at)?;
+      require_container::<U32List, _, _>(&items, "M.items", start_at)?;
+      let id = finish_field::<U32Single, _, _>(id, "M.id", start_at, &mut cx)?;
+      let items = finish_container::<U32List, _, _, _>(items, "M.items", start_at, &mut cx)?;
+      Ok((id, items))
+    };
+
+    let start_at = 2;
+    let stream_4 = stream_u32(&items_ids, &[1, 2, 3, 4]);
+
+    // Alone (with required `id` present): `MemoryLimit` at the record where the slot began to grow.
+    let mut alone = vec![0_u8; start_at];
+    alone.extend_from_slice(id_head.as_bytes());
+    alone.push(7);
+    let stream_at = alone.len();
+    alone.extend_from_slice(&stream_4);
+    assert_eq!(
+      decode_msg(&alone, start_at),
+      Err(DecodeError::new(DecodeErrorKind::MemoryLimit, stream_at))
+    );
+
+    // With a malformed record behind the stream (overlong varint on tag 4): frame error wins.
+    let mut malformed = alone.clone();
+    malformed.extend_from_slice(extra_head.as_bytes());
+    let bad_at = malformed.len();
+    malformed.extend_from_slice(&[0x81, 0x00]);
+    assert_eq!(
+      decode_msg(&malformed, start_at),
+      Err(DecodeError::new(DecodeErrorKind::OverlongVarint, bad_at))
+    );
+
+    // With required field `id` missing: `MissingField` wins over `MemoryLimit` at `start_at`.
+    let mut missing_id = vec![0_u8; start_at];
+    missing_id.extend_from_slice(&stream_4);
+    assert_eq!(
+      decode_msg(&missing_id, start_at),
+      Err(DecodeError::new(
+        DecodeErrorKind::MissingField("M.id"),
+        start_at
+      ))
+    );
+  }
+
+  // 3. Three-state list (`Presence<Filling<...>>`): elements -> Null -> elements under all 3
+  // policies, for both `Vec<u32>` and `Arc<[u32]>`.
+  {
+    let null_record = Head::null(2).as_bytes().to_vec();
+
+    let elem_1 = stream_u32(&items_ids, &[1, 2]);
+    let elem_2 = stream_u32(&items_ids, &[3, 4]);
+    let mut e_n_e = elem_1.clone();
+    let null_at = e_n_e.len();
+    e_n_e.extend_from_slice(&null_record);
+    e_n_e.extend_from_slice(&elem_2);
+
+    let mut e_n = elem_1.clone();
+    e_n.extend_from_slice(&null_record);
+
+    fn read_presence<C>(
+      wire: &[u8],
+      ids: &StreamIds,
+      policy: crate::context::DuplicateFieldPolicy,
+    ) -> Result<Presence<Vec<u32>>, DecodeError>
+    where
+      C: for<'de> Decode<'de, Brina, U32List> + for<'a> Grow<'a, Brina, u32> + AsRef<[u32]>,
+    {
+      let ctx = Context::default().with_common(Common::default().with_duplicates(policy));
+      let mut cx = DecodeCx::new(&ctx);
+      let mut slot = Presence::Absent;
+      read_fields::<1, _, _>(
+        &mut Reader::new(wire),
+        &mut cx,
+        |key| {
+          (key.tag() == 2)
+            .then(|| with_null(key, list_form::<U32Single>(key)))
+            .flatten()
+            .map(|form| (At::<0>, form))
+        },
+        |_, record| record.presence_list::<U32List, U32Single, _, _>(ids, &mut slot),
+      )?;
+      let closed = close_presence_container::<C, u32, _>(slot, 0, &mut cx)?;
+      Ok(match closed {
+        Presence::Absent => Presence::Absent,
+        Presence::Null => Presence::Null,
+        Presence::Value(v) => Presence::Value(v.as_ref().to_vec()),
+      })
+    }
+
+    for run in [read_presence::<Vec<u32>>, read_presence::<Arc<[u32]>>] {
+      assert_eq!(
+        run(&e_n_e, &items_ids, Refuse),
+        Err(DecodeError::new(DecodeErrorKind::DuplicateField, null_at))
+      );
+      assert_eq!(
+        run(&e_n_e, &items_ids, LastWins),
+        Ok(Presence::Value(vec![3, 4]))
+      );
+      assert_eq!(
+        run(&e_n_e, &items_ids, ProtobufMerge),
+        Ok(Presence::Value(vec![3, 4]))
+      );
+      assert_eq!(run(&e_n, &items_ids, LastWins), Ok(Presence::Null));
+      assert_eq!(run(&e_n, &items_ids, ProtobufMerge), Ok(Presence::Null));
+    }
+  }
+
+  // 4. Through a selector: streamed `Arc<[u32]>` and `[u32; 3]` in a partial message, owned and
+  // borrowed.
+  {
+    crate::message_selector! {
+      /// Selector for a partial message with streamed `Arc<[u32]>` and `[u32; 3]`.
+      Sel [] SelIndex 1 {
+        items want_items set_items: () = Items 0,
+        arr want_arr set_arr: () = Arr 1,
+      }
+    }
+
+    let mut wire = stream_u32(&items_ids, &[10, 20]);
+    wire.extend_from_slice(&stream_u32(&arr_ids, &[1, 2]));
+    wire.extend_from_slice(&stream_u32(&items_ids, &[30]));
+    wire.extend_from_slice(&stream_u32(&arr_ids, &[3]));
+
+    type PartialOwned = (Option<Arc<[u32]>>, Option<[u32; 3]>);
+    let decode_partial_owned = |sel: &Sel, wire: &[u8]| -> Result<PartialOwned, DecodeError> {
+      let ctx = Context::default();
+      let mut cx = DecodeCx::new(&ctx);
+      let mut items = Filling::Empty;
+      let mut arr = Filling::Empty;
+      read_fields::<1, _, _>(
+        &mut Reader::new(wire),
+        &mut cx,
+        |key| match key.tag() {
+          2 => list_form::<U32Single>(key).map(|form| (SelIndex::Items, form)),
+          3 => list_form::<U32Single>(key).map(|form| (SelIndex::Arr, form)),
+          _ => None,
+        },
+        |field, record| match field {
+          SelIndex::Items => record.list_through::<U32List, U32Single, _, _>(
+            &items_ids,
+            &mut items,
+            sel.want_items(),
+          ),
+          SelIndex::Arr => {
+            record.list_through::<Arr3, U32Single, _, _>(&arr_ids, &mut arr, sel.want_arr())
+          }
+        },
+      )?;
+      let items = close_container::<Arc<[u32]>, u32, _>(items, 0, &mut cx)?;
+      let arr = close_container::<[u32; 3], u32, _>(arr, 0, &mut cx)?;
+      Ok((items, arr))
+    };
+
+    type PartialBorrowed = (Option<Vec<u32>>, Option<Vec<u32>>);
+    let decode_partial_borrowed =
+      |sel: &Sel, wire: &[u8]| -> Result<PartialBorrowed, DecodeError> {
+        let ctx = Context::default();
+        let mut cx = DecodeCx::new(&ctx);
+        let mut items = Filling::Empty;
+        let mut arr = Filling::Empty;
+        read_fields::<1, _, _>(
+          &mut Reader::new(wire),
+          &mut cx,
+          |key| match key.tag() {
+            2 => list_form::<U32Single>(key).map(|form| (SelIndex::Items, form)),
+            3 => list_form::<U32Single>(key).map(|form| (SelIndex::Arr, form)),
+            _ => None,
+          },
+          |field, record| match field {
+            SelIndex::Items => {
+              record.list_ref_through::<Arc<[u32]>, u32>(&items_ids, &mut items, sel.want_items())
+            }
+            SelIndex::Arr => {
+              record.list_ref_through::<[u32; 3], u32>(&arr_ids, &mut arr, sel.want_arr())
+            }
+          },
+        )?;
+        let items = close_list_partial_ref::<Arc<[u32]>, u32, _>(items, 0, &mut cx)?;
+        let arr = close_list_partial_ref::<[u32; 3], u32, _>(arr, 0, &mut cx)?;
+        Ok((
+          items.map(|v| v.to_vec().unwrap()),
+          arr.map(|v| v.to_vec().unwrap()),
+        ))
+      };
+
+    let all = Sel::ALL;
+    let only_items = Sel::of(&[SelIndex::Items]);
+    let only_arr = Sel::of(&[SelIndex::Arr]);
+
+    assert_eq!(
+      decode_partial_owned(&all, &wire).unwrap(),
+      (Some(Arc::from([10, 20, 30])), Some([1, 2, 3]))
+    );
+    assert_eq!(
+      decode_partial_borrowed(&all, &wire).unwrap(),
+      (Some(vec![10, 20, 30]), Some(vec![1, 2, 3]))
+    );
+
+    assert_eq!(
+      decode_partial_owned(&only_items, &wire).unwrap(),
+      (Some(Arc::from([10, 20, 30])), None)
+    );
+    assert_eq!(
+      decode_partial_borrowed(&only_items, &wire).unwrap(),
+      (Some(vec![10, 20, 30]), None)
+    );
+
+    assert_eq!(
+      decode_partial_owned(&only_arr, &wire).unwrap(),
+      (None, Some([1, 2, 3]))
+    );
+    assert_eq!(
+      decode_partial_borrowed(&only_arr, &wire).unwrap(),
+      (None, Some(vec![1, 2, 3]))
+    );
+
+    // Unselected `[u32; 3]` with only 2 elements on the wire is skipped cleanly and not closed.
+    let mut short_arr_wire = stream_u32(&items_ids, &[10, 20]);
+    short_arr_wire.extend_from_slice(&stream_u32(&arr_ids, &[1, 2]));
+    assert_eq!(
+      decode_partial_owned(&only_items, &short_arr_wire).unwrap(),
+      (Some(Arc::from([10, 20])), None)
+    );
+    assert_eq!(
+      decode_partial_borrowed(&only_items, &short_arr_wire).unwrap(),
+      (Some(vec![10, 20]), None)
+    );
+  }
+}
+
+#[cfg(target_has_atomic = "ptr")]
+#[test]
+fn packvec_join_and_stream_keep_header_room() {
+  use packvec::DefaultSize;
+
+  use crate::{
+    brina::{
+      Reader,
+      field::{At, Filling, Head, close_container, list_form, read_fields},
+      stream::{StreamIds, list_len, write_list},
+    },
+    codec::Whole,
+    context::DuplicateFieldPolicy,
+    marker::ListMarker,
+    testing::both_ways,
+  };
+
+  type U8Single = Single<u8>;
+  type U8List = ListMarker<<u8 as Encodable<Brina>>::Element>;
+  type Pv = packvec::Vec<u8, DefaultSize>;
+
+  let ids = StreamIds::list::<U8Single>(2);
+  let head = Head::field::<U8List>(2);
+  let with_limit = |limit: usize| -> Context {
+    Context::default().with_common(
+      Common::default()
+        .with_limits(Limits::DEFAULT.with_element_memory(limit))
+        .with_duplicates(DuplicateFieldPolicy::ProtobufMerge),
+    )
+  };
+
+  // Header room for `u8` with `Global`: 4 pointer-sized fields plus alignment padding.
+  let header_bytes = 4 * size_of::<usize>() + (align_of::<usize>() - 1);
+  let one_packed_cost = 1 + header_bytes;
+
+  // Two packed records of one `u8` under `ProtobufMerge` charge only the two packed decodes
+  // (80 bytes on 64-bit) because `join` keeps header room and `close` neither charges nor moves.
+  let mut two_packed = Vec::new();
+  for byte in [7_u8, 9] {
+    two_packed.extend_from_slice(head.as_bytes());
+    two_packed.extend_from_slice(&written::<U8List, Vec<u8>>(&vec![byte]));
+  }
+  let run = |wire: &[u8], limit: usize| -> Result<Pv, DecodeError> {
+    let ctx = with_limit(limit);
+    let mut cx = DecodeCx::new(&ctx);
+    let mut slot = Filling::Empty;
+    read_fields::<1, _, _>(
+      &mut Reader::new(wire),
+      &mut cx,
+      |key| {
+        list_form::<U8Single>(key)
+          .filter(|_| key.tag() == 2)
+          .map(|form| (At::<0>, form))
+      },
+      |_, record| record.list::<U8List, U8Single, _, _>(&ids, &mut slot),
+    )?;
+    Ok(close_container::<Pv, u8, _>(slot, 0, &mut cx)?.expect("present"))
+  };
+
+  let two_cost = 2 * one_packed_cost;
+  assert_eq!(run(&two_packed, two_cost).unwrap().as_slice(), &[7, 9]);
+  assert_eq!(
+    run(&two_packed, two_cost - 1).unwrap_err().kind(),
+    DecodeErrorKind::MemoryLimit
+  );
+
+  // Streaming elements keeps header room during `begin` and `grow`, so `close` charges nothing.
+  let stream_one = both_ways(
+    |cx| list_len::<U8Single, u8, _, _>(&ids, &vec![7_u8], &Whole, cx),
+    |out, cx| write_list::<U8Single, u8, _, _>(&ids, &vec![7_u8], &Whole, out, cx),
+  );
+  assert_eq!(run(&stream_one, one_packed_cost).unwrap().as_slice(), &[7]);
+  assert_eq!(
+    run(&stream_one, one_packed_cost - 1).unwrap_err().kind(),
+    DecodeErrorKind::MemoryLimit
+  );
+
+  let stream_two = both_ways(
+    |cx| list_len::<U8Single, u8, _, _>(&ids, &vec![7_u8, 9], &Whole, cx),
+    |out, cx| write_list::<U8Single, u8, _, _>(&ids, &vec![7_u8, 9], &Whole, out, cx),
+  );
+  assert_eq!(
+    run(&stream_two, one_packed_cost + 1).unwrap().as_slice(),
+    &[7, 9]
+  );
+  assert_eq!(
+    run(&stream_two, one_packed_cost).unwrap_err().kind(),
+    DecodeErrorKind::MemoryLimit
+  );
+}
+
+#[test]
+fn close_error_offset_array() {
+  use crate::{
+    brina::{
+      Reader,
+      field::{Filling, Head, close_container, leaf_form, list_form, read_fields},
+      stream::{StreamIds, list_len, write_list},
+    },
+    codec::Whole,
+    context::DuplicateFieldPolicy::{self, LastWins, Refuse},
+    testing::both_ways,
+  };
+
+  type U32Single = Single<u32>;
+  type Arr3 = Single<[u32; 3]>;
+
+  let id_head = Head::field::<U32Single>(1);
+  let ids = StreamIds::list::<U32Single>(2);
+  let fewer = DecodeErrorKind::Rejected(Rejected::new("fewer elements than the array holds"));
+
+  let encode_stream = |vals: &[u32]| -> Vec<u8> {
+    let list = vals.to_vec();
+    both_ways(
+      |cx| list_len::<U32Single, u32, _, _>(&ids, &list, &Whole, cx),
+      |out, cx| write_list::<U32Single, u32, _, _>(&ids, &list, &Whole, out, cx),
+    )
+  };
+  let encode_packed = |vals: &[u32; 3]| -> Vec<u8> {
+    let mut out = ids.packed().as_bytes().to_vec();
+    out.extend_from_slice(&written::<Arr3, [u32; 3]>(vals));
+    out
+  };
+  let decode = |wire: &[u8], policy: DuplicateFieldPolicy| -> Result<[u32; 3], DecodeError> {
+    let ctx = Context::default().with_common(Common::default().with_duplicates(policy));
+    let mut cx = DecodeCx::new(&ctx);
+    let mut id = None::<u32>;
+    let mut slot = Filling::Empty;
+    read_fields::<1, _, _>(
+      &mut Reader::new(wire),
+      &mut cx,
+      |key| match key.tag() {
+        1 => leaf_form::<U32Single>(key).map(|form| (TestField::F0, form)),
+        2 => list_form::<U32Single>(key).map(|form| (TestField::F1, form)),
+        _ => None,
+      },
+      |field, record| match field {
+        TestField::F0 => record.value::<U32Single, _>(&mut id),
+        TestField::F1 => record.list::<Arr3, U32Single, _, _>(&ids, &mut slot),
+        TestField::F2 => unreachable!(),
+      },
+    )?;
+    Ok(close_container::<[u32; 3], u32, _>(slot, 0, &mut cx)?.expect("present"))
+  };
+
+  // Preceding field followed by 2 streamed elements: `Rejected` points to the first element.
+  let mut wire = id_head.as_bytes().to_vec();
+  wire.push(7);
+  let first_at = wire.len();
+  wire.extend_from_slice(&encode_stream(&[10, 20]));
+  assert_eq!(
+    decode(&wire, Refuse),
+    Err(DecodeError::new(fewer, first_at))
+  );
+
+  // Preceding field + packed `[1, 2, 3]` replaced under `LastWins` by 2 streamed elements:
+  // `Rejected` points to the first element of the replacement stream.
+  let mut wire = id_head.as_bytes().to_vec();
+  wire.push(7);
+  wire.extend_from_slice(&encode_packed(&[1, 2, 3]));
+  let restart_at = wire.len();
+  wire.extend_from_slice(&encode_stream(&[4, 5]));
+  assert_eq!(
+    decode(&wire, LastWins),
+    Err(DecodeError::new(fewer, restart_at))
+  );
+}
+
+#[test]
+fn close_error_offset_boxed_slice() {
+  use crate::{
+    brina::{
+      Reader,
+      field::{Filling, Head, close_container, leaf_form, list_form, read_fields},
+      stream::{StreamIds, list_len, write_list},
+    },
+    codec::Whole,
+    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
+    testing::both_ways,
+  };
+
+  type U32Single = Single<u32>;
+  type BoxList = Single<Box<[u32]>>;
+
+  let id_head = Head::field::<U32Single>(1);
+  let ids = StreamIds::list::<U32Single>(2);
+  let encode_stream = |vals: &[u32]| -> Vec<u8> {
+    let list = vals.to_vec();
+    both_ways(
+      |cx| list_len::<U32Single, u32, _, _>(&ids, &list, &Whole, cx),
+      |out, cx| write_list::<U32Single, u32, _, _>(&ids, &list, &Whole, out, cx),
+    )
+  };
+  let decode =
+    |wire: &[u8], policy: DuplicateFieldPolicy, limit: usize| -> Result<Box<[u32]>, DecodeError> {
+      let ctx = Context::default().with_common(
+        Common::default()
+          .with_duplicates(policy)
+          .with_limits(Limits::DEFAULT.with_element_memory(limit)),
+      );
+      let mut cx = DecodeCx::new(&ctx);
+      let mut id = None::<u32>;
+      let mut slot = Filling::Empty;
+      read_fields::<1, _, _>(
+        &mut Reader::new(wire),
+        &mut cx,
+        |key| match key.tag() {
+          1 => leaf_form::<U32Single>(key).map(|form| (TestField::F0, form)),
+          2 => list_form::<U32Single>(key).map(|form| (TestField::F1, form)),
+          _ => None,
+        },
+        |field, record| match field {
+          TestField::F0 => record.value::<U32Single, _>(&mut id),
+          TestField::F1 => record.list::<BoxList, U32Single, _, _>(&ids, &mut slot),
+          TestField::F2 => unreachable!(),
+        },
+      )?;
+      Ok(close_container::<Box<[u32]>, u32, _>(slot, 0, &mut cx)?.expect("present"))
+    };
+
+  // Streamed: `begin` allocates cap=4 (16 B), `grow` stays within cap=4, `close` charges 2*4=8 B
+  // to shrink to exact length; refusal names the first element's offset.
+  let mut wire = id_head.as_bytes().to_vec();
+  wire.push(7);
+  let first_at = wire.len();
+  wire.extend_from_slice(&encode_stream(&[1, 2]));
+  let exact = 4 * size_of::<u32>() + 2 * size_of::<u32>();
+  assert_eq!(
+    decode(&wire, Refuse, exact - 1),
+    Err(DecodeError::new(DecodeErrorKind::MemoryLimit, first_at))
+  );
+  assert_eq!(&*decode(&wire, Refuse, exact).unwrap(), &[1, 2]);
+
+  // Resumed: packed `[1]` (4 B) -> element `2` resumes & grows cap 1->4 (+16 B) -> element `3`
+  // fits -> `close` charges 3*4=12 B; refusal names the `resume` record's offset, not the 3rd.
+  let mut wire = id_head.as_bytes().to_vec();
+  wire.push(7);
+  wire.extend_from_slice(ids.packed().as_bytes());
+  wire.extend_from_slice(&written::<BoxList, Box<[u32]>>(&Box::from([1_u32])));
+  let resume_at = wire.len();
+  wire.extend_from_slice(&encode_stream(&[2, 3]));
+  let exact = (1 + 4 + 3) * size_of::<u32>();
+  assert_eq!(
+    decode(&wire, ProtobufMerge, exact - 1),
+    Err(DecodeError::new(DecodeErrorKind::MemoryLimit, resume_at))
+  );
+  assert_eq!(&*decode(&wire, ProtobufMerge, exact).unwrap(), &[1, 2, 3]);
+}
+
+#[test]
+fn close_error_offset_rc_slice() {
+  use crate::{
+    brina::{
+      Reader,
+      field::{Filling, Head, close_container, leaf_form, list_form, read_fields},
+      stream::{StreamIds, list_len, write_list},
+    },
+    codec::Whole,
+    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
+    testing::both_ways,
+  };
+
+  type U32Single = Single<u32>;
+  type RcList = Single<Rc<[u32]>>;
+
+  let id_head = Head::field::<U32Single>(1);
+  let ids = StreamIds::list::<U32Single>(2);
+  let encode_stream = |vals: &[u32]| -> Vec<u8> {
+    let list = vals.to_vec();
+    both_ways(
+      |cx| list_len::<U32Single, u32, _, _>(&ids, &list, &Whole, cx),
+      |out, cx| write_list::<U32Single, u32, _, _>(&ids, &list, &Whole, out, cx),
+    )
+  };
+  let decode =
+    |wire: &[u8], policy: DuplicateFieldPolicy, limit: usize| -> Result<Rc<[u32]>, DecodeError> {
+      let ctx = Context::default().with_common(
+        Common::default()
+          .with_duplicates(policy)
+          .with_limits(Limits::DEFAULT.with_element_memory(limit)),
+      );
+      let mut cx = DecodeCx::new(&ctx);
+      let mut id = None::<u32>;
+      let mut slot = Filling::Empty;
+      read_fields::<1, _, _>(
+        &mut Reader::new(wire),
+        &mut cx,
+        |key| match key.tag() {
+          1 => leaf_form::<U32Single>(key).map(|form| (TestField::F0, form)),
+          2 => list_form::<U32Single>(key).map(|form| (TestField::F1, form)),
+          _ => None,
+        },
+        |field, record| match field {
+          TestField::F0 => record.value::<U32Single, _>(&mut id),
+          TestField::F1 => record.list::<RcList, U32Single, _, _>(&ids, &mut slot),
+          TestField::F2 => unreachable!(),
+        },
+      )?;
+      Ok(close_container::<Rc<[u32]>, u32, _>(slot, 0, &mut cx)?.expect("present"))
+    };
+
+  // Streamed: `begin` + `grow` take 16 B (`Vec` cap=4); `close` charges the `Rc<[u32]>` block.
+  let mut wire = id_head.as_bytes().to_vec();
+  wire.push(7);
+  let first_at = wire.len();
+  wire.extend_from_slice(&encode_stream(&[1, 2]));
+  let block_2 = crate::limits::header_and_items::<[usize; 2], u32>(2, 0).unwrap();
+  let exact = 4 * size_of::<u32>() + block_2;
+  assert_eq!(
+    decode(&wire, Refuse, exact - 1),
+    Err(DecodeError::new(DecodeErrorKind::MemoryLimit, first_at))
+  );
+  assert_eq!(&*decode(&wire, Refuse, exact).unwrap(), &[1, 2]);
+
+  // Resumed: packed `[1]` + element `2` (resume 4 B + grow cap 1->4 16 B) + element `3` (0 B) +
+  // `close` block; refusal at `close` names `resume_at`, not the 3rd element.
+  let mut wire = id_head.as_bytes().to_vec();
+  wire.push(7);
+  wire.extend_from_slice(ids.packed().as_bytes());
+  wire.extend_from_slice(&written::<RcList, Rc<[u32]>>(&Rc::from([1_u32])));
+  let resume_at = wire.len();
+  wire.extend_from_slice(&encode_stream(&[2, 3]));
+  let packed_1 =
+    size_of::<u32>() + crate::limits::header_and_items::<[usize; 2], u32>(1, 0).unwrap();
+  let block_3 = crate::limits::header_and_items::<[usize; 2], u32>(3, 0).unwrap();
+  let exact = packed_1 + 5 * size_of::<u32>() + block_3;
+  assert_eq!(
+    decode(&wire, ProtobufMerge, exact - 1),
+    Err(DecodeError::new(DecodeErrorKind::MemoryLimit, resume_at))
+  );
+  assert_eq!(&*decode(&wire, ProtobufMerge, exact).unwrap(), &[1, 2, 3]);
+}
+
+#[cfg(target_has_atomic = "ptr")]
+#[test]
+fn close_error_offset_arc_slice() {
+  use crate::{
+    brina::{
+      Reader,
+      field::{Filling, Head, close_container, leaf_form, list_form, read_fields},
+      stream::{StreamIds, list_len, write_list},
+    },
+    codec::Whole,
+    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
+    testing::both_ways,
+  };
+
+  type U32Single = Single<u32>;
+  type ArcList = Single<Arc<[u32]>>;
+
+  let id_head = Head::field::<U32Single>(1);
+  let ids = StreamIds::list::<U32Single>(2);
+  let encode_stream = |vals: &[u32]| -> Vec<u8> {
+    let list = vals.to_vec();
+    both_ways(
+      |cx| list_len::<U32Single, u32, _, _>(&ids, &list, &Whole, cx),
+      |out, cx| write_list::<U32Single, u32, _, _>(&ids, &list, &Whole, out, cx),
+    )
+  };
+  let decode =
+    |wire: &[u8], policy: DuplicateFieldPolicy, limit: usize| -> Result<Arc<[u32]>, DecodeError> {
+      let ctx = Context::default().with_common(
+        Common::default()
+          .with_duplicates(policy)
+          .with_limits(Limits::DEFAULT.with_element_memory(limit)),
+      );
+      let mut cx = DecodeCx::new(&ctx);
+      let mut id = None::<u32>;
+      let mut slot = Filling::Empty;
+      read_fields::<1, _, _>(
+        &mut Reader::new(wire),
+        &mut cx,
+        |key| match key.tag() {
+          1 => leaf_form::<U32Single>(key).map(|form| (TestField::F0, form)),
+          2 => list_form::<U32Single>(key).map(|form| (TestField::F1, form)),
+          _ => None,
+        },
+        |field, record| match field {
+          TestField::F0 => record.value::<U32Single, _>(&mut id),
+          TestField::F1 => record.list::<ArcList, U32Single, _, _>(&ids, &mut slot),
+          TestField::F2 => unreachable!(),
+        },
+      )?;
+      Ok(close_container::<Arc<[u32]>, u32, _>(slot, 0, &mut cx)?.expect("present"))
+    };
+
+  // Streamed: refusal at `close` names the first element's offset.
+  let mut wire = id_head.as_bytes().to_vec();
+  wire.push(7);
+  let first_at = wire.len();
+  wire.extend_from_slice(&encode_stream(&[1, 2]));
+  let block_2 = crate::limits::header_and_items::<[usize; 2], u32>(2, 0).unwrap();
+  let exact = 4 * size_of::<u32>() + block_2;
+  assert_eq!(
+    decode(&wire, Refuse, exact - 1),
+    Err(DecodeError::new(DecodeErrorKind::MemoryLimit, first_at))
+  );
+  assert_eq!(&*decode(&wire, Refuse, exact).unwrap(), &[1, 2]);
+
+  // Resumed: refusal at `close` names the `resume` record's offset, not the subsequent element.
+  let mut wire = id_head.as_bytes().to_vec();
+  wire.push(7);
+  wire.extend_from_slice(ids.packed().as_bytes());
+  wire.extend_from_slice(&written::<ArcList, Arc<[u32]>>(&Arc::from([1_u32])));
+  let resume_at = wire.len();
+  wire.extend_from_slice(&encode_stream(&[2, 3]));
+  let packed_1 =
+    size_of::<u32>() + crate::limits::header_and_items::<[usize; 2], u32>(1, 0).unwrap();
+  let block_3 = crate::limits::header_and_items::<[usize; 2], u32>(3, 0).unwrap();
+  let exact = packed_1 + 5 * size_of::<u32>() + block_3;
+  assert_eq!(
+    decode(&wire, ProtobufMerge, exact - 1),
+    Err(DecodeError::new(DecodeErrorKind::MemoryLimit, resume_at))
+  );
+  assert_eq!(&*decode(&wire, ProtobufMerge, exact).unwrap(), &[1, 2, 3]);
+}
+
+#[cfg(all(feature = "triomphe_0_1", target_has_atomic = "ptr"))]
+#[test]
+fn close_error_offset_triomphe_arc_slice() {
+  use triomphe_0_1::Arc as TriArc;
+
+  use crate::{
+    brina::{
+      Reader,
+      field::{Filling, Head, close_container, leaf_form, list_form, read_fields},
+      stream::{StreamIds, list_len, write_list},
+    },
+    codec::Whole,
+    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
+    testing::both_ways,
+  };
+
+  type U32Single = Single<u32>;
+  type TriList = Single<TriArc<[u32]>>;
+
+  let id_head = Head::field::<U32Single>(1);
+  let ids = StreamIds::list::<U32Single>(2);
+  let encode_stream = |vals: &[u32]| -> Vec<u8> {
+    let list = vals.to_vec();
+    both_ways(
+      |cx| list_len::<U32Single, u32, _, _>(&ids, &list, &Whole, cx),
+      |out, cx| write_list::<U32Single, u32, _, _>(&ids, &list, &Whole, out, cx),
+    )
+  };
+  let decode = |wire: &[u8],
+                policy: DuplicateFieldPolicy,
+                limit: usize|
+   -> Result<TriArc<[u32]>, DecodeError> {
+    let ctx = Context::default().with_common(
+      Common::default()
+        .with_duplicates(policy)
+        .with_limits(Limits::DEFAULT.with_element_memory(limit)),
+    );
+    let mut cx = DecodeCx::new(&ctx);
+    let mut id = None::<u32>;
+    let mut slot = Filling::Empty;
+    read_fields::<1, _, _>(
+      &mut Reader::new(wire),
+      &mut cx,
+      |key| match key.tag() {
+        1 => leaf_form::<U32Single>(key).map(|form| (TestField::F0, form)),
+        2 => list_form::<U32Single>(key).map(|form| (TestField::F1, form)),
+        _ => None,
+      },
+      |field, record| match field {
+        TestField::F0 => record.value::<U32Single, _>(&mut id),
+        TestField::F1 => record.list::<TriList, U32Single, _, _>(&ids, &mut slot),
+        TestField::F2 => unreachable!(),
+      },
+    )?;
+    Ok(close_container::<TriArc<[u32]>, u32, _>(slot, 0, &mut cx)?.expect("present"))
+  };
+
+  // Streamed: refusal at `close` names the first element's offset.
+  let mut wire = id_head.as_bytes().to_vec();
+  wire.push(7);
+  let first_at = wire.len();
+  wire.extend_from_slice(&encode_stream(&[1, 2]));
+  let block_2 = crate::limits::header_and_items::<usize, u32>(2, 0).unwrap();
+  let exact = 4 * size_of::<u32>() + block_2;
+  assert_eq!(
+    decode(&wire, Refuse, exact - 1),
+    Err(DecodeError::new(DecodeErrorKind::MemoryLimit, first_at))
+  );
+  assert_eq!(&*decode(&wire, Refuse, exact).unwrap(), &[1, 2]);
+
+  // Resumed: refusal at `close` names the `resume` record's offset, not the subsequent element.
+  let mut wire = id_head.as_bytes().to_vec();
+  wire.push(7);
+  wire.extend_from_slice(ids.packed().as_bytes());
+  wire.extend_from_slice(&written::<TriList, TriArc<[u32]>>(&TriArc::from_iter([
+    1_u32,
+  ])));
+  let resume_at = wire.len();
+  wire.extend_from_slice(&encode_stream(&[2, 3]));
+  let packed_1 = size_of::<u32>() + crate::limits::header_and_items::<usize, u32>(1, 0).unwrap();
+  let block_3 = crate::limits::header_and_items::<usize, u32>(3, 0).unwrap();
+  let exact = packed_1 + 5 * size_of::<u32>() + block_3;
+  assert_eq!(
+    decode(&wire, ProtobufMerge, exact - 1),
+    Err(DecodeError::new(DecodeErrorKind::MemoryLimit, resume_at))
+  );
+  assert_eq!(&*decode(&wire, ProtobufMerge, exact).unwrap(), &[1, 2, 3]);
+}
+
+#[cfg(feature = "bytes_1")]
+#[test]
+fn close_error_offset_bytes() {
+  use bytes_1::Bytes;
+
+  use crate::{
+    brina::{
+      Reader,
+      field::{Filling, Head, close_container, leaf_form, list_form, read_fields},
+      stream::{StreamIds, list_len, write_list},
+    },
+    codec::Whole,
+    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
+    marker::ListMarker,
+    testing::both_ways,
+  };
+
+  type U32Single = Single<u32>;
+  type U8Single = Single<u8>;
+  type U8List = ListMarker<<u8 as Encodable<Brina>>::Element>;
+
+  let id_head = Head::field::<U32Single>(1);
+  let ids = StreamIds::list::<U8Single>(2);
+  let encode_stream = |vals: &[u8]| -> Vec<u8> {
+    let list = vals.to_vec();
+    both_ways(
+      |cx| list_len::<U8Single, u8, _, _>(&ids, &list, &Whole, cx),
+      |out, cx| write_list::<U8Single, u8, _, _>(&ids, &list, &Whole, out, cx),
+    )
+  };
+  let decode =
+    |wire: &[u8], policy: DuplicateFieldPolicy, limit: usize| -> Result<Bytes, DecodeError> {
+      let ctx = Context::default().with_common(
+        Common::default()
+          .with_duplicates(policy)
+          .with_limits(Limits::DEFAULT.with_element_memory(limit)),
+      );
+      let mut cx = DecodeCx::new(&ctx);
+      let mut id = None::<u32>;
+      let mut slot = Filling::Empty;
+      read_fields::<1, _, _>(
+        &mut Reader::new(wire),
+        &mut cx,
+        |key| match key.tag() {
+          1 => leaf_form::<U32Single>(key).map(|form| (TestField::F0, form)),
+          2 => list_form::<U8Single>(key).map(|form| (TestField::F1, form)),
+          _ => None,
+        },
+        |field, record| match field {
+          TestField::F0 => record.value::<U32Single, _>(&mut id),
+          TestField::F1 => record.list::<U8List, U8Single, _, _>(&ids, &mut slot),
+          TestField::F2 => unreachable!(),
+        },
+      )?;
+      Ok(close_container::<Bytes, u8, _>(slot, 0, &mut cx)?.expect("present"))
+    };
+
+  // Streamed: `begin` allocates cap=4 (4 B), `grow` stays within cap=4, `close` charges 2 B to
+  // copy to an exact-capacity buffer; refusal names the first element's offset.
+  let mut wire = id_head.as_bytes().to_vec();
+  wire.push(7);
+  let first_at = wire.len();
+  wire.extend_from_slice(&encode_stream(&[1, 2]));
+  let exact = 4 + 2;
+  assert_eq!(
+    decode(&wire, Refuse, exact - 1),
+    Err(DecodeError::new(DecodeErrorKind::MemoryLimit, first_at))
+  );
+  assert_eq!(decode(&wire, Refuse, exact).unwrap().as_ref(), &[1, 2]);
+
+  // Resumed: packed `[1]` (1 B) + `resume` (1 B) + `grow` cap 1->4 (+4 B) + 3rd element (0 B) +
+  // `close` exact copy (3 B); refusal names `resume_at`, not the 3rd element.
+  let mut wire = id_head.as_bytes().to_vec();
+  wire.push(7);
+  wire.extend_from_slice(ids.packed().as_bytes());
+  wire.extend_from_slice(&written::<U8List, Vec<u8>>(&vec![1_u8]));
+  let resume_at = wire.len();
+  wire.extend_from_slice(&encode_stream(&[2, 3]));
+  let exact = 1 + 1 + 4 + 3;
+  assert_eq!(
+    decode(&wire, ProtobufMerge, exact - 1),
+    Err(DecodeError::new(DecodeErrorKind::MemoryLimit, resume_at))
+  );
+  assert_eq!(
+    decode(&wire, ProtobufMerge, exact).unwrap().as_ref(),
+    &[1, 2, 3]
+  );
+}
+
+#[cfg(target_has_atomic = "ptr")]
+#[test]
+fn close_error_offset_packvec() {
+  use packvec::DefaultSize;
+
+  use crate::{
+    brina::{
+      Reader,
+      field::{Filling, Head, close_container, leaf_form, list_form, read_fields},
+      stream::{StreamIds, list_len, write_list},
+    },
+    codec::{Decode, Whole},
+    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
+    marker::ListMarker,
+    testing::both_ways,
+  };
+
+  type U32Single = Single<u32>;
+  type U8Single = Single<u8>;
+  type UnitList = ListMarker<U8Single>;
+
+  #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+  struct Unit;
+
+  impl<'de, A> Decode<'de, Brina, U8Single, A> for Unit {
+    fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+      let _ = <u8 as Decode<'de, Brina, U8Single, A>>::decode(r, cx)?;
+      Ok(Self)
+    }
+  }
+
+  let id_head = Head::field::<U32Single>(1);
+  let u8_ids = StreamIds::list::<U8Single>(2);
+  let stream_u8 = |vals: &[u8]| -> Vec<u8> {
+    let list = vals.to_vec();
+    both_ways(
+      |cx| list_len::<U8Single, u8, _, _>(&u8_ids, &list, &Whole, cx),
+      |out, cx| write_list::<U8Single, u8, _, _>(&u8_ids, &list, &Whole, out, cx),
+    )
+  };
+
+  // Streamed zero-sized items: `begin` and `grow` take 0 B, and `close` charges the shared header.
+  type UnitPv = packvec::Vec<Unit, DefaultSize>;
+  let decode_units =
+    |wire: &[u8], policy: DuplicateFieldPolicy, limit: usize| -> Result<UnitPv, DecodeError> {
+      let ctx = Context::default().with_common(
+        Common::default()
+          .with_duplicates(policy)
+          .with_limits(Limits::DEFAULT.with_element_memory(limit)),
+      );
+      let mut cx = DecodeCx::new(&ctx);
+      let mut id = None::<u32>;
+      let mut slot = Filling::Empty;
+      read_fields::<1, _, _>(
+        &mut Reader::new(wire),
+        &mut cx,
+        |key| match key.tag() {
+          1 => leaf_form::<U32Single>(key).map(|form| (TestField::F0, form)),
+          2 => list_form::<U8Single>(key).map(|form| (TestField::F1, form)),
+          _ => None,
+        },
+        |field, record| match field {
+          TestField::F0 => record.value::<U32Single, _>(&mut id),
+          TestField::F1 => record.list::<UnitList, U8Single, _, _>(&u8_ids, &mut slot),
+          TestField::F2 => unreachable!(),
+        },
+      )?;
+      Ok(close_container::<UnitPv, Unit, _>(slot, 0, &mut cx)?.expect("present"))
+    };
+
+  let mut packed_only = id_head.as_bytes().to_vec();
+  packed_only.push(7);
+  packed_only.extend_from_slice(u8_ids.packed().as_bytes());
+  packed_only.extend_from_slice(&written::<UnitList, Vec<u8>>(&vec![1_u8]));
+  let header_cost = (0..=128)
+    .find(|&limit| decode_units(&packed_only, Refuse, limit).is_ok())
+    .expect("packed zero-sized packvec fits within 128 B");
+  assert!(header_cost > 0);
+
+  let mut wire = id_head.as_bytes().to_vec();
+  wire.push(7);
+  let first_at = wire.len();
+  wire.extend_from_slice(&stream_u8(&[1, 2]));
+  assert_eq!(
+    decode_units(&wire, Refuse, header_cost - 1),
+    Err(DecodeError::new(DecodeErrorKind::MemoryLimit, first_at))
+  );
+  assert_eq!(decode_units(&wire, Refuse, header_cost).unwrap().len(), 2);
+
+  // Resumed zero-sized items: packed `[Unit]` pays one header, then two streamed elements resume
+  // and grow at 0 B, and `close` charges the final header at `resume_at`, not the 3rd record.
+  let mut wire = packed_only;
+  let resume_at = wire.len();
+  wire.extend_from_slice(&stream_u8(&[2, 3]));
+  assert_eq!(
+    decode_units(&wire, ProtobufMerge, 2 * header_cost - 1),
+    Err(DecodeError::new(DecodeErrorKind::MemoryLimit, resume_at))
+  );
+  assert_eq!(
+    decode_units(&wire, ProtobufMerge, 2 * header_cost)
+      .unwrap()
+      .len(),
+    3
+  );
 }

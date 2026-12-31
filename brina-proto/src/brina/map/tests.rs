@@ -62,7 +62,7 @@ fn a_set_in_the_order_of_its_writer() {
   assert_eq!(written::<Single<Set>, Set>(&owned), sorted);
 
   let borrowed = borrow::<Set>(&came, 0).unwrap();
-  assert_eq!(borrowed.to_vec(), [3, 1]);
+  assert_eq!(borrowed.to_vec().unwrap(), [3, 1]);
   assert_eq!(written::<Single<Set>, Numbers<'_, u32>>(&borrowed), came);
   assert_eq!(
     written_part::<Single<Set>, Numbers<'_, u32>>(&borrowed),
@@ -156,7 +156,9 @@ fn a_part_under_a_marker_by_name() {
   type Set = SetMarker<ScalarMarker<u32, Varint>>;
   assert_eq!(part::<Set, Vec<u32>>(&[0x02, 0x01, 7]), [7]);
   assert_eq!(
-    part::<Set, Numbers<'_, u32>>(&[0x02, 0x01, 7]).to_vec(),
+    part::<Set, Numbers<'_, u32>>(&[0x02, 0x01, 7])
+      .to_vec()
+      .unwrap(),
     [7]
   );
 }

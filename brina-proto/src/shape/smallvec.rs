@@ -10,7 +10,8 @@ use crate::{
   brina::{Brina, Out},
   codec::{Encode, PartialEncode},
   context::{SizeCx, WriteCx},
-  error::{Edited, EncodeError},
+  error::{EncodeError, KeepError},
+  limits::Budget,
   marker::BytesMarker,
   shape::{Keep, OwnedShape, list::list},
 };
@@ -23,8 +24,8 @@ impl<T: OwnedShape, const N: usize> OwnedShape for SmallVec<[T; N]> {
 }
 
 impl<S, R: Keep<S>, const N: usize> Keep<S> for SmallVec<[R; N]> {
-  fn keep(&mut self, sel: &S) -> Result<(), Edited> {
-    self.iter_mut().try_for_each(|item| item.keep(sel))
+  fn keep(&mut self, sel: &S, budget: &mut Budget) -> Result<(), KeepError> {
+    self.iter_mut().try_for_each(|item| item.keep(sel, budget))
   }
 }
 
@@ -64,7 +65,7 @@ mod owned {
   use crate::{
     alloc::Global,
     brina::{Brina, Reader},
-    codec::{Decode, Each, Grow, PartialDecode, Put},
+    codec::{Decode, Each, Grow, GrowInPlace, PartialDecode, Put, sealed::Sealed},
     context::DecodeCx,
     error::{CompleteError, DecodeError, DecodeErrorKind},
     flavor::Flavor,
@@ -277,28 +278,59 @@ mod owned {
   }
 
   impl<'a, F: Flavor, T, const N: usize> Grow<'a, F, T> for SmallVec<[T; N]> {
+    type Growing = Self;
+
+    #[inline]
+    fn begin(
+      item: T,
+      at: usize,
+      _: F::Record<'a>,
+      cx: &mut DecodeCx<'_, F>,
+    ) -> Result<Self, DecodeError> {
+      let mut list = Self::new();
+      make_room_beside(&mut list, 1, 0, at, cx.budget())?;
+      push_small(&mut list, item, at)?;
+      Ok(list)
+    }
+
+    #[inline]
+    fn resume(self, _: usize, _: &mut DecodeCx<'_, F>) -> Result<Self, DecodeError> {
+      Ok(self)
+    }
+
+    #[inline]
     fn grow(
-      container: &mut Option<Self>,
+      growing: &mut Self,
       item: T,
       at: usize,
       _: F::Record<'a>,
       cx: &mut DecodeCx<'_, F>,
     ) -> Result<(), DecodeError> {
-      let list = container.get_or_insert_with(Self::new);
-      make_room_beside(list, 1, 0, at, cx.budget())?;
-      push_small(list, item, at)
+      make_room_beside(growing, 1, 0, at, cx.budget())?;
+      push_small(growing, item, at)
     }
 
+    #[inline]
     fn join(
-      self,
+      growing: &mut Self,
       more: Self,
       at: usize,
       _: F::Record<'a>,
       cx: &mut DecodeCx<'_, F>,
-    ) -> Result<Self, DecodeError> {
-      add_small(self, more, at, cx.budget())
+    ) -> Result<(), DecodeError> {
+      let list = core::mem::take(growing);
+      *growing = add_small(list, more, at, cx.budget())?;
+      Ok(())
+    }
+
+    #[inline]
+    fn close(growing: Self, _: usize, _: &mut DecodeCx<'_, F>) -> Result<Self, DecodeError> {
+      Ok(growing)
     }
   }
+
+  impl<T, const N: usize> Sealed for SmallVec<[T; N]> {}
+  impl<F: Flavor, T, const N: usize> GrowInPlace<'_, F, T> for SmallVec<[T; N]> {}
 
   impl<F, T, L, const N: usize> IntoOwnedShape<F, SmallVec<[T; N]>> for L
   where

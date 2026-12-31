@@ -2,9 +2,9 @@ use std::{collections::BTreeSet, vec::Vec};
 
 use crate::{
   alloc::{Allocator, Global},
-  codec::{Decode, Each, EachRef, Grow, PartialDecode, Put, ReadList},
+  codec::{Decode, Each, EachRef, Grow, GrowInPlace, PartialDecode, Put, ReadList, sealed::Sealed},
   context::{DecodeCx, Flags},
-  error::{CompleteError, DecodeError, DecodeErrorKind, Edited},
+  error::{CompleteError, DecodeError, DecodeErrorKind, KeepError},
   flavor::Flavor,
   limits::Budget,
   marker::{KeyMarker, SetMarker, Wire},
@@ -148,7 +148,7 @@ where
 }
 
 impl<T> Keep<()> for BTreeSet<T> {
-  fn keep(&mut self, _: &()) -> Result<(), Edited> {
+  fn keep(&mut self, _: &(), _: &mut Budget) -> Result<(), KeepError> {
     Ok(())
   }
 }
@@ -276,28 +276,61 @@ fn unite<F: Flavor, T: Ord>(
 }
 
 impl<'a, F: Flavor, T: Ord> Grow<'a, F, T> for BTreeSet<T> {
+  type Growing = Self;
+
+  #[inline]
+  fn begin(
+    item: T,
+    at: usize,
+    _: F::Record<'a>,
+    cx: &mut DecodeCx<'_, F>,
+  ) -> Result<Self, DecodeError> {
+    let mut set = Self::new();
+    let mut put = Unique::new(&mut set, cx);
+    put.room_for(&item, at, cx.budget())?;
+    put.put(item, at)?;
+    Ok(set)
+  }
+
+  #[inline]
+  fn resume(self, _: usize, _: &mut DecodeCx<'_, F>) -> Result<Self, DecodeError> {
+    Ok(self)
+  }
+
+  #[inline]
   fn grow(
-    container: &mut Option<Self>,
+    growing: &mut Self,
     item: T,
     at: usize,
     _: F::Record<'a>,
     cx: &mut DecodeCx<'_, F>,
   ) -> Result<(), DecodeError> {
-    let mut put = Unique::new(container.get_or_insert_default(), cx);
+    let mut put = Unique::new(growing, cx);
     put.room_for(&item, at, cx.budget())?;
     put.put(item, at)
   }
 
+  #[inline]
   fn join(
-    self,
+    growing: &mut Self,
     more: Self,
     at: usize,
     _: F::Record<'a>,
     cx: &mut DecodeCx<'_, F>,
-  ) -> Result<Self, DecodeError> {
-    unite(self, more, at, cx)
+  ) -> Result<(), DecodeError> {
+    let set = core::mem::take(growing);
+    *growing = unite(set, more, at, cx)?;
+    Ok(())
+  }
+
+  #[inline]
+  fn close(growing: Self, _: usize, _: &mut DecodeCx<'_, F>) -> Result<Self, DecodeError> {
+    Ok(growing)
   }
 }
+
+impl<T> Sealed for BTreeSet<T> {}
+impl<F: Flavor, T: Ord> GrowInPlace<'_, F, T> for BTreeSet<T> {}
 
 /// From any borrowed list of elements that become `T`. Obeys [`Flags::ERR_ON_DUPLICATED_KEYS`]:
 /// when set, a repeat is refused with [`DuplicateElement`](DecodeErrorKind::DuplicateElement) at

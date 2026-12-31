@@ -13,7 +13,7 @@ use crate::{
   alloc::Allocator,
   codec::{EachRef, Encode, PartialEncode, Select, Whole},
   context::{SizeCx, WriteCx},
-  error::{CompleteError, Edited, EncodeError},
+  error::{CompleteError, EncodeError, KeepError},
   flavor::Flavor,
   limits::Budget,
   marker::{ListMarker, Wire},
@@ -72,7 +72,7 @@ where
   T: OwnedShape<Partial = T> + Selectable<Selector = ()>,
 {
   #[inline]
-  fn keep(&mut self, _: &()) -> Result<(), Edited> {
+  fn keep(&mut self, _: &(), _: &mut Budget) -> Result<(), KeepError> {
     Ok(())
   }
 }
@@ -374,44 +374,83 @@ mod owned {
     S: InlineSize,
     A: Allocator + Clone,
   {
+    type Growing = (Vec<T, A>, usize);
+
+    #[inline]
+    fn begin(
+      item: T,
+      at: usize,
+      _: F::Record<'a>,
+      cx: &mut DecodeCx<'_, F, A>,
+    ) -> Result<(Vec<T, A>, usize), DecodeError> {
+      let mut items = cx.budget().list();
+      let need = 1_usize
+        .checked_add(header_room::<T, A>())
+        .ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, at))?;
+      cx.budget().make_room(&mut items, need, at)?;
+      push(&mut items, item, at)?;
+      Ok((items, at))
+    }
+
+    fn resume(
+      self,
+      at: usize,
+      cx: &mut DecodeCx<'_, F, A>,
+    ) -> Result<(Vec<T, A>, usize), DecodeError> {
+      if self.is_empty() {
+        return Ok((cx.budget().list(), at));
+      }
+      Ok((take_vec(self, at, cx.budget())?, at))
+    }
+
+    #[inline]
     fn grow(
-      container: &mut Option<Self>,
+      growing: &mut (Vec<T, A>, usize),
       item: T,
       at: usize,
       _: F::Record<'a>,
       cx: &mut DecodeCx<'_, F, A>,
     ) -> Result<(), DecodeError> {
-      let (mut items, header_paid) = match container.take() {
-        Some(existing) if !existing.is_empty() => (take_vec(existing, at, cx.budget())?, true),
-        _ => (cx.budget().list(), false),
-      };
-      if size_of::<T>() != 0 {
-        let need = 1usize
-          .checked_add(header_room::<T, A>())
-          .ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, at))?;
-        cx.budget().make_room(&mut items, need, at)?;
-      }
-      push(&mut items, item, at)?;
-      *container = Some(finish(items, header_paid, at, cx.budget())?);
-      Ok(())
+      let need = 1_usize
+        .checked_add(header_room::<T, A>())
+        .ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, at))?;
+      cx.budget().make_room(&mut growing.0, need, at)?;
+      push(&mut growing.0, item, at)
     }
 
     fn join(
-      self,
+      growing: &mut (Vec<T, A>, usize),
       more: Self,
       at: usize,
       _: F::Record<'a>,
       cx: &mut DecodeCx<'_, F, A>,
-    ) -> Result<Self, DecodeError> {
+    ) -> Result<(), DecodeError> {
       if more.is_empty() {
-        return Ok(self);
+        return Ok(());
       }
-      if self.is_empty() {
-        return Ok(more);
+      let mut more = take_vec(more, at, cx.budget())?;
+      if growing.0.is_empty() {
+        growing.0 = more;
+        return Ok(());
       }
-      let list = take_vec(self, at, cx.budget())?;
-      let more = take_vec(more, at, cx.budget())?;
-      merge_vecs(list, more, true, at, cx.budget())
+      if size_of::<T>() != 0 {
+        let need = more
+          .len()
+          .checked_add(header_room::<T, A>())
+          .ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, at))?;
+        cx.budget()
+          .make_room_beside(&mut growing.0, need, more.capacity(), at)?;
+      }
+      growing.0.append(&mut more);
+      Ok(())
+    }
+
+    fn close(
+      growing: (Vec<T, A>, usize),
+      _: usize,
+      cx: &mut DecodeCx<'_, F, A>,
+    ) -> Result<Self, DecodeError> {
+      finish(growing.0, false, growing.1, cx.budget())
     }
   }
 

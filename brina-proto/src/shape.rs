@@ -19,7 +19,7 @@ use crate::{
   alloc::Global,
   codec::{Decode, EachRef, Grow, PartialDecode, PartialEncode, ReadList},
   context::DecodeCx,
-  error::{CompleteError, DecodeError, Edited},
+  error::{CompleteError, DecodeError, KeepError},
   flavor::Flavor,
   limits::Budget,
   marker::{ListMarker, NonNullMarker, NullMarker, SetMarker, Wire},
@@ -253,12 +253,18 @@ pub trait Complete<A = Global>: OwnedShape {
 pub trait Keep<S> {
   /// Keeps what `sel` wants. Whether a field is wanted at all is for whoever holds it.
   ///
+  /// `budget` pays for any copy needed when narrowing a shared `Rc` or `Arc`; unshared values are
+  /// narrowed in place and charge nothing.
+  ///
   /// # Errors
   ///
-  /// [`Edited`] for a borrowed message that was changed after it was decoded. A list, map, or
-  /// other container may already have let go of unselected fields in entries visited before the
-  /// one that failed.
-  fn keep(&mut self, sel: &S) -> Result<(), Edited>;
+  /// [`Edited`](KeepError::Edited) for a borrowed message that was changed after it was decoded,
+  /// [`MemoryLimit`](KeepError::MemoryLimit) when copying a shared value exceeds `budget`, and
+  /// [`OutOfMemory`](KeepError::OutOfMemory) when the allocator gives no memory. A list, map, or
+  /// other container may already have let go of what was not wanted in entries visited before the
+  /// one that failed; nothing that is wanted is lost, so calling again with a larger budget
+  /// continues from there.
+  fn keep(&mut self, sel: &S, budget: &mut Budget) -> Result<(), KeepError>;
 }
 
 /// How a flavor writes a type that stands without a label. A function that only writes asks for this.
@@ -286,7 +292,7 @@ pub trait Encodable<F: Flavor>:
   /// `Some` for a container, and for wrappers that forward it (such as `Option` or pointers): for
   /// a list or set, the wire type of the element's [`Single`](Self::Single) marker
   /// (`<<T as Encodable<F>>::Single as Wire<F>>::WIRE_TYPE`, not [`Element`](Self::Element)); for
-  /// a map, `Some(F::MAP)` (see [`Flavor::MAP`](crate::flavor::Flavor::MAP)).
+  /// a map, `Some(F::MAP)` (see [`Flavor::MAP`]).
   ///
   /// That wire type is recorded before any flavor-specific translation: a flavor can translate it
   /// when an element stands behind its own identifier (for example, brina writes a streamed map

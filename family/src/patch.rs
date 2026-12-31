@@ -15,11 +15,15 @@ use brina_proto::{
   brina::{
     Brina, Context, DecodeBody, Key, Meta, NULL, PartialDecodeBody, Pass, Reader, SingleOf,
     ValueOf, Whole, WriteFields,
-    field::{Form, Head, finish_field, finish_field_ref, null_element, read_fields},
+    field::{
+      Filling, Form, Head, close_presence_container, close_presence_list_partial_ref,
+      close_presence_list_ref, finish_field, finish_field_ref, null_element, read_fields,
+      require_field, require_field_ref,
+    },
     stream::StreamIds,
   },
   context::DecodeCx,
-  error::{CompleteError, DecodeError, Edited},
+  error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
   narrow::{complete_field, complete_presence, into_partial_presence, keep_field, keep_presence},
   numbers::Numbers,
@@ -231,7 +235,7 @@ brina_proto::message_parts! {
 
 impl<A: Allocator> Keep<PatchSelector> for PartialPatch<A> {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &PatchSelector) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &PatchSelector, budget: &mut Budget) -> Result<(), KeepError> {
     let Self {
       count,
       bio,
@@ -239,18 +243,18 @@ impl<A: Allocator> Keep<PatchSelector> for PartialPatch<A> {
       price,
       marks,
     } = self;
-    keep_presence(count, sel.want_count())?;
-    keep_presence(bio, sel.want_bio())?;
-    keep_field(plain, sel.want_plain())?;
-    keep_presence(price, sel.want_price())?;
-    keep_presence(marks, sel.want_marks())?;
+    keep_presence(count, sel.want_count(), budget)?;
+    keep_presence(bio, sel.want_bio(), budget)?;
+    keep_field(plain, sel.want_plain(), budget)?;
+    keep_presence(price, sel.want_price(), budget)?;
+    keep_presence(marks, sel.want_marks(), budget)?;
     Ok(())
   }
 }
 
 impl<A: Allocator> Keep<PatchSelector> for PartialPatchRef<'_, A> {
   #[deny(unused_variables)]
-  fn keep(&mut self, sel: &PatchSelector) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &PatchSelector, budget: &mut Budget) -> Result<(), KeepError> {
     let Self {
       count,
       bio,
@@ -259,11 +263,11 @@ impl<A: Allocator> Keep<PatchSelector> for PartialPatchRef<'_, A> {
       marks,
       __meta: _,
     } = self;
-    keep_presence(count, sel.want_count())?;
-    keep_presence(bio, sel.want_bio())?;
-    keep_field(plain, sel.want_plain())?;
-    keep_presence(price, sel.want_price())?;
-    keep_presence(marks, sel.want_marks())?;
+    keep_presence(count, sel.want_count(), budget)?;
+    keep_presence(bio, sel.want_bio(), budget)?;
+    keep_field(plain, sel.want_plain(), budget)?;
+    keep_presence(price, sel.want_price(), budget)?;
+    keep_presence(marks, sel.want_marks(), budget)?;
     Ok(())
   }
 }
@@ -456,7 +460,7 @@ impl<A: Allocator + Clone> Patch<A> {
       bio = old_bio;
       plain = Some(old_plain);
       price = old_price;
-      marks = old_marks;
+      marks = Filling::from_presence(old_marks);
     }
     read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
       PatchIndex::Count => record.presence_value::<SingleOf<u32>, _>(&mut count),
@@ -468,12 +472,13 @@ impl<A: Allocator + Clone> Patch<A> {
           &MARKS, &mut marks,
         ),
     })?;
+    require_field::<SingleOf<Option<u32>>, _>(&plain, "Patch.plain", at)?;
     Ok(Self {
       count,
       bio,
       plain: finish_field::<SingleOf<Option<u32>>, _, _>(plain, "Patch.plain", at, cx)?,
       price,
-      marks,
+      marks: close_presence_container(marks, at, cx)?,
     })
   }
 }
@@ -532,6 +537,8 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, PatchSelector, A> for Par
     sel: &PatchSelector,
     cx: &mut DecodeCx<'_, Brina, A>,
   ) -> Result<Self, DecodeError> {
+    let at = r.offset();
+    let mut marks = Filling::from_presence(core::mem::take(&mut self.marks));
     let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
     read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
       PatchIndex::Count => {
@@ -549,10 +556,11 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, PatchSelector, A> for Par
       PatchIndex::Marks => record
         .presence_list_through::<ValueOf<Vec<Option<u32>, A>>, SingleOf<Option<u32>>, _, _>(
           &MARKS,
-          &mut self.marks,
+          &mut marks,
           sel.want_marks(),
         ),
     })?;
+    self.marks = close_presence_container(marks, at, cx)?;
     Ok(self)
   }
 }
@@ -574,12 +582,13 @@ impl<'a, A: Allocator + Clone + 'a> DecodeBody<'a, A> for PatchRef<'a, A> {
         record.presence_list_ref::<Vec<Option<u32>, A>, Option<u32>>(&MARKS, &mut marks)
       }
     })?;
+    require_field_ref::<Option<u32>, _>(&plain, "Patch.plain", at)?;
     Ok(Self {
       count,
       bio,
       plain: finish_field_ref::<Option<u32>, _>(plain, "Patch.plain", at, cx)?,
       price,
-      marks,
+      marks: close_presence_list_ref::<Vec<Option<u32>, A>, Option<u32>, _>(marks, at, cx)?,
       __meta: Meta::new(),
     })
   }
@@ -593,6 +602,7 @@ impl<'a, A: Allocator + Clone + 'a> PartialDecodeBody<'a, PatchSelector, A>
     sel: &PatchSelector,
     cx: &mut DecodeCx<'_, Brina, A>,
   ) -> Result<Self, DecodeError> {
+    let at = r.offset();
     let mut part = Self {
       count: Presence::Absent,
       bio: Presence::Absent,
@@ -601,6 +611,7 @@ impl<'a, A: Allocator + Clone + 'a> PartialDecodeBody<'a, PatchSelector, A>
       marks: Presence::Absent,
       __meta: Meta::new(),
     };
+    let mut marks = Presence::Absent;
     let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
     read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
       PatchIndex::Count => {
@@ -617,10 +628,12 @@ impl<'a, A: Allocator + Clone + 'a> PartialDecodeBody<'a, PatchSelector, A>
       }
       PatchIndex::Marks => record.presence_list_ref_through::<Vec<Option<u32>, A>, Option<u32>>(
         &MARKS,
-        &mut part.marks,
+        &mut marks,
         sel.want_marks(),
       ),
     })?;
+    part.marks =
+      close_presence_list_partial_ref::<Vec<Option<u32>, A>, Option<u32>, _>(marks, at, cx)?;
     Ok(part)
   }
 }

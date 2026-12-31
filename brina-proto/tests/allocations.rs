@@ -16,7 +16,7 @@ use brina_proto::{
   brina::{Body, Brina, Context, Out, Reader, encoding::Fixed32, selector::decode},
   codec::{Decode, Encode},
   context::{Common, DecodeCx, SizeCx, WriteCx},
-  error::{CompleteError, DecodeError, DecodeErrorKind, Edited, Incomplete},
+  error::{CompleteError, DecodeError, DecodeErrorKind, Incomplete, KeepError},
   limits::{Budget, Limits},
   marker::{BytesMarker, MapMarker, NullMarker, ScalarMarker, SetMarker, StringMarker, Wire},
   shape::{Complete, Encodable, IntoOwnedShape, Keep, Never, OwnedShape, Selectable, Shape},
@@ -379,7 +379,7 @@ impl Selectable for Row {
 }
 
 impl Keep<()> for PartialRow {
-  fn keep(&mut self, _: &()) -> Result<(), Edited> {
+  fn keep(&mut self, _: &(), _: &mut Budget) -> Result<(), KeepError> {
     Ok(())
   }
 }
@@ -431,7 +431,7 @@ impl Selectable for Lack {
 }
 
 impl Keep<()> for PartialLack {
-  fn keep(&mut self, _: &()) -> Result<(), Edited> {
+  fn keep(&mut self, _: &(), _: &mut Budget) -> Result<(), KeepError> {
     Ok(())
   }
 }
@@ -549,7 +549,7 @@ impl Selectable for Six {
 }
 
 impl Keep<()> for PartialSix {
-  fn keep(&mut self, _: &()) -> Result<(), Edited> {
+  fn keep(&mut self, _: &(), _: &mut Budget) -> Result<(), KeepError> {
     Ok(())
   }
 }
@@ -980,10 +980,11 @@ mod full_table_repeats {
       + for<'de> Grow<'de, Brina, u64>,
   {
     const IDS: StreamIds = StreamIds::list::<U64Varint>(2);
-    let mut slot: Option<S> = None;
+    let mut cx = DecodeCx::new(context);
+    let mut slot = brina_proto::brina::field::Filling::Empty;
     read_fields::<1, _, _>(
       &mut Reader::new(bytes),
-      &mut DecodeCx::new(context),
+      &mut cx,
       |key| {
         list_form::<U64Varint>(key)
           .filter(|_| key.tag() == 2)
@@ -991,7 +992,10 @@ mod full_table_repeats {
       },
       |_, record| record.list::<SetMarker<U64Varint>, U64Varint, _, _>(&IDS, &mut slot),
     )?;
-    Ok(slot.expect("stream produced a set"))
+    Ok(
+      brina_proto::brina::field::close_container::<S, u64, _>(slot, 0, &mut cx)?
+        .expect("stream produced a set"),
+    )
   }
 
   fn read_map_stream<M>(bytes: &[u8], context: &Context) -> Result<M, DecodeError>
@@ -1001,10 +1005,11 @@ mod full_table_repeats {
       + for<'de> Grow<'de, Brina, (u64, u64)>,
   {
     const IDS: StreamIds = StreamIds::map(2);
-    let mut slot: Option<M> = None;
+    let mut cx = DecodeCx::new(context);
+    let mut slot = brina_proto::brina::field::Filling::Empty;
     read_fields::<1, _, _>(
       &mut Reader::new(bytes),
-      &mut DecodeCx::new(context),
+      &mut cx,
       |key| {
         map_form(key)
           .filter(|_| key.tag() == 2)
@@ -1015,7 +1020,10 @@ mod full_table_repeats {
           .map::<MapMarker<U64Varint, U64Varint>, U64Varint, U64Varint, _, _, _>(&IDS, &mut slot)
       },
     )?;
-    Ok(slot.expect("stream produced a map"))
+    Ok(
+      brina_proto::brina::field::close_container::<M, (u64, u64), _>(slot, 0, &mut cx)?
+        .expect("stream produced a map"),
+    )
   }
 
   fn least_limit<T>(mut run: impl FnMut(usize) -> Result<T, DecodeError>) -> usize {
@@ -1446,4 +1454,376 @@ fn what_a_report_costs() {
   assert_eq!(unknown.as_bytes(), deep);
   // The rows of the outermost selector go in last.
   assert_eq!(read(&deep, cost - 1).err(), refused(0));
+}
+
+brina_proto::message_selector! {
+  /// Two-field selector for testing fallible narrowing of shared pointers.
+  TwoSelector [] TwoIndex 1 {
+    a want_a set_a: () = A 0,
+    b want_b set_b: () = B 1,
+  }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct PartialTwo {
+  a: Option<u32>,
+  b: Option<u32>,
+}
+
+impl Keep<TwoSelector> for PartialTwo {
+  fn keep(&mut self, sel: &TwoSelector, budget: &mut Budget) -> Result<(), KeepError> {
+    brina_proto::narrow::keep_field(&mut self.a, sel.want_a(), budget)?;
+    brina_proto::narrow::keep_field(&mut self.b, sel.want_b(), budget)
+  }
+}
+
+#[test]
+fn numbers_to_vec_and_narrow_refusals() {
+  use brina_proto::{
+    alloc::AllocError, error::NotNarrowedKind, marker::ListMarker, narrow::narrow, numbers::Numbers,
+  };
+
+  // `Numbers::to_vec` returns `AllocError` when `Global` refuses memory, without aborting.
+  let packed_wire = [0x0d, 0x03, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0];
+  let ctx = Context::default();
+  let packed =
+    <Numbers<'_, u32> as Decode<'_, Brina, ListMarker<ScalarMarker<u32, Fixed32>>>>::decode(
+      &mut Reader::new(&packed_wire),
+      &mut DecodeCx::new(&ctx),
+    )
+    .unwrap();
+  let slice_view = Numbers::from_slice(&[1_u32, 2, 3]);
+  let empty_view = Numbers::<u32>::from_slice(&[]);
+
+  REFUSED.set(true);
+  let packed_err = packed.to_vec();
+  let slice_err = slice_view.to_vec();
+  let empty_ok = empty_view.to_vec();
+  REFUSED.set(false);
+  assert_eq!(packed_err, Err(AllocError));
+  assert_eq!(slice_err, Err(AllocError));
+  assert_eq!(empty_ok, Ok(vec![]));
+  assert_eq!(packed.to_vec(), Ok(vec![1, 2, 3]));
+  assert_eq!(slice_view.to_vec(), Ok(vec![1, 2, 3]));
+
+  let only_a = TwoSelector::of(&[TwoIndex::A]);
+  let full = || PartialTwo {
+    a: Some(1),
+    b: Some(2),
+  };
+  let kept = PartialTwo {
+    a: Some(1),
+    b: None,
+  };
+
+  // Unshared `Rc<[R]>` and `Rc<R>` narrow in place with 0 budget and 0 allocations.
+  let unshared_rc = Rc::<[PartialTwo]>::from([full(), full()]);
+  let (got, allocs) = counted(|| narrow(unshared_rc, &TwoSelector::ALL, &only_a, &mut budget(0)));
+  assert_eq!(allocs, (0, 0));
+  assert_eq!(&*got.unwrap(), &[kept.clone(), kept.clone()]);
+
+  let unshared_one = Rc::new(full());
+  let (got, allocs) = counted(|| narrow(unshared_one, &TwoSelector::ALL, &only_a, &mut budget(0)));
+  assert_eq!(allocs, (0, 0));
+  assert_eq!(*got.unwrap(), kept);
+
+  // Shared `Rc<[R]>` refused by budget allocates nothing, and retrying succeeds.
+  let shared_rc = Rc::<[PartialTwo]>::from([full(), full()]);
+  let alias_rc = Rc::clone(&shared_rc);
+  let (refused, allocs) = counted(|| narrow(shared_rc, &TwoSelector::ALL, &only_a, &mut budget(0)));
+  assert_eq!(allocs, (0, 0));
+  let err = refused.unwrap_err();
+  assert_eq!(err.kind(), NotNarrowedKind::MemoryLimit);
+  let retried = narrow(
+    err.into_shape(),
+    &TwoSelector::ALL,
+    &only_a,
+    &mut Budget::default(),
+  )
+  .unwrap();
+  assert_eq!(&*retried, &[kept.clone(), kept.clone()]);
+  assert_eq!(&*alias_rc, &[full(), full()]);
+
+  #[cfg(all(feature = "triomphe_0_1", target_has_atomic = "ptr"))]
+  {
+    use triomphe_0_1::Arc as TriompheArc;
+
+    // Unshared `triomphe::Arc<[R]>` narrows in place with 0 budget and 0 allocations.
+    let unshared = TriompheArc::<[PartialTwo]>::from(vec![full()]);
+    let (got, allocs) = counted(|| narrow(unshared, &TwoSelector::ALL, &only_a, &mut budget(0)));
+    assert_eq!(allocs, (0, 0));
+    assert_eq!(&*got.unwrap(), core::slice::from_ref(&kept));
+
+    // Shared `triomphe::Arc<R>` returns `OutOfMemory` without aborting when `Global` refuses.
+    let shared_one = TriompheArc::new(full());
+    let alias_one = TriompheArc::clone(&shared_one);
+    REFUSED.set(true);
+    let refused = narrow(
+      shared_one,
+      &TwoSelector::ALL,
+      &only_a,
+      &mut Budget::default(),
+    );
+    REFUSED.set(false);
+    let err = refused.unwrap_err();
+    assert_eq!(err.kind(), NotNarrowedKind::OutOfMemory);
+    let done = narrow(
+      err.into_shape(),
+      &TwoSelector::ALL,
+      &only_a,
+      &mut Budget::default(),
+    )
+    .unwrap();
+    assert_eq!(*done, kept);
+    assert_eq!(*alias_one, full());
+
+    // Shared `triomphe::Arc<[R]>` fails cleanly at both the temporary `Vec` (after 0 allocs) and
+    // the final `Arc` header+slice (after 1 alloc), then succeeds on retry.
+    for limit in [0_usize, 1] {
+      let shared_slice = TriompheArc::<[PartialTwo]>::from(vec![full(), full()]);
+      let alias_slice = TriompheArc::clone(&shared_slice);
+      ALLOCATED.set((0, 0));
+      REFUSE_AFTER.set(Some(limit));
+      let refused = narrow(
+        shared_slice,
+        &TwoSelector::ALL,
+        &only_a,
+        &mut Budget::default(),
+      );
+      REFUSE_AFTER.set(None);
+      let err = refused.unwrap_err();
+      assert_eq!(err.kind(), NotNarrowedKind::OutOfMemory);
+      let done = narrow(
+        err.into_shape(),
+        &TwoSelector::ALL,
+        &only_a,
+        &mut Budget::default(),
+      )
+      .unwrap();
+      assert_eq!(&*done, &[kept.clone(), kept.clone()]);
+      assert_eq!(&*alias_slice, &[full(), full()]);
+    }
+  }
+}
+
+#[derive(Clone, Copy)]
+struct Tag2Place;
+
+impl From<Tag2Place> for u32 {
+  fn from(_: Tag2Place) -> u32 {
+    0
+  }
+}
+
+impl brina_proto::selector::Place for Tag2Place {
+  const PLACES: u32 = 1;
+}
+
+/// Streaming 682 texts into `Rc<[String]>`, `Arc<[String]>`, and `triomphe::Arc<[String]>` grows
+/// linearly in a `Vec<String>` and allocates the shared block once at close: allocator requests
+/// stay within 2x of `Vec<String>` and allocated bytes within 3x, and the element memory limit
+/// bounds held memory.
+#[test]
+fn shared_slices_stream_682_texts_linear_allocations() {
+  use brina_proto::{
+    brina::{
+      field::{Filling, close_container, list_form, read_fields},
+      stream::{StreamIds, list_len, write_list},
+    },
+    codec::{Grow, Whole},
+    marker::ListMarker,
+  };
+
+  const COUNT: usize = 682;
+  const TEXT_LEN: usize = if cfg!(miri) { 16 } else { 64 };
+  let texts: Vec<String> = (0..COUNT).map(|i| format!("{i:0>TEXT_LEN$}")).collect();
+  let ids = StreamIds::list::<StringMarker>(2);
+  let ctx = Context::default();
+  let wire = {
+    let mut sizes = SizeCx::new(&ctx);
+    let len = list_len::<StringMarker, String, _, _>(&ids, &texts, &Whole, &mut sizes);
+    let mut buf = vec![0_u8; len];
+    let mut wcx = WriteCx::after(sizes).unwrap();
+    let mut out = Out::new(&mut buf);
+    write_list::<StringMarker, String, _, _>(&ids, &texts, &Whole, &mut out, &mut wcx).unwrap();
+    wcx.finish().unwrap();
+    buf
+  };
+
+  fn run_stream<C>(wire: &[u8], ids: &StreamIds, context: &Context) -> Result<C, DecodeError>
+  where
+    C: for<'de> Decode<'de, Brina, ListMarker<StringMarker>> + for<'a> Grow<'a, Brina, String>,
+  {
+    let mut cx = DecodeCx::new(context);
+    let mut slot = Filling::Empty;
+    read_fields::<1, _, _>(
+      &mut Reader::new(wire),
+      &mut cx,
+      |key| {
+        list_form::<StringMarker>(key)
+          .filter(|_| key.tag() == 2)
+          .map(|form| (Tag2Place, form))
+      },
+      |_, record| record.list::<ListMarker<StringMarker>, StringMarker, _, _>(ids, &mut slot),
+    )?;
+    Ok(close_container::<C, String, _>(slot, 0, &mut cx)?.expect("non-empty list"))
+  }
+
+  let (vec_res, (vec_reqs, vec_bytes)) = counted(|| run_stream::<Vec<String>>(&wire, &ids, &ctx));
+  let vec_val = vec_res.unwrap();
+  assert_eq!(vec_val, texts);
+
+  type DecodeStrings = fn(&[u8], &StreamIds, &Context) -> Result<Vec<String>, DecodeError>;
+  type CountStrings =
+    fn(&[u8], &StreamIds, &Context) -> (Result<usize, DecodeError>, (usize, usize));
+
+  let check_slice =
+    |name: &str, header_bytes: usize, decode_fn: DecodeStrings, count_fn: CountStrings| {
+      let (res, (reqs, bytes)) = count_fn(&wire, &ids, &ctx);
+      assert_eq!(res.unwrap(), COUNT, "{name} count");
+      assert!(
+        reqs <= 2 * vec_reqs,
+        "{name}: requests {reqs} exceeded 2x Vec ({vec_reqs})"
+      );
+      assert!(
+        bytes <= 3 * vec_bytes,
+        "{name}: allocated bytes {bytes} exceeded 3x Vec ({vec_bytes})"
+      );
+      assert_eq!(decode_fn(&wire, &ids, &ctx).unwrap(), texts, "{name} items");
+
+      // Memory limit bounds held bytes: a budget just under strings + 682 slots + shared block fails,
+      // while a budget matching strings + 1024-slot doubling Vec + shared block succeeds.
+      let slice_block = header_bytes + COUNT * size_of::<String>();
+      let min_needed = COUNT * TEXT_LEN + COUNT * size_of::<String>() + slice_block;
+      let tight = within(min_needed - 1);
+      assert_eq!(
+        decode_fn(&wire, &ids, &tight).unwrap_err().kind(),
+        DecodeErrorKind::MemoryLimit,
+        "{name}: limit below minimum held bytes must refuse"
+      );
+      let exact_upper = COUNT * TEXT_LEN + 1024 * size_of::<String>() + slice_block;
+      let bounded = within(exact_upper);
+      assert_eq!(
+        decode_fn(&wire, &ids, &bounded).unwrap(),
+        texts,
+        "{name}: budget covering doubling Vec and final block must succeed"
+      );
+    };
+
+  check_slice(
+    "Rc<[String]>",
+    size_of::<[usize; 2]>(),
+    |w, ids, c| run_stream::<Rc<[String]>>(w, ids, c).map(|s| s.to_vec()),
+    |w, ids, c| {
+      let (r, a) = counted(|| run_stream::<Rc<[String]>>(w, ids, c));
+      (r.map(|s| s.len()), a)
+    },
+  );
+
+  #[cfg(target_has_atomic = "ptr")]
+  check_slice(
+    "Arc<[String]>",
+    size_of::<[usize; 2]>(),
+    |w, ids, c| run_stream::<std::sync::Arc<[String]>>(w, ids, c).map(|s| s.to_vec()),
+    |w, ids, c| {
+      let (r, a) = counted(|| run_stream::<std::sync::Arc<[String]>>(w, ids, c));
+      (r.map(|s| s.len()), a)
+    },
+  );
+
+  #[cfg(all(feature = "triomphe_0_1", target_has_atomic = "ptr"))]
+  check_slice(
+    "triomphe::Arc<[String]>",
+    size_of::<usize>(),
+    |w, ids, c| run_stream::<triomphe_0_1::Arc<[String]>>(w, ids, c).map(|s| s.to_vec()),
+    |w, ids, c| {
+      let (r, a) = counted(|| run_stream::<triomphe_0_1::Arc<[String]>>(w, ids, c));
+      (r.map(|s| s.len()), a)
+    },
+  );
+}
+
+/// Streaming 100,000 elements into `Box<[u32]>` and `bytes::Bytes` succeeds under `Limits::DEFAULT`.
+#[test]
+fn stream_100k_into_box_slice_and_bytes_under_default_limits() {
+  use brina_proto::{
+    brina::{
+      field::{Filling, close_container, list_form, read_fields},
+      stream::{StreamIds, list_len, write_list},
+    },
+    codec::Whole,
+  };
+
+  const COUNT: usize = if cfg!(miri) { 1_000 } else { 100_000 };
+  let ctx = Context::default();
+
+  // 100,000 `u32` streamed into `Box<[u32]>`.
+  type U32Single = <u32 as Encodable<Brina>>::Single;
+  type U32List = <Vec<u32> as Encodable<Brina>>::Single;
+  let u32_ids = StreamIds::list::<U32Single>(2);
+  let numbers: Vec<u32> = (0..COUNT as u32).collect();
+  let u32_wire = {
+    let mut sizes = SizeCx::new(&ctx);
+    let len = list_len::<U32Single, u32, _, _>(&u32_ids, &numbers, &Whole, &mut sizes);
+    let mut buf = vec![0_u8; len];
+    let mut wcx = WriteCx::after(sizes).unwrap();
+    let mut out = Out::new(&mut buf);
+    write_list::<U32Single, u32, _, _>(&u32_ids, &numbers, &Whole, &mut out, &mut wcx).unwrap();
+    wcx.finish().unwrap();
+    buf
+  };
+  let mut cx = DecodeCx::new(&ctx);
+  let mut slot = Filling::Empty;
+  read_fields::<1, _, _>(
+    &mut Reader::new(&u32_wire),
+    &mut cx,
+    |key| {
+      list_form::<U32Single>(key)
+        .filter(|_| key.tag() == 2)
+        .map(|form| (Tag2Place, form))
+    },
+    |_, record| record.list::<U32List, U32Single, _, _>(&u32_ids, &mut slot),
+  )
+  .unwrap();
+  let boxed = close_container::<Box<[u32]>, u32, _>(slot, 0, &mut cx)
+    .unwrap()
+    .unwrap();
+  assert_eq!(&*boxed, numbers.as_slice());
+
+  // 100,000 `u8` streamed into `bytes::Bytes`.
+  #[cfg(feature = "bytes_1")]
+  {
+    use brina_proto::marker::ListMarker;
+    type U8Single = <u8 as Encodable<Brina>>::Single;
+    type U8List = ListMarker<<u8 as Encodable<Brina>>::Element>;
+    let u8_ids = StreamIds::list::<U8Single>(2);
+    let octets: Vec<u8> = (0..COUNT).map(|i| (i & 0xff) as u8).collect();
+    let u8_wire = {
+      let mut sizes = SizeCx::new(&ctx);
+      let len = list_len::<U8Single, u8, _, _>(&u8_ids, &octets, &Whole, &mut sizes);
+      let mut buf = vec![0_u8; len];
+      let mut wcx = WriteCx::after(sizes).unwrap();
+      let mut out = Out::new(&mut buf);
+      write_list::<U8Single, u8, _, _>(&u8_ids, &octets, &Whole, &mut out, &mut wcx).unwrap();
+      wcx.finish().unwrap();
+      buf
+    };
+    let mut cx = DecodeCx::new(&ctx);
+    let mut slot = Filling::Empty;
+    read_fields::<1, _, _>(
+      &mut Reader::new(&u8_wire),
+      &mut cx,
+      |key| {
+        list_form::<U8Single>(key)
+          .filter(|_| key.tag() == 2)
+          .map(|form| (Tag2Place, form))
+      },
+      |_, record| record.list::<U8List, U8Single, _, _>(&u8_ids, &mut slot),
+    )
+    .unwrap();
+    let got = close_container::<bytes_1::Bytes, u8, _>(slot, 0, &mut cx)
+      .unwrap()
+      .unwrap();
+    assert_eq!(got.as_ref(), octets.as_slice());
+  }
 }

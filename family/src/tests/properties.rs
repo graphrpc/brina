@@ -182,18 +182,31 @@ fn narrowed() {
 
   let mut want = ThreadSelector::NONE;
   want.set_owner(UserSelector::of(&[UserIndex::Id])).unwrap();
-  let narrowed = narrow(read(), &ThreadSelector::ALL, &want).expect("less is wanted");
+  let narrowed =
+    narrow(read(), &ThreadSelector::ALL, &want, &mut Budget::default()).expect("less is wanted");
   let direct: PartialThread = partial_decode(&body, &want, &context).unwrap();
   assert_eq!(bytes(&narrowed, &context), bytes(&direct, &context));
 
   // Of the owner a field that `User` has not: the owner is there, with nothing in it.
   let asked = hex("0d 02 20");
   let (nothing, _) = selector::decode::<ThreadSelector>(&asked, &context).unwrap();
-  let narrowed = narrow(read(), &ThreadSelector::ALL, &nothing).expect("less is wanted");
+  let narrowed = narrow(
+    read(),
+    &ThreadSelector::ALL,
+    &nothing,
+    &mut Budget::default(),
+  )
+  .expect("less is wanted");
   assert_eq!(narrowed.owner, Some(PartialUser::default()));
 
-  let less = narrow(read(), &ThreadSelector::ALL, &want).unwrap();
-  let refused = narrow(less.clone(), &want, &ThreadSelector::ALL).expect_err("more is wanted");
+  let less = narrow(read(), &ThreadSelector::ALL, &want, &mut Budget::default()).unwrap();
+  let refused = narrow(
+    less.clone(),
+    &want,
+    &ThreadSelector::ALL,
+    &mut Budget::default(),
+  )
+  .expect_err("more is wanted");
   assert_eq!(refused.kind(), NotNarrowedKind::MoreWanted);
   assert_eq!(refused.into_shape(), less);
 }

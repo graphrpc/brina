@@ -7,14 +7,14 @@
 
 use vitrina::Presence;
 
-use crate::{error::Edited, shape::Keep};
+use crate::{error::KeepError, limits::Budget, shape::Keep};
 
 impl<S, R: Keep<S>> Keep<S> for Presence<R> {
   #[inline]
-  fn keep(&mut self, sel: &S) -> Result<(), Edited> {
+  fn keep(&mut self, sel: &S, budget: &mut Budget) -> Result<(), KeepError> {
     match self {
       Presence::Absent | Presence::Null => Ok(()),
-      Presence::Value(value) => value.keep(sel),
+      Presence::Value(value) => value.keep(sel, budget),
     }
   }
 }

@@ -80,9 +80,9 @@ mod owned {
 
   use crate::{
     alloc::Allocator,
-    codec::{Decode, Each, Grow, PartialDecode, Put, ReadList},
+    codec::{Decode, Each, Grow, GrowInPlace, PartialDecode, Put, ReadList, sealed::Sealed},
     context::DecodeCx,
-    error::{CompleteError, DecodeError, DecodeErrorKind, Edited},
+    error::{CompleteError, DecodeError, DecodeErrorKind, KeepError},
     flavor::Flavor,
     limits::Budget,
     marker::{ListMarker, Wire},
@@ -209,29 +209,64 @@ mod owned {
 
   /// A borrowed set and a borrowed map are lists too, and keep what comes twice.
   impl<'a, F: Flavor, R, A: Allocator + Clone> Grow<'a, F, R, A> for Vec<R, A> {
+    type Growing = Self;
+
+    #[inline]
+    fn begin(
+      item: R,
+      at: usize,
+      _: F::Record<'a>,
+      cx: &mut DecodeCx<'_, F, A>,
+    ) -> Result<Self, DecodeError> {
+      let mut list = cx.budget().list();
+      cx.budget().make_room(&mut list, 1, at)?;
+      push(&mut list, item, at)?;
+      Ok(list)
+    }
+
+    #[inline]
+    fn resume(self, _: usize, _: &mut DecodeCx<'_, F, A>) -> Result<Self, DecodeError> {
+      Ok(self)
+    }
+
     #[inline]
     fn grow(
-      container: &mut Option<Self>,
+      growing: &mut Self,
       item: R,
       at: usize,
       _: F::Record<'a>,
       cx: &mut DecodeCx<'_, F, A>,
     ) -> Result<(), DecodeError> {
-      let list = container.get_or_insert_with(|| cx.budget().list());
-      cx.budget().make_room(list, 1, at)?;
-      push(list, item, at)
+      cx.budget().make_room(growing, 1, at)?;
+      push(growing, item, at)
     }
 
+    #[inline]
     fn join(
-      self,
+      growing: &mut Self,
       more: Self,
       at: usize,
       _: F::Record<'a>,
       cx: &mut DecodeCx<'_, F, A>,
-    ) -> Result<Self, DecodeError> {
-      add(self, more, at, cx.budget())
+    ) -> Result<(), DecodeError> {
+      let combined = add(
+        core::mem::replace(growing, cx.budget().list()),
+        more,
+        at,
+        cx.budget(),
+      )?;
+      *growing = combined;
+      Ok(())
+    }
+
+    #[inline]
+    fn close(growing: Self, _: usize, _: &mut DecodeCx<'_, F, A>) -> Result<Self, DecodeError> {
+      Ok(growing)
     }
   }
+
+  impl<R, A: Allocator> Sealed for Vec<R, A> {}
+  impl<F: Flavor, R, A: Allocator + Clone> GrowInPlace<'_, F, R, A> for Vec<R, A> {}
 
   /// The elements of `list`, each made into another one by `f`, in a list from the same allocator
   /// with room for exactly as many. Somebody has paid for what they grow by.
@@ -284,8 +319,8 @@ mod owned {
   }
 
   impl<S, R: Keep<S>, A: Allocator> Keep<S> for Vec<R, A> {
-    fn keep(&mut self, sel: &S) -> Result<(), Edited> {
-      self.iter_mut().try_for_each(|r| Keep::keep(r, sel))
+    fn keep(&mut self, sel: &S, budget: &mut Budget) -> Result<(), KeepError> {
+      self.iter_mut().try_for_each(|r| Keep::keep(r, sel, budget))
     }
   }
 

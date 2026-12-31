@@ -3,9 +3,10 @@
 //! Without a label it is bytes; under `list(..)` it is a list of `u8`. `bytes::Bytes` always takes
 //! its memory from `Global`, so it is read under `Global` alone.
 //!
-//! Under `list(..)`, a list that a peer may stream is a `Vec<u8>`; `Bytes` is for lists that come
-//! whole, because growing or joining allocates a new buffer and copies every existing byte, and
-//! every room that is made is charged whole against the memory limit.
+//! Under `list(..)`, streamed bytes grow in a `Vec<u8>` and turn into `Bytes` once when the field
+//! closes. Under [`ProtobufMerge`](crate::context::DuplicateFieldPolicy::ProtobufMerge), a slice
+//! merged through [`Decode::merge`](crate::codec::Decode::merge) (such as at a type parameter, in
+//! an `Option`, or behind a pointer) copies on each record and charges the whole new room.
 
 use bytes_1::Bytes;
 
@@ -272,35 +273,64 @@ mod owned {
   }
 
   impl<'a, F: Flavor> Grow<'a, F, u8> for Bytes {
+    type Growing = (Vec<u8>, usize);
+
+    #[inline]
+    fn begin(
+      item: u8,
+      at: usize,
+      _: F::Record<'a>,
+      cx: &mut DecodeCx<'_, F>,
+    ) -> Result<(Vec<u8>, usize), DecodeError> {
+      let mut bytes = Vec::new();
+      cx.budget().make_room(&mut bytes, 1, at)?;
+      push(&mut bytes, item, at)?;
+      Ok((bytes, at))
+    }
+
+    fn resume(self, at: usize, cx: &mut DecodeCx<'_, F>) -> Result<(Vec<u8>, usize), DecodeError> {
+      let mut bytes = Vec::new();
+      if !self.is_empty() {
+        cx.budget().make_exact_room(&mut bytes, self.len(), at)?;
+        bytes.extend_from_slice(&self);
+      }
+      Ok((bytes, at))
+    }
+
+    #[inline]
     fn grow(
-      container: &mut Option<Self>,
+      growing: &mut (Vec<u8>, usize),
       item: u8,
       at: usize,
       _: F::Record<'a>,
       cx: &mut DecodeCx<'_, F>,
     ) -> Result<(), DecodeError> {
-      let grown = match container {
-        Some(existing) if !existing.is_empty() => concat(existing, &[item], at, cx.budget())?,
-        _ => concat(&[], &[item], at, cx.budget())?,
-      };
-      *container = Some(grown);
-      Ok(())
+      cx.budget().make_room(&mut growing.0, 1, at)?;
+      push(&mut growing.0, item, at)
     }
 
     fn join(
-      self,
+      growing: &mut (Vec<u8>, usize),
       more: Self,
       at: usize,
       _: F::Record<'a>,
       cx: &mut DecodeCx<'_, F>,
-    ) -> Result<Self, DecodeError> {
+    ) -> Result<(), DecodeError> {
       if more.is_empty() {
-        return Ok(self);
+        return Ok(());
       }
-      if self.is_empty() {
-        return Ok(more);
-      }
-      concat(&self, &more, at, cx.budget())
+      cx.budget().make_room(&mut growing.0, more.len(), at)?;
+      growing.0.extend_from_slice(&more);
+      Ok(())
+    }
+
+    #[inline]
+    fn close(
+      growing: (Vec<u8>, usize),
+      _: usize,
+      cx: &mut DecodeCx<'_, F>,
+    ) -> Result<Self, DecodeError> {
+      into_bytes(growing.0, growing.1, cx.budget())
     }
   }
 
