@@ -8,4 +8,4 @@ It has its name from the Italian word for frost: a layer so thin that it weighs 
 - **The binary format has the same name.** Another one, such as JSON, can carry the same messages.
 - **A program in the middle can change one field and pass the message on.** The fields that it does not know go with it.
 
-The format is a draft. Its bytes can still change, so do not store them yet. Nothing is published.
+> **The format is a draft.** Its bytes can change with every version, so do not store them yet, and use one version at both ends.
