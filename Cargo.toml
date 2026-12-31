@@ -1,5 +1,6 @@
 [workspace]
 members = [
+  "brina",
   "brina-grammar",
   "brina-proto",
   "family",
@@ -17,6 +18,7 @@ repository = "https://github.com/graphrpc/brina"
 arrayvec_0_7 = { package = "arrayvec", version = "0.7", default-features = false }
 # `Flags` has its trait, so it stands in the public API: a new major version is a breaking change.
 bitflags = { version = "2", default-features = false }
+brina-proto = { path = "brina-proto", version = "0.0.1", default-features = false }
 # `ChunkMut` stands in the public API, as a caller's buffer: a new breaking version of it is one of
 # `brina-proto`.
 buffo = { version = "0.9.1", default-features = false }

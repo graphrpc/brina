@@ -1,0 +1,36 @@
+[package]
+name = "brina"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/brina"
+description = "A binary format for GraphQL: whole messages, or only the fields that a selection asks for."
+keywords = ["codec", "graphql", "serialization", "zero-copy", "no-std"]
+categories = ["encoding", "no-std", "no-std::no-alloc"]
+readme = "../README.md"
+
+# Each feature is the one of the same name in `brina-proto`.
+[features]
+default = ["std"]
+std = ["brina-proto/std"]
+alloc = ["brina-proto/alloc"]
+arrayvec_0_7 = ["brina-proto/arrayvec_0_7"]
+bytes_1 = ["brina-proto/bytes_1"]
+cower_0_1 = ["brina-proto/cower_0_1"]
+half_2 = ["brina-proto/half_2"]
+indexmap_2 = ["brina-proto/indexmap_2"]
+smallvec_1 = ["brina-proto/smallvec_1"]
+triomphe_0_1 = ["brina-proto/triomphe_0_1"]
+uuid_1 = ["brina-proto/uuid_1"]
+
+[dependencies]
+brina-proto.workspace = true
+
+[lints]
+workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
