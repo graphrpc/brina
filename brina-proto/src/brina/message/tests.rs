@@ -1180,10 +1180,13 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
       cx: &mut DecodeCx<'_, Brina, A>,
     ) -> Result<Self, DecodeError> {
       let mut part = Self::default();
-      let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-      read_fields::<1, _, _>(r, cx, wanted, |PingIndex::V, record| {
-        record.value_through::<ValueOf<u32>, _>(&mut part.v, sel.want_v())
-      })?;
+      crate::brina::field::read_selected_fields::<1, _, _>(
+        r,
+        cx,
+        field_of,
+        |field| sel.contains(field),
+        |PingIndex::V, record| record.value_through::<ValueOf<u32>, _>(&mut part.v, sel.want_v()),
+      )?;
       Ok(part)
     }
   }
@@ -1213,10 +1216,13 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
         v: None,
         _m: crate::brina::Meta::new(),
       };
-      let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-      read_fields::<1, _, _>(r, cx, wanted, |PingIndex::V, record| {
-        record.value_ref_through::<u32>(&mut part.v, sel.want_v())
-      })?;
+      crate::brina::field::read_selected_fields::<1, _, _>(
+        r,
+        cx,
+        field_of,
+        |field| sel.contains(field),
+        |PingIndex::V, record| record.value_ref_through::<u32>(&mut part.v, sel.want_v()),
+      )?;
       Ok(part)
     }
   }

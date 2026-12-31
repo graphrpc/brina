@@ -15,13 +15,45 @@ use crate::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Brina;
 
+bitflags::bitflags! {
+  /// Brina-specific policies.
+  #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+  pub struct Flags: u8 {
+    /// Refuse a record that the message's classifier does not know.
+    const ERR_ON_UNKNOWN = 1;
+  }
+}
+
 /// The settings of brina.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Context {
   common: Common,
+  flags: Flags,
 }
 
 impl Context {
+  /// The brina-specific policies. Unknown fields are accepted by default.
+  #[inline]
+  pub const fn flags(&self) -> Flags {
+    self.flags
+  }
+
+  /// Turns on the given policies.
+  #[inline]
+  #[must_use]
+  pub const fn with_flag(mut self, flag: Flags) -> Self {
+    self.flags = self.flags.union(flag);
+    self
+  }
+
+  /// Turns off the given policies.
+  #[inline]
+  #[must_use]
+  pub const fn without_flag(mut self, flag: Flags) -> Self {
+    self.flags = self.flags.difference(flag);
+    self
+  }
+
   /// What every flavor has.
   #[inline]
   pub const fn common(&self) -> Common {
@@ -195,18 +227,18 @@ impl Flavor for Brina {
   }
 
   #[inline]
-  fn list_len<'e, M, E, W, I>(items: I, how: &W, cx: &mut SizeCx<'_, Self>) -> usize
+  fn list_len<M, E, W, I>(items: I, how: &W, cx: &mut SizeCx<'_, Self>) -> usize
   where
     M: Wire<Self>,
-    E: ?Sized + 'e,
+    E: ?Sized,
     W: ItemWriter<Self, M, E>,
-    I: Iterator<Item = &'e E> + Clone,
+    I: Iterator<Item: core::borrow::Borrow<E>> + Clone,
   {
     size_items::<M, E, W, I>(items, how, cx)
   }
 
   #[inline]
-  fn write_list<'e, M, E, W, I>(
+  fn write_list<M, E, W, I>(
     items: I,
     how: &W,
     out: &mut Out<'_>,
@@ -214,9 +246,9 @@ impl Flavor for Brina {
   ) -> Result<(), EncodeError>
   where
     M: Wire<Self>,
-    E: ?Sized + 'e,
+    E: ?Sized,
     W: ItemWriter<Self, M, E>,
-    I: Iterator<Item = &'e E> + Clone,
+    I: Iterator<Item: core::borrow::Borrow<E>> + Clone,
   {
     write_items::<M, E, W, I>(items, how, out, cx)
   }
@@ -235,20 +267,19 @@ impl Flavor for Brina {
   }
 
   #[inline]
-  fn map_len<'e, KM, VM, K, V, W, I>(entries: I, how: &W, cx: &mut SizeCx<'_, Self>) -> usize
+  fn map_len<KM, VM, K, V, W, I>(entries: I, how: &W, cx: &mut SizeCx<'_, Self>) -> usize
   where
     KM: Wire<Self>,
     VM: Wire<Self>,
-    K: Encode<Self, KM> + 'e,
-    V: 'e,
+    K: Encode<Self, KM>,
     W: ItemWriter<Self, VM, V>,
-    I: Iterator<Item = (&'e K, &'e V)> + Clone,
+    I: Iterator<Item: crate::source::Entry<K, V>> + Clone,
   {
     map::size::<KM, VM, K, V, W, I>(entries, how, cx)
   }
 
   #[inline]
-  fn write_map<'e, KM, VM, K, V, W, I>(
+  fn write_map<KM, VM, K, V, W, I>(
     entries: I,
     how: &W,
     out: &mut Out<'_>,
@@ -257,10 +288,9 @@ impl Flavor for Brina {
   where
     KM: Wire<Self>,
     VM: Wire<Self>,
-    K: Encode<Self, KM> + 'e,
-    V: 'e,
+    K: Encode<Self, KM>,
     W: ItemWriter<Self, VM, V>,
-    I: Iterator<Item = (&'e K, &'e V)> + Clone,
+    I: Iterator<Item: crate::source::Entry<K, V>> + Clone,
   {
     map::write::<KM, VM, K, V, W, I>(entries, how, out, cx)
   }
@@ -291,6 +321,19 @@ pub(super) const fn header(count: u64, nullable: bool, nulls: bool) -> u64 {
   }
 }
 
+/// Counts elements in `u64` instead of `Iterator::count` (`usize`), so 32-bit targets cannot wrap
+/// past `2^32` elements before [`EncodeError::TooLong`] is reported.
+#[inline]
+pub(super) fn count_items<I: Iterator>(items: I) -> u64 {
+  items.fold(0_u64, |n, _| n.saturating_add(1))
+}
+
+/// Converts a measured `u64` byte length into `usize`, saturating if it exceeds `usize::MAX`.
+#[inline]
+pub(super) fn saturating_usize(len: u64) -> usize {
+  usize::try_from(len).unwrap_or(usize::MAX)
+}
+
 /// How many bytes a packed list takes. The items are elements, or references to them.
 pub(super) fn size_items<M, E, W, I>(items: I, how: &W, cx: &mut SizeCx<'_, Brina>) -> usize
 where
@@ -303,18 +346,23 @@ where
     if let Some(width) = M::FIXED
       && !M::NULLABLE
     {
-      let count = items.count();
-      return varint_len(count as u64).saturating_add(count.saturating_mul(width));
+      let count = count_items(items);
+      let payload = saturating_usize(count.saturating_mul(width as u64));
+      return varint_len(count).saturating_add(payload);
     }
-    let (mut count, mut nulls, mut values) = (0_usize, false, 0_usize);
+    let (mut count, mut nulls, mut values) = (0_u64, false, 0_usize);
     for item in items {
       let item: &E = item.borrow();
-      count += 1;
+      count = count.saturating_add(1);
       nulls |= M::NULLABLE && !how.present(item);
       values = values.saturating_add(how.len(item, cx));
     }
-    let bitmap = if nulls { count.div_ceil(8) } else { 0 };
-    varint_len(header(count as u64, M::NULLABLE, nulls))
+    let bitmap = if nulls {
+      saturating_usize(count.div_ceil(8))
+    } else {
+      0
+    };
+    varint_len(header(count, M::NULLABLE, nulls))
       .saturating_add(bitmap)
       .saturating_add(values)
   })
@@ -338,24 +386,22 @@ where
 {
   cx.delimited(out, |out, cx| {
     let (count, nulls) = if M::NULLABLE {
-      items
-        .clone()
-        .fold((0_usize, false), |(count, nulls), item| {
-          (count + 1, nulls | !how.present(item.borrow()))
-        })
+      items.clone().fold((0_u64, false), |(count, nulls), item| {
+        (count.saturating_add(1), nulls | !how.present(item.borrow()))
+      })
     } else {
-      (items.clone().count(), false)
+      (count_items(items.clone()), false)
     };
     let stated = u32::try_from(count).map_err(|_| EncodeError::TooLong)?;
     out.varint64(header(stated.into(), M::NULLABLE, nulls))?;
     if nulls {
       let present = items.clone().map(|item| how.present(item.borrow()));
-      put_bitmap(out, count, present)?;
+      put_bitmap(out, stated, present)?;
     }
-    let mut written = 0_usize;
+    let mut written = 0_u64;
     for item in items {
       how.write(item.borrow(), out, cx)?;
-      written += 1;
+      written = written.saturating_add(1);
     }
     if written == count {
       Ok(())
@@ -369,10 +415,11 @@ where
 /// other elements each time is found out behind the elements.
 pub(super) fn put_bitmap(
   out: &mut Out<'_>,
-  count: usize,
+  count: u32,
   present: impl Iterator<Item = bool>,
 ) -> Result<(), EncodeError> {
-  out.put_with(count.div_ceil(8), |bits| {
+  let bytes = usize::try_from(count.div_ceil(8)).map_err(|_| EncodeError::TooLong)?;
+  out.put_with(bytes, |bits| {
     for (i, present) in present.enumerate() {
       if present && let Some(byte) = bits.get_mut(i / 8) {
         *byte |= 1 << (i % 8);

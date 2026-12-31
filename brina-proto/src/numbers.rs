@@ -305,6 +305,11 @@ pub struct Numbers<'a, E, A: Allocator = Global> {
   form: Form<'a, E, A>,
 }
 
+impl<E, A: Allocator> crate::shape::Selectable for Numbers<'_, E, A> {
+  type Selector = ();
+  type Null = crate::shape::Never;
+}
+
 #[derive(Clone)]
 enum Form<'a, E, A: Allocator = Global> {
   /// The values, with a zero for each null, and the bitmap if something is null.

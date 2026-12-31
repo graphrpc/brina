@@ -318,11 +318,16 @@ impl<A: Allocator + Clone> Fill<A> {
       note = Some(old_note);
       tag = Some(old_tag);
     }
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      FillIndex::Price => record.value::<SingleOf<Price>, _>(&mut price),
-      FillIndex::Note => record.value::<SingleOf<Utf8Bytes<A>>, _>(&mut note),
-      FillIndex::Tag => record.value::<SingleOf<Option<Utf8Bytes<A>>>, _>(&mut tag),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        FillIndex::Price => record.value::<SingleOf<Price>, _>(&mut price),
+        FillIndex::Note => record.value::<SingleOf<Utf8Bytes<A>>, _>(&mut note),
+        FillIndex::Tag => record.value::<SingleOf<Option<Utf8Bytes<A>>>, _>(&mut tag),
+      },
+    )?;
     Ok(Self {
       price: finish_field::<SingleOf<Price>, _, _>(price, "Fill.price", at, cx)?,
       note: finish_field::<SingleOf<Utf8Bytes<A>>, _, _>(note, "Fill.note", at, cx)?,
@@ -368,18 +373,23 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, FillSelector, A> for Part
     sel: &FillSelector,
     cx: &mut DecodeCx<'_, Brina, A>,
   ) -> Result<Self, DecodeError> {
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      FillIndex::Price => {
-        record.value_through::<ValueOf<Price>, _>(&mut self.price, sel.want_price())
-      }
-      FillIndex::Note => {
-        record.value_through::<ValueOf<Utf8Bytes<A>>, _>(&mut self.note, sel.want_note())
-      }
-      FillIndex::Tag => {
-        record.value_through::<ValueOf<Option<Utf8Bytes<A>>>, _>(&mut self.tag, sel.want_tag())
-      }
-    })?;
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        FillIndex::Price => {
+          record.value_through::<ValueOf<Price>, _>(&mut self.price, sel.want_price())
+        }
+        FillIndex::Note => {
+          record.value_through::<ValueOf<Utf8Bytes<A>>, _>(&mut self.note, sel.want_note())
+        }
+        FillIndex::Tag => {
+          record.value_through::<ValueOf<Option<Utf8Bytes<A>>>, _>(&mut self.tag, sel.want_tag())
+        }
+      },
+    )?;
     Ok(self)
   }
 }
@@ -390,11 +400,16 @@ impl<'a, A: Allocator + Clone + 'a> DecodeBody<'a, A> for FillRef<'a, A> {
     let mut price = None;
     let mut note = None;
     let mut tag = None;
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      FillIndex::Price => record.value_ref::<Price>(&mut price),
-      FillIndex::Note => record.value_ref::<Utf8Bytes<A>>(&mut note),
-      FillIndex::Tag => record.value_ref::<Option<Utf8Bytes<A>>>(&mut tag),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        FillIndex::Price => record.value_ref::<Price>(&mut price),
+        FillIndex::Note => record.value_ref::<Utf8Bytes<A>>(&mut note),
+        FillIndex::Tag => record.value_ref::<Option<Utf8Bytes<A>>>(&mut tag),
+      },
+    )?;
     Ok(Self {
       price: finish_field_ref::<Price, _>(price, "Fill.price", at, cx)?,
       note: finish_field_ref::<Utf8Bytes<A>, _>(note, "Fill.note", at, cx)?,
@@ -418,14 +433,21 @@ impl<'a, A: Allocator + Clone + 'a> PartialDecodeBody<'a, FillSelector, A>
       tag: None,
       __meta: Meta::new(),
     };
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      FillIndex::Price => record.value_ref_through::<Price>(&mut part.price, sel.want_price()),
-      FillIndex::Note => record.value_ref_through::<Utf8Bytes<A>>(&mut part.note, sel.want_note()),
-      FillIndex::Tag => {
-        record.value_ref_through::<Option<Utf8Bytes<A>>>(&mut part.tag, sel.want_tag())
-      }
-    })?;
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        FillIndex::Price => record.value_ref_through::<Price>(&mut part.price, sel.want_price()),
+        FillIndex::Note => {
+          record.value_ref_through::<Utf8Bytes<A>>(&mut part.note, sel.want_note())
+        }
+        FillIndex::Tag => {
+          record.value_ref_through::<Option<Utf8Bytes<A>>>(&mut part.tag, sel.want_tag())
+        }
+      },
+    )?;
     Ok(part)
   }
 }
@@ -434,6 +456,8 @@ brina_proto::brina_codec! {
   message [A: Allocator] Fill<A>;
   shapes [A: Allocator + Clone] in A: 'a
     Fill<A> = PartialFill<A>, FillRef<'a, A>, PartialFillRef<'a, A>;
+  read ['a, A: Allocator + Clone + 'a] in A: 'a FillRef<'a, A> as Fill<A>;
+  read_part ['a, A: Allocator + Clone + 'a] in A: 'a PartialFillRef<'a, A> as Fill<A>;
 }
 
 impl<A: Allocator + Clone> Fill<A> {

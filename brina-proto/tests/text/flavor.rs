@@ -102,7 +102,7 @@ impl<'de> Reader<'de> {
   }
 }
 
-fn array<'e, M, E, W, I>(
+fn array<M, E, W, I>(
   items: I,
   how: &W,
   out: &mut String,
@@ -110,22 +110,22 @@ fn array<'e, M, E, W, I>(
 ) -> Result<(), EncodeError>
 where
   M: Wire<Json>,
-  E: ?Sized + 'e,
+  E: ?Sized,
   W: ItemWriter<Json, M, E>,
-  I: Iterator<Item = &'e E>,
+  I: Iterator<Item: core::borrow::Borrow<E>>,
 {
   out.push('[');
   for (i, item) in items.enumerate() {
     if i > 0 {
       out.push(',');
     }
-    how.write(item, out, cx)?;
+    how.write(core::borrow::Borrow::borrow(&item), out, cx)?;
   }
   out.push(']');
   Ok(())
 }
 
-fn object<'e, KM, VM, K, V, W, I>(
+fn object<KM, VM, K, V, W, I>(
   entries: I,
   how: &W,
   out: &mut String,
@@ -134,13 +134,13 @@ fn object<'e, KM, VM, K, V, W, I>(
 where
   KM: Wire<Json>,
   VM: Wire<Json>,
-  K: Encode<Json, KM> + 'e,
-  V: 'e,
+  K: Encode<Json, KM>,
   W: ItemWriter<Json, VM, V>,
-  I: Iterator<Item = (&'e K, &'e V)>,
+  I: Iterator<Item: brina_proto::source::Entry<K, V>>,
 {
   out.push('{');
-  for (i, (key, value)) in entries.enumerate() {
+  for (i, entry) in entries.enumerate() {
+    let (key, value) = brina_proto::source::Entry::<K, V>::parts(&entry);
     if i > 0 {
       out.push(',');
     }
@@ -184,12 +184,12 @@ impl Flavor for Json {
   }
 
   /// A text flavor has no use for a length ahead of time: it counts what it writes.
-  fn list_len<'e, M, E, W, I>(items: I, how: &W, cx: &mut SizeCx<'_, Self>) -> usize
+  fn list_len<M, E, W, I>(items: I, how: &W, cx: &mut SizeCx<'_, Self>) -> usize
   where
     M: Wire<Self>,
-    E: ?Sized + 'e,
+    E: ?Sized,
     W: ItemWriter<Self, M, E>,
-    I: Iterator<Item = &'e E> + Clone,
+    I: Iterator<Item: core::borrow::Borrow<E>> + Clone,
   {
     let mut out = String::new();
     let written = array::<M, E, W, I>(items, how, &mut out, &mut WriteCx::new(cx.context()));
@@ -197,7 +197,7 @@ impl Flavor for Json {
     out.len()
   }
 
-  fn write_list<'e, M, E, W, I>(
+  fn write_list<M, E, W, I>(
     items: I,
     how: &W,
     out: &mut String,
@@ -205,9 +205,9 @@ impl Flavor for Json {
   ) -> Result<(), EncodeError>
   where
     M: Wire<Self>,
-    E: ?Sized + 'e,
+    E: ?Sized,
     W: ItemWriter<Self, M, E>,
-    I: Iterator<Item = &'e E> + Clone,
+    I: Iterator<Item: core::borrow::Borrow<E>> + Clone,
   {
     array::<M, E, W, I>(items, how, out, cx)
   }
@@ -241,14 +241,13 @@ impl Flavor for Json {
     }
   }
 
-  fn map_len<'e, KM, VM, K, V, W, I>(entries: I, how: &W, cx: &mut SizeCx<'_, Self>) -> usize
+  fn map_len<KM, VM, K, V, W, I>(entries: I, how: &W, cx: &mut SizeCx<'_, Self>) -> usize
   where
     KM: Wire<Self>,
     VM: Wire<Self>,
-    K: Encode<Self, KM> + 'e,
-    V: 'e,
+    K: Encode<Self, KM>,
     W: ItemWriter<Self, VM, V>,
-    I: Iterator<Item = (&'e K, &'e V)> + Clone,
+    I: Iterator<Item: brina_proto::source::Entry<K, V>> + Clone,
   {
     let mut out = String::new();
     let cx = &mut WriteCx::new(cx.context());
@@ -257,7 +256,7 @@ impl Flavor for Json {
     out.len()
   }
 
-  fn write_map<'e, KM, VM, K, V, W, I>(
+  fn write_map<KM, VM, K, V, W, I>(
     entries: I,
     how: &W,
     out: &mut String,
@@ -266,10 +265,9 @@ impl Flavor for Json {
   where
     KM: Wire<Self>,
     VM: Wire<Self>,
-    K: Encode<Self, KM> + 'e,
-    V: 'e,
+    K: Encode<Self, KM>,
     W: ItemWriter<Self, VM, V>,
-    I: Iterator<Item = (&'e K, &'e V)> + Clone,
+    I: Iterator<Item: brina_proto::source::Entry<K, V>> + Clone,
   {
     object::<KM, VM, K, V, W, I>(entries, how, out, cx)
   }

@@ -261,3 +261,95 @@ pub enum ADefaultTradeInAnArena {}
 /// every_shape::<Page<vitrina::Presence<u32>>>();
 /// ```
 pub enum APageOfPresences {}
+
+/// A part of a message where a whole message asks for the whole of it. Every loan and pointer goes in.
+///
+/// ```
+/// use brina_family::{sheet::Sheet, user::{User, UserRef}};
+/// use brina_proto::{brina::Context, source::each};
+/// fn whole(user: &User, loan: &UserRef<'_>, context: &Context) -> Option<()> {
+///   Sheet::<User>::encoder(Vec::new(), context)
+///     .encode_items([loan, loan]).ok()?
+///     .encode_maybe(Box::new(user)).ok()?
+///     .encode_first(loan).ok()?
+///     .encode_feed(each([user])).ok()?
+///     .finish().ok()?;
+///   Some(())
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_family::{sheet::Sheet, user::{PartialUser, User}};
+/// let context = brina_proto::brina::Context::default();
+/// let _ = Sheet::<User>::encoder(Vec::new(), &context).encode_first(PartialUser::default());
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_family::{sheet::Sheet, user::{PartialUserRef, User}};
+/// use brina_proto::{brina::Context, source::each};
+/// fn feed(part: &PartialUserRef<'_>, context: &Context) {
+///   let _ = Sheet::<User>::encoder(Vec::new(), context).encode_feed(each([part]));
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_family::{sheet::Sheet, user::{PartialUser, User}};
+/// let context = brina_proto::brina::Context::default();
+/// let _ = Sheet::<User>::encoder(Vec::new(), &context).encode_items(vec![Box::new(PartialUser::default())]);
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_family::trade::{PartialTrade, Trade};
+/// let context = brina_proto::brina::Context::default();
+/// let _ = Trade::encoder(Vec::new(), &context).encode_next(Some(PartialTrade::default()));
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_family::{sheet::Sheet, user::{PartialUser, User}};
+/// let context = brina_proto::brina::Context::default();
+/// let _ = Sheet::<User>::encoder(Vec::new(), &context)
+///   .fetch_first(async { Ok::<_, brina_proto::error::EncodeError>(PartialUser::default()) });
+/// ```
+pub enum APartWhereTheWholeIsAskedFor {}
+
+/// A field is written once, every required one is, and nobody finishes while a load waits.
+///
+/// ```
+/// use brina_family::user::User;
+/// use brina_proto::{error::EncodeError, brina::Context};
+/// async fn ada(context: &Context) -> Result<Vec<u8>, EncodeError> {
+///   User::encoder(Vec::new(), context)
+///     .encode_id(1)?
+///     .fetch_name(async { Ok::<_, EncodeError>("Ada") })
+///     .join().await?
+///     .encode_admin(true)?
+///     .finish()
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use brina_family::user::User;
+/// let context = brina_proto::brina::Context::default();
+/// let _ = User::encoder(Vec::new(), &context).encode_id(1).unwrap().encode_id(2);
+/// ```
+///
+/// ```compile_fail,E0599
+/// use brina_family::user::User;
+/// let context = brina_proto::brina::Context::default();
+/// let _ = User::encoder(Vec::new(), &context)
+///   .encode_id(1).unwrap()
+///   .encode_admin(true).unwrap()
+///   .finish();
+/// ```
+///
+/// ```compile_fail,E0599
+/// use brina_family::user::User;
+/// use brina_proto::error::EncodeError;
+/// let context = brina_proto::brina::Context::default();
+/// let _ = User::encoder(Vec::new(), &context)
+///   .encode_id(1).unwrap()
+///   .encode_admin(true).unwrap()
+///   .fetch_name(async { Ok::<_, EncodeError>("Ada") })
+///   .finish();
+/// ```
+pub enum AFieldTwiceNeverOrStillWaiting {}

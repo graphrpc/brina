@@ -349,10 +349,15 @@ impl OrdersArgs {
         None => Presence::Null,
       };
     }
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      OrdersArgsIndex::First => record.value::<SingleOf<i32>, _>(&mut first),
-      OrdersArgsIndex::Size => record.presence_value::<ValueOf<Option<u32>>, _>(&mut size),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        OrdersArgsIndex::First => record.value::<SingleOf<i32>, _>(&mut first),
+        OrdersArgsIndex::Size => record.presence_value::<ValueOf<Option<u32>>, _>(&mut size),
+      },
+    )?;
     Ok(Self {
       first: first.unwrap_or_else(Self::default_first),
       size: match size {
@@ -398,15 +403,20 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, OrdersArgsSelector, A>
     sel: &OrdersArgsSelector,
     cx: &mut DecodeCx<'_, Brina, A>,
   ) -> Result<Self, DecodeError> {
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      OrdersArgsIndex::First => {
-        record.value_through::<ValueOf<i32>, _>(&mut self.first, sel.want_first())
-      }
-      OrdersArgsIndex::Size => {
-        record.presence_value_through::<ValueOf<Option<u32>>, _>(&mut self.size, sel.want_size())
-      }
-    })?;
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        OrdersArgsIndex::First => {
+          record.value_through::<ValueOf<i32>, _>(&mut self.first, sel.want_first())
+        }
+        OrdersArgsIndex::Size => {
+          record.presence_value_through::<ValueOf<Option<u32>>, _>(&mut self.size, sel.want_size())
+        }
+      },
+    )?;
     Ok(self)
   }
 }
@@ -415,10 +425,15 @@ impl<'a, A: Allocator + Clone> DecodeBody<'a, A> for OrdersArgsRef<'a> {
   fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
     let mut first = None;
     let mut size = Presence::Absent;
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      OrdersArgsIndex::First => record.value_ref::<i32>(&mut first),
-      OrdersArgsIndex::Size => record.presence_value_ref::<u32>(&mut size),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        OrdersArgsIndex::First => record.value_ref::<i32>(&mut first),
+        OrdersArgsIndex::Size => record.presence_value_ref::<u32>(&mut size),
+      },
+    )?;
     Ok(Self {
       first,
       size,
@@ -440,13 +455,20 @@ impl<'a, A: Allocator + Clone> PartialDecodeBody<'a, OrdersArgsSelector, A>
       size: Presence::Absent,
       __meta: Meta::new(),
     };
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      OrdersArgsIndex::First => record.value_ref_through::<i32>(&mut part.first, sel.want_first()),
-      OrdersArgsIndex::Size => {
-        record.presence_value_ref_through::<u32>(&mut part.size, sel.want_size())
-      }
-    })?;
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        OrdersArgsIndex::First => {
+          record.value_ref_through::<i32>(&mut part.first, sel.want_first())
+        }
+        OrdersArgsIndex::Size => {
+          record.presence_value_ref_through::<u32>(&mut part.size, sel.want_size())
+        }
+      },
+    )?;
     Ok(part)
   }
 }

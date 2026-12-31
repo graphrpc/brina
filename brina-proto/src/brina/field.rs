@@ -511,9 +511,9 @@ pub fn null_element<I>(
 
 /// Reads all records of a message.
 ///
-/// `field_of` says which field a record belongs to, and in which form. Where it says `None` the record is
-/// skipped, so a shape that does not want a field lets it say so. `read` gets each record of a field, and
-/// hands it to one of the functions of [`Incoming`], each of which reads it to its end.
+/// `field_of` says which field a record belongs to, and in which form. A record it does not know is
+/// skipped unless the strict unknown-field policy is on. `read` gets each known record and hands it to
+/// one of the functions of [`Incoming`], each of which reads it to its end.
 ///
 /// `WORDS` is the number of places in the message, divided by 64 and rounded up. With fewer it does not
 /// compile.
@@ -526,6 +526,24 @@ pub fn read_fields<'de, const WORDS: usize, I: Place, A>(
   r: &mut Reader<'de>,
   cx: &mut DecodeCx<'_, Brina, A>,
   field_of: impl Fn(Key) -> Option<(I, Form)>,
+  read: impl FnMut(I, Incoming<'_, 'de, '_, A>) -> Result<Taken, DecodeError>,
+) -> Result<(), DecodeError> {
+  read_selected_fields::<WORDS, I, A>(r, cx, field_of, |_| true, read)
+}
+
+/// As [`read_fields`], where `read` gets the records of the fields that `selected` wants, and those of
+/// every other known field are passed over.
+///
+/// # Errors
+///
+/// As for [`read_fields`].
+#[doc(hidden)]
+#[inline]
+pub fn read_selected_fields<'de, const WORDS: usize, I: Place, A>(
+  r: &mut Reader<'de>,
+  cx: &mut DecodeCx<'_, Brina, A>,
+  field_of: impl Fn(Key) -> Option<(I, Form)>,
+  selected: impl Fn(I) -> bool,
   mut read: impl FnMut(I, Incoming<'_, 'de, '_, A>) -> Result<Taken, DecodeError>,
 ) -> Result<(), DecodeError> {
   const {
@@ -541,22 +559,31 @@ pub fn read_fields<'de, const WORDS: usize, I: Place, A>(
     let Some(key) = r.key()? else {
       return Ok(());
     };
-    match field_of(key) {
-      Some((field, form)) => {
-        let record = Incoming {
-          key,
-          form,
-          place: field.into(),
-          elements: &mut elements,
-          start: &start,
-          before: &before,
-          r: &mut *r,
-          cx: &mut *cx,
-        };
-        let Taken(()) = read(field, record)?;
+    let Some((field, form)) = field_of(key) else {
+      if cx.context().flags().contains(super::Flags::ERR_ON_UNKNOWN) {
+        return Err(DecodeError::new(
+          DecodeErrorKind::UnknownField,
+          before.offset(),
+        ));
       }
-      None => r.skip(key)?,
+      r.skip(key)?;
+      continue;
+    };
+    if !selected(field) {
+      r.skip(key)?;
+      continue;
     }
+    let record = Incoming {
+      key,
+      form,
+      place: field.into(),
+      elements: &mut elements,
+      start: &start,
+      before: &before,
+      r: &mut *r,
+      cx: &mut *cx,
+    };
+    let Taken(()) = read(field, record)?;
   }
 }
 

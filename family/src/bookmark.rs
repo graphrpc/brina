@@ -405,13 +405,18 @@ where
       url = Some(old_url);
       tags = Filling::Whole(old_tags);
     }
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      BookmarkIndex::Id => record.value::<SingleOf<u32>, _>(&mut id),
-      BookmarkIndex::Label => record.value::<SingleOf<Utf8Bytes<A>>, _>(&mut label),
-      BookmarkIndex::Url => record.value::<SingleOf<Url>, _>(&mut url),
-      BookmarkIndex::Tags => record
-        .list::<SingleOf<Vec<Utf8Bytes<A>, A>>, SingleOf<Utf8Bytes<A>>, _, _>(&TAGS, &mut tags),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        BookmarkIndex::Id => record.value::<SingleOf<u32>, _>(&mut id),
+        BookmarkIndex::Label => record.value::<SingleOf<Utf8Bytes<A>>, _>(&mut label),
+        BookmarkIndex::Url => record.value::<SingleOf<Url>, _>(&mut url),
+        BookmarkIndex::Tags => record
+          .list::<SingleOf<Vec<Utf8Bytes<A>, A>>, SingleOf<Utf8Bytes<A>>, _, _>(&TAGS, &mut tags),
+      },
+    )?;
     require_field::<SingleOf<u32>, _>(&id, "Bookmark.id", at)?;
     require_field::<SingleOf<Utf8Bytes<A>>, _>(&label, "Bookmark.label", at)?;
     require_field::<SingleOf<Url>, _>(&url, "Bookmark.url", at)?;
@@ -476,20 +481,27 @@ where
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut tags = Filling::from_option(self.tags.take());
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      BookmarkIndex::Id => record.value_through::<ValueOf<u32>, _>(&mut self.id, sel.want_id()),
-      BookmarkIndex::Label => {
-        record.value_through::<ValueOf<Utf8Bytes<A>>, _>(&mut self.label, sel.want_label())
-      }
-      BookmarkIndex::Url => record.value_through::<ValueOf<Url>, _>(&mut self.url, sel.want_url()),
-      BookmarkIndex::Tags => record
-        .list_through::<ValueOf<Vec<Utf8Bytes<A>, A>>, SingleOf<Utf8Bytes<A>>, _, _>(
-          &TAGS,
-          &mut tags,
-          sel.want_tags(),
-        ),
-    })?;
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        BookmarkIndex::Id => record.value_through::<ValueOf<u32>, _>(&mut self.id, sel.want_id()),
+        BookmarkIndex::Label => {
+          record.value_through::<ValueOf<Utf8Bytes<A>>, _>(&mut self.label, sel.want_label())
+        }
+        BookmarkIndex::Url => {
+          record.value_through::<ValueOf<Url>, _>(&mut self.url, sel.want_url())
+        }
+        BookmarkIndex::Tags => record
+          .list_through::<ValueOf<Vec<Utf8Bytes<A>, A>>, SingleOf<Utf8Bytes<A>>, _, _>(
+            &TAGS,
+            &mut tags,
+            sel.want_tags(),
+          ),
+      },
+    )?;
     self.tags = close_container(tags, at, cx)?;
     Ok(self)
   }
@@ -505,14 +517,19 @@ where
     let mut label = None;
     let mut url = None;
     let mut tags = Filling::Empty;
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      BookmarkIndex::Id => record.value_ref::<u32>(&mut id),
-      BookmarkIndex::Label => record.value_ref::<Utf8Bytes<A>>(&mut label),
-      BookmarkIndex::Url => record.value_ref::<Url>(&mut url),
-      BookmarkIndex::Tags => {
-        record.list_ref::<Vec<Utf8Bytes<A>, A>, Utf8Bytes<A>>(&TAGS, &mut tags)
-      }
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        BookmarkIndex::Id => record.value_ref::<u32>(&mut id),
+        BookmarkIndex::Label => record.value_ref::<Utf8Bytes<A>>(&mut label),
+        BookmarkIndex::Url => record.value_ref::<Url>(&mut url),
+        BookmarkIndex::Tags => {
+          record.list_ref::<Vec<Utf8Bytes<A>, A>, Utf8Bytes<A>>(&TAGS, &mut tags)
+        }
+      },
+    )?;
     require_field_ref::<u32, _>(&id, "Bookmark.id", at)?;
     require_field_ref::<Utf8Bytes<A>, _>(&label, "Bookmark.label", at)?;
     require_field_ref::<Url, _>(&url, "Bookmark.url", at)?;
@@ -551,19 +568,24 @@ where
       __meta: Meta::new(),
     };
     let mut tags = Filling::Empty;
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      BookmarkIndex::Id => record.value_ref_through::<u32>(&mut part.id, sel.want_id()),
-      BookmarkIndex::Label => {
-        record.value_ref_through::<Utf8Bytes<A>>(&mut part.label, sel.want_label())
-      }
-      BookmarkIndex::Url => record.value_ref_through::<Url>(&mut part.url, sel.want_url()),
-      BookmarkIndex::Tags => record.list_ref_through::<Vec<Utf8Bytes<A>, A>, Utf8Bytes<A>>(
-        &TAGS,
-        &mut tags,
-        sel.want_tags(),
-      ),
-    })?;
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        BookmarkIndex::Id => record.value_ref_through::<u32>(&mut part.id, sel.want_id()),
+        BookmarkIndex::Label => {
+          record.value_ref_through::<Utf8Bytes<A>>(&mut part.label, sel.want_label())
+        }
+        BookmarkIndex::Url => record.value_ref_through::<Url>(&mut part.url, sel.want_url()),
+        BookmarkIndex::Tags => record.list_ref_through::<Vec<Utf8Bytes<A>, A>, Utf8Bytes<A>>(
+          &TAGS,
+          &mut tags,
+          sel.want_tags(),
+        ),
+      },
+    )?;
     part.tags = close_list_partial_ref::<Vec<Utf8Bytes<A>, A>, Utf8Bytes<A>, _>(tags, at, cx)?;
     Ok(part)
   }

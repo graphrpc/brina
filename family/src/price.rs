@@ -253,10 +253,15 @@ impl Price {
       mantissa = Some(old_mantissa);
       exponent = Some(old_exponent);
     }
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      PriceIndex::Mantissa => record.value::<SingleOf<i64>, _>(&mut mantissa),
-      PriceIndex::Exponent => record.value::<SingleOf<Option<u32>>, _>(&mut exponent),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        PriceIndex::Mantissa => record.value::<SingleOf<i64>, _>(&mut mantissa),
+        PriceIndex::Exponent => record.value::<SingleOf<Option<u32>>, _>(&mut exponent),
+      },
+    )?;
     Ok(Self {
       mantissa: finish_field::<SingleOf<i64>, _, _>(mantissa, "Price.mantissa", at, cx)?,
       exponent: finish_field::<SingleOf<Option<u32>>, _, _>(exponent, "Price.exponent", at, cx)?,
@@ -296,15 +301,20 @@ impl<'de, A: Allocator> PartialDecodeBody<'de, PriceSelector, A> for PartialPric
     sel: &PriceSelector,
     cx: &mut DecodeCx<'_, Brina, A>,
   ) -> Result<Self, DecodeError> {
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      PriceIndex::Mantissa => {
-        record.value_through::<ValueOf<i64>, _>(&mut self.mantissa, sel.want_mantissa())
-      }
-      PriceIndex::Exponent => {
-        record.value_through::<ValueOf<Option<u32>>, _>(&mut self.exponent, sel.want_exponent())
-      }
-    })?;
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        PriceIndex::Mantissa => {
+          record.value_through::<ValueOf<i64>, _>(&mut self.mantissa, sel.want_mantissa())
+        }
+        PriceIndex::Exponent => {
+          record.value_through::<ValueOf<Option<u32>>, _>(&mut self.exponent, sel.want_exponent())
+        }
+      },
+    )?;
     Ok(self)
   }
 }
@@ -314,10 +324,15 @@ impl<'a, A: Allocator + Clone> DecodeBody<'a, A> for PriceRef<'a> {
     let at = r.offset();
     let mut mantissa = None;
     let mut exponent = None;
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      PriceIndex::Mantissa => record.value_ref::<i64>(&mut mantissa),
-      PriceIndex::Exponent => record.value_ref::<Option<u32>>(&mut exponent),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        PriceIndex::Mantissa => record.value_ref::<i64>(&mut mantissa),
+        PriceIndex::Exponent => record.value_ref::<Option<u32>>(&mut exponent),
+      },
+    )?;
     Ok(Self {
       mantissa: finish_field_ref::<i64, _>(mantissa, "Price.mantissa", at, cx)?,
       exponent: finish_field_ref::<Option<u32>, _>(exponent, "Price.exponent", at, cx)?,
@@ -337,15 +352,20 @@ impl<'a, A: Allocator + Clone> PartialDecodeBody<'a, PriceSelector, A> for Parti
       exponent: None,
       __meta: Meta::new(),
     };
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      PriceIndex::Mantissa => {
-        record.value_ref_through::<i64>(&mut part.mantissa, sel.want_mantissa())
-      }
-      PriceIndex::Exponent => {
-        record.value_ref_through::<Option<u32>>(&mut part.exponent, sel.want_exponent())
-      }
-    })?;
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        PriceIndex::Mantissa => {
+          record.value_ref_through::<i64>(&mut part.mantissa, sel.want_mantissa())
+        }
+        PriceIndex::Exponent => {
+          record.value_ref_through::<Option<u32>>(&mut part.exponent, sel.want_exponent())
+        }
+      },
+    )?;
     Ok(part)
   }
 }

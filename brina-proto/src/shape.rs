@@ -71,6 +71,16 @@ pub enum Maybe {}
 pub enum Never {}
 
 /// What every type says of itself, a borrow too.
+///
+/// A part of a message has none, for it is no type of a schema. It is written under the marker of its
+/// message and lacks what was not wanted, so it stands in another part and nowhere else: not as a
+/// type argument, not behind a proxy, and not where a whole message asks for a
+/// [`Source`](crate::source::Source).
+#[diagnostic::on_unimplemented(
+  message = "`{Self}` is no whole value of a type of the schema",
+  note = "a part of a message stands in another part. A whole message holds whole values: write a part with a selector, or make it whole with `complete()`",
+  note = "a type of your own that is written says what can be wanted of it: `type Selector = (); type Null = Never;` for a leaf"
+)]
 pub trait Selectable {
   /// What can be wanted of a value.
   type Selector: Selector;

@@ -367,17 +367,22 @@ impl Comment {
       replies = Filling::Whole(old_replies);
       quoted = Some(old_quoted);
     }
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      CommentIndex::Id => record.value::<SingleOf<u32>, _>(&mut id),
-      CommentIndex::Text => record.value::<SingleOf<Utf8Bytes>, _>(&mut text),
-      CommentIndex::Marks => {
-        record.list::<SingleOf<Vec<u32>>, SingleOf<u32>, _, _>(&MARKS, &mut marks)
-      }
-      CommentIndex::Replies => {
-        record.list::<SingleOf<Vec<Comment>>, SingleOf<Comment>, _, _>(&REPLIES, &mut replies)
-      }
-      CommentIndex::Quoted => record.value::<SingleOf<Option<Box<Comment>>>, _>(&mut quoted),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        CommentIndex::Id => record.value::<SingleOf<u32>, _>(&mut id),
+        CommentIndex::Text => record.value::<SingleOf<Utf8Bytes>, _>(&mut text),
+        CommentIndex::Marks => {
+          record.list::<SingleOf<Vec<u32>>, SingleOf<u32>, _, _>(&MARKS, &mut marks)
+        }
+        CommentIndex::Replies => {
+          record.list::<SingleOf<Vec<Comment>>, SingleOf<Comment>, _, _>(&REPLIES, &mut replies)
+        }
+        CommentIndex::Quoted => record.value::<SingleOf<Option<Box<Comment>>>, _>(&mut quoted),
+      },
+    )?;
     require_field::<SingleOf<u32>, _>(&id, "Comment.id", at)?;
     require_field::<SingleOf<Utf8Bytes>, _>(&text, "Comment.text", at)?;
     require_container::<SingleOf<Vec<u32>>, _, _>(&marks, "Comment.marks", at)?;
@@ -435,26 +440,31 @@ impl<'de> PartialDecodeBody<'de, CommentSelector> for PartialComment {
     let at = r.offset();
     let mut marks = Filling::from_option(self.marks.take());
     let mut replies = Filling::from_option(self.replies.take());
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      CommentIndex::Id => record.value_through::<ValueOf<u32>, _>(&mut self.id, sel.want_id()),
-      CommentIndex::Text => {
-        record.value_through::<ValueOf<Utf8Bytes>, _>(&mut self.text, sel.want_text())
-      }
-      CommentIndex::Marks => record.list_through::<ValueOf<Vec<u32>>, SingleOf<u32>, _, _>(
-        &MARKS,
-        &mut marks,
-        sel.want_marks(),
-      ),
-      CommentIndex::Replies => record
-        .list_through::<ValueOf<Vec<Comment>>, SingleOf<Comment>, _, _>(
-          &REPLIES,
-          &mut replies,
-          sel.want_replies(),
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        CommentIndex::Id => record.value_through::<ValueOf<u32>, _>(&mut self.id, sel.want_id()),
+        CommentIndex::Text => {
+          record.value_through::<ValueOf<Utf8Bytes>, _>(&mut self.text, sel.want_text())
+        }
+        CommentIndex::Marks => record.list_through::<ValueOf<Vec<u32>>, SingleOf<u32>, _, _>(
+          &MARKS,
+          &mut marks,
+          sel.want_marks(),
         ),
-      CommentIndex::Quoted => record
-        .value_through::<ValueOf<Option<Box<Comment>>>, _>(&mut self.quoted, sel.want_quoted()),
-    })?;
+        CommentIndex::Replies => record
+          .list_through::<ValueOf<Vec<Comment>>, SingleOf<Comment>, _, _>(
+            &REPLIES,
+            &mut replies,
+            sel.want_replies(),
+          ),
+        CommentIndex::Quoted => record
+          .value_through::<ValueOf<Option<Box<Comment>>>, _>(&mut self.quoted, sel.want_quoted()),
+      },
+    )?;
     self.marks = close_container(marks, at, cx)?;
     self.replies = close_container(replies, at, cx)?;
     Ok(self)
@@ -469,13 +479,18 @@ impl<'a> DecodeBody<'a> for CommentRef<'a> {
     let mut marks = Filling::Empty;
     let mut replies = Filling::Empty;
     let mut quoted = None;
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      CommentIndex::Id => record.value_ref::<u32>(&mut id),
-      CommentIndex::Text => record.value_ref::<Utf8Bytes>(&mut text),
-      CommentIndex::Marks => record.list_ref::<Vec<u32>, u32>(&MARKS, &mut marks),
-      CommentIndex::Replies => record.list_ref::<Vec<Comment>, Comment>(&REPLIES, &mut replies),
-      CommentIndex::Quoted => record.value_ref::<Option<Box<Comment>>>(&mut quoted),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        CommentIndex::Id => record.value_ref::<u32>(&mut id),
+        CommentIndex::Text => record.value_ref::<Utf8Bytes>(&mut text),
+        CommentIndex::Marks => record.list_ref::<Vec<u32>, u32>(&MARKS, &mut marks),
+        CommentIndex::Replies => record.list_ref::<Vec<Comment>, Comment>(&REPLIES, &mut replies),
+        CommentIndex::Quoted => record.value_ref::<Option<Box<Comment>>>(&mut quoted),
+      },
+    )?;
     require_field_ref::<u32, _>(&id, "Comment.id", at)?;
     require_field_ref::<Utf8Bytes, _>(&text, "Comment.text", at)?;
     require_container_ref::<Vec<u32>, _, _>(&marks, "Comment.marks", at)?;
@@ -509,20 +524,29 @@ impl<'a> PartialDecodeBody<'a, CommentSelector> for PartialCommentRef<'a> {
     };
     let mut marks = Filling::Empty;
     let mut replies = Filling::Empty;
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      CommentIndex::Id => record.value_ref_through::<u32>(&mut part.id, sel.want_id()),
-      CommentIndex::Text => record.value_ref_through::<Utf8Bytes>(&mut part.text, sel.want_text()),
-      CommentIndex::Marks => {
-        record.list_ref_through::<Vec<u32>, u32>(&MARKS, &mut marks, sel.want_marks())
-      }
-      CommentIndex::Replies => {
-        record.list_ref_through::<Vec<Comment>, Comment>(&REPLIES, &mut replies, sel.want_replies())
-      }
-      CommentIndex::Quoted => {
-        record.value_ref_through::<Option<Box<Comment>>>(&mut part.quoted, sel.want_quoted())
-      }
-    })?;
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        CommentIndex::Id => record.value_ref_through::<u32>(&mut part.id, sel.want_id()),
+        CommentIndex::Text => {
+          record.value_ref_through::<Utf8Bytes>(&mut part.text, sel.want_text())
+        }
+        CommentIndex::Marks => {
+          record.list_ref_through::<Vec<u32>, u32>(&MARKS, &mut marks, sel.want_marks())
+        }
+        CommentIndex::Replies => record.list_ref_through::<Vec<Comment>, Comment>(
+          &REPLIES,
+          &mut replies,
+          sel.want_replies(),
+        ),
+        CommentIndex::Quoted => {
+          record.value_ref_through::<Option<Box<Comment>>>(&mut part.quoted, sel.want_quoted())
+        }
+      },
+    )?;
     part.marks = close_list_partial_ref::<Vec<u32>, u32, _>(marks, at, cx)?;
     part.replies = close_list_partial_ref::<Vec<Comment>, Comment, _>(replies, at, cx)?;
     Ok(part)

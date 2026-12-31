@@ -15,17 +15,10 @@
 
 use triomphe_0_1::Arc;
 
-use crate::{codec::EachRef, shape::pointer::points_to};
+use crate::shape::pointer::points_to;
 
 points_to!([] Arc<T>);
 crate::__owned_leaf!(Arc<str>);
-
-impl<T> EachRef<T> for Arc<[T]> {
-  #[inline]
-  fn each<X>(&self, f: impl FnMut(&T) -> Result<(), X>) -> Result<(), X> {
-    self.iter().try_for_each(f)
-  }
-}
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 mod owned {

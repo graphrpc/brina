@@ -138,15 +138,20 @@ impl<'a, 'b> Event<'a, 'b> {
       labels = Filling::Whole(old_labels);
       note = Some(old_note);
     }
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      EventIndex::Id => record.value::<SingleOf<u32>, _>(&mut id),
-      EventIndex::Topic => record.value::<SingleOf<&'a str>, _>(&mut topic),
-      EventIndex::Data => record.value::<BytesMarker, _>(&mut data),
-      EventIndex::Labels => {
-        record.list::<SingleOf<Vec<&'a str>>, SingleOf<&'a str>, _, _>(&LABELS, &mut labels)
-      }
-      EventIndex::Note => record.value::<SingleOf<Option<&'b str>>, _>(&mut note),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        EventIndex::Id => record.value::<SingleOf<u32>, _>(&mut id),
+        EventIndex::Topic => record.value::<SingleOf<&'a str>, _>(&mut topic),
+        EventIndex::Data => record.value::<BytesMarker, _>(&mut data),
+        EventIndex::Labels => {
+          record.list::<SingleOf<Vec<&'a str>>, SingleOf<&'a str>, _, _>(&LABELS, &mut labels)
+        }
+        EventIndex::Note => record.value::<SingleOf<Option<&'b str>>, _>(&mut note),
+      },
+    )?;
     require_field::<SingleOf<u32>, _>(&id, "Event.id", at)?;
     require_field::<SingleOf<&'a str>, _>(&topic, "Event.topic", at)?;
     require_field::<BytesMarker, _>(&data, "Event.data", at)?;

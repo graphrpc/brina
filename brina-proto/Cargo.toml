@@ -54,6 +54,7 @@ cower_0_1 = { workspace = true, optional = true }
 half_2 = { workspace = true, optional = true }
 indexmap_2 = { workspace = true, optional = true }
 packvec.workspace = true
+pin-project-lite.workspace = true
 smallvec_1 = { workspace = true, optional = true }
 thiserror.workspace = true
 triomphe_0_1 = { workspace = true, optional = true }

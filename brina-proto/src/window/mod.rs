@@ -77,7 +77,37 @@ pub struct Window<'b> {
   pos: usize,
 }
 
+/// The address and room of a window before it was lent to a writer.
+#[derive(Clone, Copy)]
+pub(crate) struct Origin {
+  start: usize,
+  room: usize,
+}
+
+impl Origin {
+  fn of(memory: &mut UninitSlice) -> Self {
+    Self {
+      start: memory.as_mut_ptr().addr(),
+      room: memory.len(),
+    }
+  }
+
+  pub(crate) fn verify(self, written: &[u8]) -> Result<(), EncodeError> {
+    // A writer may be replaced. Two nonempty live regions start at the same address only if they
+    // are the same region; an empty region can start where another begins, so its room matters too.
+    if written.as_ptr().addr() != self.start || written.len() > self.room {
+      return Err(EncodeError::WriterReplaced);
+    }
+    Ok(())
+  }
+}
+
 impl<'b> Window<'b> {
+  pub(crate) fn start(memory: &'b mut UninitSlice) -> (Self, Origin) {
+    let origin = Origin::of(memory);
+    (Self { memory, pos: 0 }, origin)
+  }
+
   /// A window on memory that may be uninitialised.
   #[inline]
   pub fn uninit(memory: &'b mut [MaybeUninit<u8>]) -> Self {
@@ -123,19 +153,10 @@ impl<'b> Window<'b> {
     memory: impl Into<&'b mut UninitSlice>,
     f: impl FnOnce(&mut Self) -> Result<(), E>,
   ) -> Result<&'b mut [u8], E> {
-    let memory = memory.into();
-    let (start, room) = (memory.as_mut_ptr().addr(), memory.len());
-    let mut window = Self { memory, pos: 0 };
+    let (mut window, origin) = Self::start(memory.into());
     f(&mut window)?;
     let written = window.finish();
-    // Whoever holds `&mut Window` can put another window in its place, and then `written` is
-    // elsewhere. Both halves of the check are needed. Two pieces of live memory that are not empty
-    // begin at one address only if they are the same memory. But memory without room can stand at
-    // the very address where other memory begins. There the length decides, because anything that
-    // was written is longer than 0.
-    if written.as_ptr().addr() != start || written.len() > room {
-      return Err(EncodeError::WriterReplaced.into());
-    }
+    origin.verify(written)?;
     Ok(written)
   }
 
@@ -186,6 +207,12 @@ impl<'b> Window<'b> {
   #[inline]
   pub const fn mark(&self) -> usize {
     self.pos
+  }
+
+  /// How many bytes are left.
+  #[inline]
+  pub(crate) fn room(&self) -> usize {
+    self.memory.len() - self.pos
   }
 
   /// Writes the length of everything behind `mark` in front of it, as a varint of 32 bits.

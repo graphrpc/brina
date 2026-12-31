@@ -55,6 +55,7 @@ pub mod numbers;
 pub mod proxy;
 pub mod selector;
 pub mod shape;
+pub mod source;
 pub mod window;
 
 mod macros;

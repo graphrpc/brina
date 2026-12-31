@@ -622,3 +622,43 @@ fn where_a_record_stands() {
   assert_eq!(record.since(&message[..2]), None);
   assert_eq!(record.since(&message[2..]), None);
 }
+
+#[test]
+fn selected_classifier_runs_once() {
+  use core::cell::Cell;
+  #[derive(Clone, Copy)]
+  struct Index(u32);
+  impl From<Index> for u32 {
+    fn from(value: Index) -> Self {
+      value.0
+    }
+  }
+  impl Place for Index {
+    const PLACES: u32 = 2;
+  }
+  let calls = Cell::new(0);
+  let reads = Cell::new(0);
+  let context = Context::default();
+  let mut cx = DecodeCx::new(&context);
+  let mut reader = Reader::new(&[8, 1, 16, 2, 24, 3]);
+  read_selected_fields::<1, Index, _>(
+    &mut reader,
+    &mut cx,
+    |key| {
+      calls.set(calls.get() + 1);
+      match key.identifier() {
+        8 => Some((Index(0), Form::Value)),
+        16 => Some((Index(1), Form::Value)),
+        _ => None,
+      }
+    },
+    |index| index.0 == 0,
+    |_, record| {
+      reads.set(reads.get() + 1);
+      record.skip()
+    },
+  )
+  .unwrap();
+  assert_eq!(calls.get(), 3, "each key is classified once");
+  assert_eq!(reads.get(), 1, "only the selected field reaches the reader");
+}

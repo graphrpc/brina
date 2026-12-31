@@ -3,7 +3,11 @@
 pub mod encoding;
 mod entry;
 #[doc(hidden)]
+pub mod fetch;
+#[doc(hidden)]
 pub mod field;
+#[doc(hidden)]
+pub mod field_encoder;
 mod flavor;
 mod key;
 mod leaf;
@@ -21,7 +25,7 @@ use core::{fmt, marker::PhantomData};
 use crate::{alloc::Global, shape::Encodable};
 
 pub use entry::read_entry;
-pub use flavor::{Brina, Context, Record};
+pub use flavor::{Brina, Context, Flags, Record};
 pub use key::{Key, MAX_TAG, NULL, NULL_ELEMENT, WireType, identifier};
 #[cfg(any(feature = "std", feature = "alloc"))]
 pub use message::to_vec;

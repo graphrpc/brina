@@ -8,7 +8,10 @@
 
 use super::{
   Brina, Out, Reader, WireType,
-  flavor::{Header, header, is_set, nothing_left, null_slot, put_bitmap, varint_len},
+  flavor::{
+    Header, count_items, header, is_set, nothing_left, null_slot, put_bitmap, saturating_usize,
+    varint_len,
+  },
 };
 use crate::{
   codec::{Encode, Entries, ItemWriter},
@@ -21,32 +24,38 @@ use crate::{
 ///
 /// It walks the entries once, and the second pass walks the keys before the values. The lengths that
 /// the first pass keeps come back in order all the same: a key is a leaf and keeps none.
-pub(super) fn size<'e, KM, VM, K, V, W, I>(entries: I, how: &W, cx: &mut SizeCx<'_, Brina>) -> usize
+pub(super) fn size<KM, VM, K, V, W, I>(entries: I, how: &W, cx: &mut SizeCx<'_, Brina>) -> usize
 where
   KM: Wire<Brina>,
   VM: Wire<Brina>,
-  K: Encode<Brina, KM> + 'e,
-  V: 'e,
+  K: Encode<Brina, KM>,
   W: ItemWriter<Brina, VM, V>,
-  I: Iterator<Item = (&'e K, &'e V)>,
+  I: Iterator<Item: crate::source::Entry<K, V>>,
 {
   cx.delimited(|cx| {
     if let (Some(key), Some(value)) = (KM::FIXED, VM::FIXED)
       && !VM::NULLABLE
     {
-      let count = entries.count();
-      return varint_len(count as u64).saturating_add(count.saturating_mul(key + value));
+      let count = count_items(entries);
+      let entry_width = (key as u64).saturating_add(value as u64);
+      let payload = saturating_usize(count.saturating_mul(entry_width));
+      return varint_len(count).saturating_add(payload);
     }
-    let (mut count, mut nulls, mut columns) = (0_usize, false, 0_usize);
-    for (key, value) in entries {
-      count += 1;
+    let (mut count, mut nulls, mut columns) = (0_u64, false, 0_usize);
+    for entry in entries {
+      let (key, value) = crate::source::Entry::<K, V>::parts(&entry);
+      count = count.saturating_add(1);
       nulls |= VM::NULLABLE && !how.present(value);
       columns = columns
         .saturating_add(<K as Encode<Brina, KM>>::encoded_len(key, cx))
         .saturating_add(how.len(value, cx));
     }
-    let bitmap = if nulls { count.div_ceil(8) } else { 0 };
-    varint_len(header(count as u64, VM::NULLABLE, nulls))
+    let bitmap = if nulls {
+      saturating_usize(count.div_ceil(8))
+    } else {
+      0
+    };
+    varint_len(header(count, VM::NULLABLE, nulls))
       .saturating_add(bitmap)
       .saturating_add(columns)
   })
@@ -56,7 +65,7 @@ where
 ///
 /// It walks the entries up to four times, and nobody vouches that they are the same each time. So the
 /// count is compared behind each column.
-pub(super) fn write<'e, KM, VM, K, V, W, I>(
+pub(super) fn write<KM, VM, K, V, W, I>(
   entries: I,
   how: &W,
   out: &mut Out<'_>,
@@ -65,40 +74,46 @@ pub(super) fn write<'e, KM, VM, K, V, W, I>(
 where
   KM: Wire<Brina>,
   VM: Wire<Brina>,
-  K: Encode<Brina, KM> + 'e,
-  V: 'e,
+  K: Encode<Brina, KM>,
   W: ItemWriter<Brina, VM, V>,
-  I: Iterator<Item = (&'e K, &'e V)> + Clone,
+  I: Iterator<Item: crate::source::Entry<K, V>> + Clone,
 {
   cx.delimited(out, |out, cx| {
     let (count, nulls) = if VM::NULLABLE {
       entries
         .clone()
-        .fold((0_usize, false), |(count, nulls), (_, value)| {
-          (count + 1, nulls | !how.present(value))
+        .fold((0_u64, false), |(count, nulls), entry| {
+          (
+            count.saturating_add(1),
+            nulls | !how.present(crate::source::Entry::<K, V>::parts(&entry).1),
+          )
         })
     } else {
-      (entries.clone().count(), false)
+      (count_items(entries.clone()), false)
     };
     let stated = u32::try_from(count).map_err(|_| EncodeError::TooLong)?;
     out.varint64(header(stated.into(), VM::NULLABLE, nulls))?;
 
-    let mut written = 0_usize;
-    for (key, _) in entries.clone() {
+    let mut written = 0_u64;
+    for entry in entries.clone() {
+      let key = crate::source::Entry::<K, V>::parts(&entry).0;
       <K as Encode<Brina, KM>>::encode(key, out, cx)?;
-      written += 1;
+      written = written.saturating_add(1);
     }
     if written != count {
       return Err(EncodeError::SizeMismatch);
     }
     if nulls {
-      let present = entries.clone().map(|(_, value)| how.present(value));
-      put_bitmap(out, count, present)?;
+      let present = entries
+        .clone()
+        .map(|entry| how.present(crate::source::Entry::<K, V>::parts(&entry).1));
+      put_bitmap(out, stated, present)?;
     }
-    let mut written = 0_usize;
-    for (_, value) in entries {
+    let mut written = 0_u64;
+    for entry in entries {
+      let value = crate::source::Entry::<K, V>::parts(&entry).1;
       how.write(value, out, cx)?;
-      written += 1;
+      written = written.saturating_add(1);
     }
     if written == count {
       Ok(())

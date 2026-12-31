@@ -19,7 +19,7 @@ use std::{boxed::Box, rc::Rc, vec::Vec};
 
 use crate::{
   alloc::{Allocator, Global},
-  codec::{Decode, Each, EachRef, Grow, PartialDecode, Put},
+  codec::{Decode, Each, Grow, PartialDecode, Put},
   context::DecodeCx,
   error::{CompleteError, DecodeError, DecodeErrorKind, KeepError},
   flavor::Flavor,
@@ -110,13 +110,6 @@ fn join_boxed<T, A: Allocator + Clone, B>(
     .map_err(|_| DecodeError::new(DecodeErrorKind::OutOfMemory, at))?;
   list.append(&mut more);
   into_boxed_slice(list, at, budget)
-}
-
-impl<T, A: Allocator> EachRef<T> for Box<[T], A> {
-  #[inline]
-  fn each<X>(&self, f: impl FnMut(&T) -> Result<(), X>) -> Result<(), X> {
-    self.iter().try_for_each(f)
-  }
 }
 
 impl<T: OwnedShape, A: Allocator> OwnedShape for Box<[T], A> {
@@ -330,13 +323,6 @@ impl<T> Put<T> for &mut CountedSliceSink<'_, T> {
 /// alone; std has no fallible constructor for them.
 macro_rules! shared_slice {
   ($ptr:ident) => {
-    impl<T> EachRef<T> for $ptr<[T]> {
-      #[inline]
-      fn each<X>(&self, f: impl FnMut(&T) -> Result<(), X>) -> Result<(), X> {
-        self.iter().try_for_each(f)
-      }
-    }
-
     impl<S, R: Keep<S> + Clone> Keep<S> for $ptr<[R]> {
       fn keep(&mut self, sel: &S, budget: &mut Budget) -> Result<(), KeepError> {
         if let Some(slice) = $ptr::get_mut(self) {

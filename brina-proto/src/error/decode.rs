@@ -108,6 +108,9 @@ pub enum DecodeErrorKind {
   /// The Rust type of a field takes no such value, though the schema allows it.
   #[error("the type of the field refuses the value: {}", .0.reason())]
   Rejected(Rejected),
+  /// A record is not known to the message, and the strict unknown-field policy is on.
+  #[error("an unknown field")]
+  UnknownField,
   /// A selector breaks a rule of its form that has no other name: a part that is nothing or
   /// everything, a second row that is empty or speaks of too many fields, a part of a leaf, types where
   /// a message is, or bytes behind the end.

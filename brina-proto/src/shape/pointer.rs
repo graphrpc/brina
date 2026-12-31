@@ -68,6 +68,30 @@ macro_rules! points_to {
         (**self).partial_encode(sel, out, cx)
       }
     }
+
+    impl<E: ?Sized, T: $crate::codec::EachRef<E> + ?Sized $($alloc)*> $crate::codec::EachRef<E>
+      for $ty
+    {
+      #[inline]
+      fn each<X>(
+        &self,
+        f: impl FnMut(&E) -> ::core::result::Result<(), X>,
+      ) -> ::core::result::Result<(), X> {
+        <T as $crate::codec::EachRef<E>>::each(self, f)
+      }
+    }
+
+    impl<K, V, T: $crate::codec::EachEntry<K, V> + ?Sized $($alloc)*>
+      $crate::codec::EachEntry<K, V> for $ty
+    {
+      #[inline]
+      fn each<X>(
+        &self,
+        f: impl FnMut(&K, &V) -> ::core::result::Result<(), X>,
+      ) -> ::core::result::Result<(), X> {
+        <T as $crate::codec::EachEntry<K, V>>::each(self, f)
+      }
+    }
   };
 }
 #[cfg(all(feature = "triomphe_0_1", target_has_atomic = "ptr"))]

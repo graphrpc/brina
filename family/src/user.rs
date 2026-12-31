@@ -196,6 +196,10 @@ const NAME: Head = Head::field::<SingleOf<Utf8Bytes>>(2);
 const NICK: Head = Head::field::<SingleOf<Option<Utf8Bytes>>>(3);
 const ADMIN: Head = Head::field::<SingleOf<bool>>(4);
 
+#[path = "user_encoder.rs"]
+mod encoder;
+pub use encoder::UserEncoder;
+
 /// Which field a record belongs to, and in which form. `None`: an unknown field.
 #[inline(always)]
 fn field_of(key: Key) -> Option<(UserIndex, Form)> {
@@ -323,12 +327,17 @@ impl User {
       nick = Some(old_nick);
       admin = Some(old_admin);
     }
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      UserIndex::Id => record.value::<SingleOf<u32>, _>(&mut id),
-      UserIndex::Name => record.value::<SingleOf<Utf8Bytes>, _>(&mut name),
-      UserIndex::Nick => record.value::<SingleOf<Option<Utf8Bytes>>, _>(&mut nick),
-      UserIndex::Admin => record.value::<SingleOf<bool>, _>(&mut admin),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        UserIndex::Id => record.value::<SingleOf<u32>, _>(&mut id),
+        UserIndex::Name => record.value::<SingleOf<Utf8Bytes>, _>(&mut name),
+        UserIndex::Nick => record.value::<SingleOf<Option<Utf8Bytes>>, _>(&mut nick),
+        UserIndex::Admin => record.value::<SingleOf<bool>, _>(&mut admin),
+      },
+    )?;
     Ok(Self {
       id: finish_field::<SingleOf<u32>, _, _>(id, "User.id", at, cx)?,
       name: finish_field::<SingleOf<Utf8Bytes>, _, _>(name, "User.name", at, cx)?,
@@ -367,19 +376,24 @@ impl<'de> PartialDecodeBody<'de, UserSelector> for PartialUser {
     sel: &UserSelector,
     cx: &mut DecodeCx<'_, Brina>,
   ) -> Result<Self, DecodeError> {
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      UserIndex::Id => record.value_through::<ValueOf<u32>, _>(&mut self.id, sel.want_id()),
-      UserIndex::Name => {
-        record.value_through::<ValueOf<Utf8Bytes>, _>(&mut self.name, sel.want_name())
-      }
-      UserIndex::Nick => {
-        record.value_through::<ValueOf<Option<Utf8Bytes>>, _>(&mut self.nick, sel.want_nick())
-      }
-      UserIndex::Admin => {
-        record.value_through::<ValueOf<bool>, _>(&mut self.admin, sel.want_admin())
-      }
-    })?;
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        UserIndex::Id => record.value_through::<ValueOf<u32>, _>(&mut self.id, sel.want_id()),
+        UserIndex::Name => {
+          record.value_through::<ValueOf<Utf8Bytes>, _>(&mut self.name, sel.want_name())
+        }
+        UserIndex::Nick => {
+          record.value_through::<ValueOf<Option<Utf8Bytes>>, _>(&mut self.nick, sel.want_nick())
+        }
+        UserIndex::Admin => {
+          record.value_through::<ValueOf<bool>, _>(&mut self.admin, sel.want_admin())
+        }
+      },
+    )?;
     Ok(self)
   }
 }
@@ -391,12 +405,17 @@ impl<'a> DecodeBody<'a> for UserRef<'a> {
     let mut name = None;
     let mut nick = None;
     let mut admin = None;
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      UserIndex::Id => record.value_ref::<u32>(&mut id),
-      UserIndex::Name => record.value_ref::<Utf8Bytes>(&mut name),
-      UserIndex::Nick => record.value_ref::<Option<Utf8Bytes>>(&mut nick),
-      UserIndex::Admin => record.value_ref::<bool>(&mut admin),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        UserIndex::Id => record.value_ref::<u32>(&mut id),
+        UserIndex::Name => record.value_ref::<Utf8Bytes>(&mut name),
+        UserIndex::Nick => record.value_ref::<Option<Utf8Bytes>>(&mut nick),
+        UserIndex::Admin => record.value_ref::<bool>(&mut admin),
+      },
+    )?;
     Ok(Self {
       id: finish_field_ref::<u32, _>(id, "User.id", at, cx)?,
       name: finish_field_ref::<Utf8Bytes, _>(name, "User.name", at, cx)?,
@@ -420,15 +439,20 @@ impl<'a> PartialDecodeBody<'a, UserSelector> for PartialUserRef<'a> {
       admin: None,
       __meta: Meta::new(),
     };
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      UserIndex::Id => record.value_ref_through::<u32>(&mut part.id, sel.want_id()),
-      UserIndex::Name => record.value_ref_through::<Utf8Bytes>(&mut part.name, sel.want_name()),
-      UserIndex::Nick => {
-        record.value_ref_through::<Option<Utf8Bytes>>(&mut part.nick, sel.want_nick())
-      }
-      UserIndex::Admin => record.value_ref_through::<bool>(&mut part.admin, sel.want_admin()),
-    })?;
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        UserIndex::Id => record.value_ref_through::<u32>(&mut part.id, sel.want_id()),
+        UserIndex::Name => record.value_ref_through::<Utf8Bytes>(&mut part.name, sel.want_name()),
+        UserIndex::Nick => {
+          record.value_ref_through::<Option<Utf8Bytes>>(&mut part.nick, sel.want_nick())
+        }
+        UserIndex::Admin => record.value_ref_through::<bool>(&mut part.admin, sel.want_admin()),
+      },
+    )?;
     Ok(part)
   }
 }
@@ -436,6 +460,8 @@ impl<'a> PartialDecodeBody<'a, UserSelector> for PartialUserRef<'a> {
 brina_proto::brina_codec! {
   message [] User;
   shapes [] 'a User = PartialUser, UserRef<'a>, PartialUserRef<'a>;
+  read ['a] 'a UserRef<'a> as User;
+  read_part ['a] 'a PartialUserRef<'a> as User;
 }
 
 impl IntoOwnedShape<Brina, User> for UserRef<'_> {

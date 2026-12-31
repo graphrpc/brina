@@ -7,6 +7,13 @@
 //! A function that takes a shape apart names every field in one pattern, and has to use each. So a
 //! field that is left out of what is written, kept or merged does not compile.
 #![deny(unsafe_code)]
+// All loops of a message call one function that says which field a record belongs to. Named as it is,
+// it goes in behind one shim for all of them, which is too large to be inlined, and each record pays
+// for a call. A closure is each loop's own.
+#![allow(
+  clippy::redundant_closure,
+  reason = "`|key| field_of(key)` is inlined into its loop, and `field_of` is not"
+)]
 
 use brina_proto::alloc::Allocator;
 use packvec::{Bytes, Utf8Bytes};
@@ -92,5 +99,17 @@ impl<A: Allocator> Nullness<Scope> for patch::Patch<A> {
 }
 
 impl<T: Nullness<Scope>, A: Allocator> Nullness<Scope> for sheet::Sheet<T, A> {
+  type NonNull = Self;
+}
+
+impl Nullness<Scope> for std::collections::BTreeSet<u32> {
+  type NonNull = Self;
+}
+
+impl Nullness<Scope> for std::collections::BTreeMap<Utf8Bytes, Option<u32>> {
+  type NonNull = Self;
+}
+
+impl Nullness<Scope> for Vec<u32> {
   type NonNull = Self;
 }

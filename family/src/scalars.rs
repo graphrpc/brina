@@ -756,27 +756,32 @@ impl Scalars {
       stamp = Some(old_stamp);
       steps = Filling::from_option(old_steps);
     }
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      ScalarsIndex::Small => record.value::<SingleOf<Option<u8>>, _>(&mut small),
-      ScalarsIndex::Signed => record.value::<SingleOf<i32>, _>(&mut signed),
-      ScalarsIndex::Long => record.value::<SingleOf<Option<i64>>, _>(&mut long),
-      ScalarsIndex::Wide => record.value::<SingleOf<Option<u128>>, _>(&mut wide),
-      ScalarsIndex::Half => record.value::<SingleOf<Option<f32>>, _>(&mut half),
-      ScalarsIndex::Real => record.value::<SingleOf<f64>, _>(&mut real),
-      ScalarsIndex::Letter => record.value::<SingleOf<Option<char>>, _>(&mut letter),
-      ScalarsIndex::Color => record.value::<SingleOf<Color>, _>(&mut color),
-      ScalarsIndex::Shade => record.value::<SingleOf<Option<Shade>>, _>(&mut shade),
-      ScalarsIndex::Blob => record.value::<BytesMarker, _>(&mut blob),
-      ScalarsIndex::Id => record.value::<ScalarMarker<[u8; 16], Fixed128>, _>(&mut id),
-      ScalarsIndex::Digest => {
-        record.value::<NullMarker<ScalarMarker<[u8; 32], Fixed256>>, _>(&mut digest)
-      }
-      ScalarsIndex::Stamp => record.value::<ScalarMarker<u64, Fixed64>, _>(&mut stamp),
-      ScalarsIndex::Steps => record
-        .list::<ListMarker<ScalarMarker<i32, Varint>>, ScalarMarker<i32, Varint>, _, _>(
-          &STEPS, &mut steps,
-        ),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        ScalarsIndex::Small => record.value::<SingleOf<Option<u8>>, _>(&mut small),
+        ScalarsIndex::Signed => record.value::<SingleOf<i32>, _>(&mut signed),
+        ScalarsIndex::Long => record.value::<SingleOf<Option<i64>>, _>(&mut long),
+        ScalarsIndex::Wide => record.value::<SingleOf<Option<u128>>, _>(&mut wide),
+        ScalarsIndex::Half => record.value::<SingleOf<Option<f32>>, _>(&mut half),
+        ScalarsIndex::Real => record.value::<SingleOf<f64>, _>(&mut real),
+        ScalarsIndex::Letter => record.value::<SingleOf<Option<char>>, _>(&mut letter),
+        ScalarsIndex::Color => record.value::<SingleOf<Color>, _>(&mut color),
+        ScalarsIndex::Shade => record.value::<SingleOf<Option<Shade>>, _>(&mut shade),
+        ScalarsIndex::Blob => record.value::<BytesMarker, _>(&mut blob),
+        ScalarsIndex::Id => record.value::<ScalarMarker<[u8; 16], Fixed128>, _>(&mut id),
+        ScalarsIndex::Digest => {
+          record.value::<NullMarker<ScalarMarker<[u8; 32], Fixed256>>, _>(&mut digest)
+        }
+        ScalarsIndex::Stamp => record.value::<ScalarMarker<u64, Fixed64>, _>(&mut stamp),
+        ScalarsIndex::Steps => record
+          .list::<ListMarker<ScalarMarker<i32, Varint>>, ScalarMarker<i32, Varint>, _, _>(
+            &STEPS, &mut steps,
+          ),
+      },
+    )?;
     let small = finish_field::<SingleOf<Option<u8>>, _, _>(small, "Scalars.small", at, cx)?;
     let signed = finish_field::<SingleOf<i32>, _, _>(signed, "Scalars.signed", at, cx)?;
     let long = finish_field::<SingleOf<Option<i64>>, _, _>(long, "Scalars.long", at, cx)?;
@@ -845,44 +850,51 @@ impl<'de> PartialDecodeBody<'de, ScalarsSelector> for PartialScalars {
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut steps = Filling::from_option(self.steps.take());
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      ScalarsIndex::Small => {
-        record.value_through::<ValueOf<Option<u8>>, _>(&mut self.small, sel.want_small())
-      }
-      ScalarsIndex::Signed => {
-        record.value_through::<ValueOf<i32>, _>(&mut self.signed, sel.want_signed())
-      }
-      ScalarsIndex::Long => {
-        record.value_through::<ValueOf<Option<i64>>, _>(&mut self.long, sel.want_long())
-      }
-      ScalarsIndex::Wide => {
-        record.value_through::<ValueOf<Option<u128>>, _>(&mut self.wide, sel.want_wide())
-      }
-      ScalarsIndex::Half => {
-        record.value_through::<ValueOf<Option<f32>>, _>(&mut self.half, sel.want_half())
-      }
-      ScalarsIndex::Real => {
-        record.value_through::<ValueOf<f64>, _>(&mut self.real, sel.want_real())
-      }
-      ScalarsIndex::Letter => {
-        record.value_through::<ValueOf<Option<char>>, _>(&mut self.letter, sel.want_letter())
-      }
-      ScalarsIndex::Color => {
-        record.value_through::<ValueOf<Color>, _>(&mut self.color, sel.want_color())
-      }
-      ScalarsIndex::Shade => {
-        record.value_through::<ValueOf<Option<Shade>>, _>(&mut self.shade, sel.want_shade())
-      }
-      ScalarsIndex::Blob => record.value::<BytesMarker, _>(&mut self.blob),
-      ScalarsIndex::Id => record.value::<ScalarMarker<[u8; 16], Fixed128>, _>(&mut self.id),
-      ScalarsIndex::Digest => record.value::<ScalarMarker<[u8; 32], Fixed256>, _>(&mut self.digest),
-      ScalarsIndex::Stamp => record.value::<ScalarMarker<u64, Fixed64>, _>(&mut self.stamp),
-      ScalarsIndex::Steps => record
-        .list::<ListMarker<ScalarMarker<i32, Varint>>, ScalarMarker<i32, Varint>, _, _>(
-          &STEPS, &mut steps,
-        ),
-    })?;
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        ScalarsIndex::Small => {
+          record.value_through::<ValueOf<Option<u8>>, _>(&mut self.small, sel.want_small())
+        }
+        ScalarsIndex::Signed => {
+          record.value_through::<ValueOf<i32>, _>(&mut self.signed, sel.want_signed())
+        }
+        ScalarsIndex::Long => {
+          record.value_through::<ValueOf<Option<i64>>, _>(&mut self.long, sel.want_long())
+        }
+        ScalarsIndex::Wide => {
+          record.value_through::<ValueOf<Option<u128>>, _>(&mut self.wide, sel.want_wide())
+        }
+        ScalarsIndex::Half => {
+          record.value_through::<ValueOf<Option<f32>>, _>(&mut self.half, sel.want_half())
+        }
+        ScalarsIndex::Real => {
+          record.value_through::<ValueOf<f64>, _>(&mut self.real, sel.want_real())
+        }
+        ScalarsIndex::Letter => {
+          record.value_through::<ValueOf<Option<char>>, _>(&mut self.letter, sel.want_letter())
+        }
+        ScalarsIndex::Color => {
+          record.value_through::<ValueOf<Color>, _>(&mut self.color, sel.want_color())
+        }
+        ScalarsIndex::Shade => {
+          record.value_through::<ValueOf<Option<Shade>>, _>(&mut self.shade, sel.want_shade())
+        }
+        ScalarsIndex::Blob => record.value::<BytesMarker, _>(&mut self.blob),
+        ScalarsIndex::Id => record.value::<ScalarMarker<[u8; 16], Fixed128>, _>(&mut self.id),
+        ScalarsIndex::Digest => {
+          record.value::<ScalarMarker<[u8; 32], Fixed256>, _>(&mut self.digest)
+        }
+        ScalarsIndex::Stamp => record.value::<ScalarMarker<u64, Fixed64>, _>(&mut self.stamp),
+        ScalarsIndex::Steps => record
+          .list::<ListMarker<ScalarMarker<i32, Varint>>, ScalarMarker<i32, Varint>, _, _>(
+            &STEPS, &mut steps,
+          ),
+      },
+    )?;
     self.steps = close_container(steps, at, cx)?;
     Ok(self)
   }
@@ -905,27 +917,32 @@ impl<'a> DecodeBody<'a> for ScalarsRef<'a> {
     let mut digest = None;
     let mut stamp = None;
     let mut steps = Filling::Empty;
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      ScalarsIndex::Small => record.value_ref::<Option<u8>>(&mut small),
-      ScalarsIndex::Signed => record.value_ref::<i32>(&mut signed),
-      ScalarsIndex::Long => record.value_ref::<Option<i64>>(&mut long),
-      ScalarsIndex::Wide => record.value_ref::<Option<u128>>(&mut wide),
-      ScalarsIndex::Half => record.value_ref::<Option<f32>>(&mut half),
-      ScalarsIndex::Real => record.value_ref::<f64>(&mut real),
-      ScalarsIndex::Letter => record.value_ref::<Option<char>>(&mut letter),
-      ScalarsIndex::Color => record.value_ref::<Color>(&mut color),
-      ScalarsIndex::Shade => record.value_ref::<Option<Shade>>(&mut shade),
-      ScalarsIndex::Blob => record.value::<BytesMarker, _>(&mut blob),
-      ScalarsIndex::Id => record.value::<ScalarMarker<[u8; 16], Fixed128>, _>(&mut id),
-      ScalarsIndex::Digest => {
-        record.value::<NullMarker<ScalarMarker<[u8; 32], Fixed256>>, _>(&mut digest)
-      }
-      ScalarsIndex::Stamp => record.value::<ScalarMarker<u64, Fixed64>, _>(&mut stamp),
-      ScalarsIndex::Steps => record
-        .list::<ListMarker<ScalarMarker<i32, Varint>>, ScalarMarker<i32, Varint>, _, _>(
-          &STEPS, &mut steps,
-        ),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        ScalarsIndex::Small => record.value_ref::<Option<u8>>(&mut small),
+        ScalarsIndex::Signed => record.value_ref::<i32>(&mut signed),
+        ScalarsIndex::Long => record.value_ref::<Option<i64>>(&mut long),
+        ScalarsIndex::Wide => record.value_ref::<Option<u128>>(&mut wide),
+        ScalarsIndex::Half => record.value_ref::<Option<f32>>(&mut half),
+        ScalarsIndex::Real => record.value_ref::<f64>(&mut real),
+        ScalarsIndex::Letter => record.value_ref::<Option<char>>(&mut letter),
+        ScalarsIndex::Color => record.value_ref::<Color>(&mut color),
+        ScalarsIndex::Shade => record.value_ref::<Option<Shade>>(&mut shade),
+        ScalarsIndex::Blob => record.value::<BytesMarker, _>(&mut blob),
+        ScalarsIndex::Id => record.value::<ScalarMarker<[u8; 16], Fixed128>, _>(&mut id),
+        ScalarsIndex::Digest => {
+          record.value::<NullMarker<ScalarMarker<[u8; 32], Fixed256>>, _>(&mut digest)
+        }
+        ScalarsIndex::Stamp => record.value::<ScalarMarker<u64, Fixed64>, _>(&mut stamp),
+        ScalarsIndex::Steps => record
+          .list::<ListMarker<ScalarMarker<i32, Varint>>, ScalarMarker<i32, Varint>, _, _>(
+            &STEPS, &mut steps,
+          ),
+      },
+    )?;
     let small = finish_field_ref::<Option<u8>, _>(small, "Scalars.small", at, cx)?;
     let signed = finish_field_ref::<i32, _>(signed, "Scalars.signed", at, cx)?;
     let long = finish_field_ref::<Option<i64>, _>(long, "Scalars.long", at, cx)?;
@@ -989,38 +1006,47 @@ impl<'a> PartialDecodeBody<'a, ScalarsSelector> for PartialScalarsRef<'a> {
       __meta: Meta::new(),
     };
     let mut steps = Filling::Empty;
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      ScalarsIndex::Small => {
-        record.value_ref_through::<Option<u8>>(&mut part.small, sel.want_small())
-      }
-      ScalarsIndex::Signed => record.value_ref_through::<i32>(&mut part.signed, sel.want_signed()),
-      ScalarsIndex::Long => {
-        record.value_ref_through::<Option<i64>>(&mut part.long, sel.want_long())
-      }
-      ScalarsIndex::Wide => {
-        record.value_ref_through::<Option<u128>>(&mut part.wide, sel.want_wide())
-      }
-      ScalarsIndex::Half => {
-        record.value_ref_through::<Option<f32>>(&mut part.half, sel.want_half())
-      }
-      ScalarsIndex::Real => record.value_ref_through::<f64>(&mut part.real, sel.want_real()),
-      ScalarsIndex::Letter => {
-        record.value_ref_through::<Option<char>>(&mut part.letter, sel.want_letter())
-      }
-      ScalarsIndex::Color => record.value_ref_through::<Color>(&mut part.color, sel.want_color()),
-      ScalarsIndex::Shade => {
-        record.value_ref_through::<Option<Shade>>(&mut part.shade, sel.want_shade())
-      }
-      ScalarsIndex::Blob => record.value::<BytesMarker, _>(&mut part.blob),
-      ScalarsIndex::Id => record.value::<ScalarMarker<[u8; 16], Fixed128>, _>(&mut part.id),
-      ScalarsIndex::Digest => record.value::<ScalarMarker<[u8; 32], Fixed256>, _>(&mut part.digest),
-      ScalarsIndex::Stamp => record.value::<ScalarMarker<u64, Fixed64>, _>(&mut part.stamp),
-      ScalarsIndex::Steps => record
-        .list::<ListMarker<ScalarMarker<i32, Varint>>, ScalarMarker<i32, Varint>, _, _>(
-          &STEPS, &mut steps,
-        ),
-    })?;
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        ScalarsIndex::Small => {
+          record.value_ref_through::<Option<u8>>(&mut part.small, sel.want_small())
+        }
+        ScalarsIndex::Signed => {
+          record.value_ref_through::<i32>(&mut part.signed, sel.want_signed())
+        }
+        ScalarsIndex::Long => {
+          record.value_ref_through::<Option<i64>>(&mut part.long, sel.want_long())
+        }
+        ScalarsIndex::Wide => {
+          record.value_ref_through::<Option<u128>>(&mut part.wide, sel.want_wide())
+        }
+        ScalarsIndex::Half => {
+          record.value_ref_through::<Option<f32>>(&mut part.half, sel.want_half())
+        }
+        ScalarsIndex::Real => record.value_ref_through::<f64>(&mut part.real, sel.want_real()),
+        ScalarsIndex::Letter => {
+          record.value_ref_through::<Option<char>>(&mut part.letter, sel.want_letter())
+        }
+        ScalarsIndex::Color => record.value_ref_through::<Color>(&mut part.color, sel.want_color()),
+        ScalarsIndex::Shade => {
+          record.value_ref_through::<Option<Shade>>(&mut part.shade, sel.want_shade())
+        }
+        ScalarsIndex::Blob => record.value::<BytesMarker, _>(&mut part.blob),
+        ScalarsIndex::Id => record.value::<ScalarMarker<[u8; 16], Fixed128>, _>(&mut part.id),
+        ScalarsIndex::Digest => {
+          record.value::<ScalarMarker<[u8; 32], Fixed256>, _>(&mut part.digest)
+        }
+        ScalarsIndex::Stamp => record.value::<ScalarMarker<u64, Fixed64>, _>(&mut part.stamp),
+        ScalarsIndex::Steps => record
+          .list::<ListMarker<ScalarMarker<i32, Varint>>, ScalarMarker<i32, Varint>, _, _>(
+            &STEPS, &mut steps,
+          ),
+      },
+    )?;
     part.steps = close_container(steps, at, cx)?;
     Ok(part)
   }

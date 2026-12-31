@@ -796,14 +796,19 @@ mod non_default_golden {
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       let mut ids = Filling::Empty;
-      let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-      read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-        LedgerIndex::Ids => record.list_through::<ValueOf<Vec<u32, A>>, SingleOf<u32>, _, _>(
-          &IDS,
-          &mut ids,
-          sel.want_ids(),
-        ),
-      })?;
+      brina_proto::brina::field::read_selected_fields::<1, _, _>(
+        r,
+        cx,
+        field_of,
+        |field| sel.contains(field),
+        |field, record| match field {
+          LedgerIndex::Ids => record.list_through::<ValueOf<Vec<u32, A>>, SingleOf<u32>, _, _>(
+            &IDS,
+            &mut ids,
+            sel.want_ids(),
+          ),
+        },
+      )?;
       Ok(Self {
         ids: close_container(ids, at, cx)?,
       })
@@ -838,12 +843,17 @@ mod non_default_golden {
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       let mut ids = Filling::Empty;
-      let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-      read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-        LedgerIndex::Ids => {
-          record.list_ref_through::<Vec<u32, A>, u32>(&IDS, &mut ids, sel.want_ids())
-        }
-      })?;
+      brina_proto::brina::field::read_selected_fields::<1, _, _>(
+        r,
+        cx,
+        field_of,
+        |field| sel.contains(field),
+        |field, record| match field {
+          LedgerIndex::Ids => {
+            record.list_ref_through::<Vec<u32, A>, u32>(&IDS, &mut ids, sel.want_ids())
+          }
+        },
+      )?;
       Ok(Self {
         ids: close_list_partial_ref::<Vec<u32, A>, u32, _>(ids, at, cx)?,
         __meta: Meta::new(),

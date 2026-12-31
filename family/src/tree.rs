@@ -337,12 +337,17 @@ impl<T: Param<Scope, Brina>> Tree<T> {
       kids = Filling::Whole(old_kids);
       next = Some(old_next);
     }
-    read_fields::<1, _, _>(r, cx, field_of::<T>, |field, record| match field {
-      TreeIndex::Value => record.value::<SingleOf<Box<T>>, _>(&mut value),
-      TreeIndex::Kids => record
-        .list::<SingleOf<Vec<Tree<T>>>, SingleOf<Tree<T>>, _, _>(&Tree::<T>::__KIDS, &mut kids),
-      TreeIndex::Next => record.value::<SingleOf<Option<Box<Tree<T>>>>, _>(&mut next),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of::<T>(key),
+      |field, record| match field {
+        TreeIndex::Value => record.value::<SingleOf<Box<T>>, _>(&mut value),
+        TreeIndex::Kids => record
+          .list::<SingleOf<Vec<Tree<T>>>, SingleOf<Tree<T>>, _, _>(&Tree::<T>::__KIDS, &mut kids),
+        TreeIndex::Next => record.value::<SingleOf<Option<Box<Tree<T>>>>, _>(&mut next),
+      },
+    )?;
     require_field::<SingleOf<Box<T>>, _>(&value, "Tree.value", at)?;
     require_container::<SingleOf<Vec<Tree<T>>>, _, _>(&kids, "Tree.kids", at)?;
     require_field::<SingleOf<Option<Box<Tree<T>>>>, _>(&next, "Tree.next", at)?;
@@ -387,20 +392,25 @@ impl<'de, T: Param<Scope, Brina>> PartialDecodeBody<'de, TreeSelector<T::Selecto
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut kids = Filling::from_option(self.kids.take());
-    let wanted = |key| field_of::<T>(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      TreeIndex::Value => {
-        record.value_through::<ValueOf<Box<T>>, _>(&mut self.value, sel.want_value())
-      }
-      TreeIndex::Kids => record.list_through::<ValueOf<Vec<Tree<T>>>, SingleOf<Tree<T>>, _, _>(
-        &Tree::<T>::__KIDS,
-        &mut kids,
-        sel.want_kids(),
-      ),
-      TreeIndex::Next => {
-        record.value_through::<ValueOf<Option<Box<Tree<T>>>>, _>(&mut self.next, sel.want_next())
-      }
-    })?;
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of::<T>(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        TreeIndex::Value => {
+          record.value_through::<ValueOf<Box<T>>, _>(&mut self.value, sel.want_value())
+        }
+        TreeIndex::Kids => record.list_through::<ValueOf<Vec<Tree<T>>>, SingleOf<Tree<T>>, _, _>(
+          &Tree::<T>::__KIDS,
+          &mut kids,
+          sel.want_kids(),
+        ),
+        TreeIndex::Next => {
+          record.value_through::<ValueOf<Option<Box<Tree<T>>>>, _>(&mut self.next, sel.want_next())
+        }
+      },
+    )?;
     self.kids = close_container(kids, at, cx)?;
     Ok(self)
   }
@@ -412,11 +422,16 @@ impl<'a, T: Param<Scope, Brina> + 'a> DecodeBody<'a> for TreeRef<'a, T> {
     let mut value = None;
     let mut kids = Filling::Empty;
     let mut next = None;
-    read_fields::<1, _, _>(r, cx, field_of::<T>, |field, record| match field {
-      TreeIndex::Value => record.value_ref::<Box<T>>(&mut value),
-      TreeIndex::Kids => record.list_ref::<Vec<Tree<T>>, Tree<T>>(&Tree::<T>::__KIDS, &mut kids),
-      TreeIndex::Next => record.value_ref::<Option<Box<Tree<T>>>>(&mut next),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of::<T>(key),
+      |field, record| match field {
+        TreeIndex::Value => record.value_ref::<Box<T>>(&mut value),
+        TreeIndex::Kids => record.list_ref::<Vec<Tree<T>>, Tree<T>>(&Tree::<T>::__KIDS, &mut kids),
+        TreeIndex::Next => record.value_ref::<Option<Box<Tree<T>>>>(&mut next),
+      },
+    )?;
     require_field_ref::<Box<T>, _>(&value, "Tree.value", at)?;
     require_container_ref::<Vec<Tree<T>>, _, _>(&kids, "Tree.kids", at)?;
     require_field_ref::<Option<Box<Tree<T>>>, _>(&next, "Tree.next", at)?;
@@ -445,18 +460,23 @@ impl<'a, T: Param<Scope, Brina> + 'a> PartialDecodeBody<'a, TreeSelector<T::Sele
       __meta: Meta::new(),
     };
     let mut kids = Filling::Empty;
-    let wanted = |key| field_of::<T>(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      TreeIndex::Value => record.value_ref_through::<Box<T>>(&mut part.value, sel.want_value()),
-      TreeIndex::Kids => record.list_ref_through::<Vec<Tree<T>>, Tree<T>>(
-        &Tree::<T>::__KIDS,
-        &mut kids,
-        sel.want_kids(),
-      ),
-      TreeIndex::Next => {
-        record.value_ref_through::<Option<Box<Tree<T>>>>(&mut part.next, sel.want_next())
-      }
-    })?;
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of::<T>(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        TreeIndex::Value => record.value_ref_through::<Box<T>>(&mut part.value, sel.want_value()),
+        TreeIndex::Kids => record.list_ref_through::<Vec<Tree<T>>, Tree<T>>(
+          &Tree::<T>::__KIDS,
+          &mut kids,
+          sel.want_kids(),
+        ),
+        TreeIndex::Next => {
+          record.value_ref_through::<Option<Box<Tree<T>>>>(&mut part.next, sel.want_next())
+        }
+      },
+    )?;
     part.kids = close_list_partial_ref::<Vec<Tree<T>>, Tree<T>, _>(kids, at, cx)?;
     Ok(part)
   }

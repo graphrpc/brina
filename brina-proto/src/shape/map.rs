@@ -105,6 +105,12 @@ impl<K, V, A: Allocator> EachEntry<K, V> for Vec<(K, V), A> {
   }
 }
 
+/// An entry of a map that is written from a list of pairs.
+impl<K: Selectable<Null = Never>, V: Selectable> Selectable for (K, V) {
+  type Selector = V::Selector;
+  type Null = Never;
+}
+
 impl<K: Selectable<Null = Never>, V: Selectable> Selectable for BTreeMap<K, V> {
   type Selector = V::Selector;
   type Null = Never;

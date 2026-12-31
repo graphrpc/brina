@@ -1,0 +1,13 @@
+[package]
+name = "brina-runtime-witness"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+brina-family = { path = "../family" }
+brina-proto = { path = "../brina-proto" }
+compio = { version = "0.19", features = ["net", "time", "macros"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

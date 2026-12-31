@@ -741,6 +741,7 @@ macro_rules! brina_codec {
       write [$($generics)* $($sel)*] $part as $marker where [$($shared)*];
       @read_part_impl [$a, $($generics)* $($sel)*] [$($reader)*] in $alloc: $a $part as $marker where [$($read_where)*];
       write [$a, $($generics)* $($sel)*] $lent as $marker where [$($shared)*];
+      @whole_loan [$a, $($generics)*] $lent as $message where [$($shared)*];
       write [$a, $($generics)* $($sel)*] $lent_part as $marker where [$($shared)*];
       $($rest)*
     }
@@ -875,6 +876,20 @@ macro_rules! brina_codec {
           )
         })
       }
+    }
+
+    $crate::brina_codec! { $($rest)* }
+  };
+  // A loan of the whole message can stand where the message does. A part of it, owned or borrowed, has
+  // no `Selectable`, and so it cannot.
+  (@whole_loan [$($generics:tt)*] $lent:ty as $message:ty where [$($where:tt)*]; $($rest:tt)*) => {
+    #[allow(single_use_lifetimes)]
+    impl<$($generics)*> $crate::shape::Selectable for $lent
+    where
+      $($where)*
+    {
+      type Selector = <$message as $crate::shape::Selectable>::Selector;
+      type Null = $crate::shape::Never;
     }
 
     $crate::brina_codec! { $($rest)* }

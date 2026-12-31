@@ -243,7 +243,7 @@ fn write_walk<'e>(before: [&'e [Entry]; 3], values: &'e [Entry]) -> Result<Vec<u
   let mut memory = [0; 256];
   Out::fill(&mut memory[..], |out| {
     let cx = &mut WriteCx::new(&context);
-    Brina::write_map::<Number, NullMarker<Number>, _, _, _, _>(walk, &Whole, out, cx)
+    Brina::write_map::<Number, NullMarker<Number>, u32, Option<u32>, _, _>(walk, &Whole, out, cx)
   })
   .map(|written| written.to_vec())
 }

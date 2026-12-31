@@ -198,17 +198,24 @@ impl<'de> PartialDecodeBody<'de, NodeSelector> for PartialNode {
     let at = r.offset();
     let mut kids = Filling::from_option(self.kids.take());
     let mut named = Filling::from_option(self.named.take());
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      NodeIndex::Id => record.value_through::<Number, _>(&mut self.id, sel.want_id()),
-      NodeIndex::Kids => record.list_through::<Kids, Kid, _, _>(&KIDS, &mut kids, sel.want_kids()),
-      NodeIndex::Named => record.map_through::<Named, StringMarker, Object, _, _, _>(
-        &NAMED,
-        &mut named,
-        sel.want_named(),
-      ),
-      NodeIndex::Next => record.value_through::<Object, _>(&mut self.next, sel.want_next()),
-    })?;
+    crate::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      field_of,
+      |field| sel.contains(field),
+      |field, record| match field {
+        NodeIndex::Id => record.value_through::<Number, _>(&mut self.id, sel.want_id()),
+        NodeIndex::Kids => {
+          record.list_through::<Kids, Kid, _, _>(&KIDS, &mut kids, sel.want_kids())
+        }
+        NodeIndex::Named => record.map_through::<Named, StringMarker, Object, _, _, _>(
+          &NAMED,
+          &mut named,
+          sel.want_named(),
+        ),
+        NodeIndex::Next => record.value_through::<Object, _>(&mut self.next, sel.want_next()),
+      },
+    )?;
     self.kids = close_container(kids, at, cx)?;
     self.named = close_container(named, at, cx)?;
     Ok(self)

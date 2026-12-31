@@ -462,16 +462,21 @@ impl<A: Allocator + Clone> Patch<A> {
       price = old_price;
       marks = Filling::from_presence(old_marks);
     }
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      PatchIndex::Count => record.presence_value::<SingleOf<u32>, _>(&mut count),
-      PatchIndex::Bio => record.presence_value::<SingleOf<Utf8Bytes<A>>, _>(&mut bio),
-      PatchIndex::Plain => record.value::<SingleOf<Option<u32>>, _>(&mut plain),
-      PatchIndex::Price => record.presence_value::<SingleOf<Price>, _>(&mut price),
-      PatchIndex::Marks => record
-        .presence_list::<SingleOf<Vec<Option<u32>, A>>, SingleOf<Option<u32>>, _, _>(
-          &MARKS, &mut marks,
-        ),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        PatchIndex::Count => record.presence_value::<SingleOf<u32>, _>(&mut count),
+        PatchIndex::Bio => record.presence_value::<SingleOf<Utf8Bytes<A>>, _>(&mut bio),
+        PatchIndex::Plain => record.value::<SingleOf<Option<u32>>, _>(&mut plain),
+        PatchIndex::Price => record.presence_value::<SingleOf<Price>, _>(&mut price),
+        PatchIndex::Marks => record
+          .presence_list::<SingleOf<Vec<Option<u32>, A>>, SingleOf<Option<u32>>, _, _>(
+            &MARKS, &mut marks,
+          ),
+      },
+    )?;
     require_field::<SingleOf<Option<u32>>, _>(&plain, "Patch.plain", at)?;
     Ok(Self {
       count,
@@ -539,27 +544,32 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, PatchSelector, A> for Par
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut marks = Filling::from_presence(core::mem::take(&mut self.marks));
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      PatchIndex::Count => {
-        record.presence_value_through::<ValueOf<u32>, _>(&mut self.count, sel.want_count())
-      }
-      PatchIndex::Bio => {
-        record.presence_value_through::<ValueOf<Utf8Bytes<A>>, _>(&mut self.bio, sel.want_bio())
-      }
-      PatchIndex::Plain => {
-        record.value_through::<ValueOf<Option<u32>>, _>(&mut self.plain, sel.want_plain())
-      }
-      PatchIndex::Price => {
-        record.presence_value_through::<ValueOf<Price>, _>(&mut self.price, sel.want_price())
-      }
-      PatchIndex::Marks => record
-        .presence_list_through::<ValueOf<Vec<Option<u32>, A>>, SingleOf<Option<u32>>, _, _>(
-          &MARKS,
-          &mut marks,
-          sel.want_marks(),
-        ),
-    })?;
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        PatchIndex::Count => {
+          record.presence_value_through::<ValueOf<u32>, _>(&mut self.count, sel.want_count())
+        }
+        PatchIndex::Bio => {
+          record.presence_value_through::<ValueOf<Utf8Bytes<A>>, _>(&mut self.bio, sel.want_bio())
+        }
+        PatchIndex::Plain => {
+          record.value_through::<ValueOf<Option<u32>>, _>(&mut self.plain, sel.want_plain())
+        }
+        PatchIndex::Price => {
+          record.presence_value_through::<ValueOf<Price>, _>(&mut self.price, sel.want_price())
+        }
+        PatchIndex::Marks => record
+          .presence_list_through::<ValueOf<Vec<Option<u32>, A>>, SingleOf<Option<u32>>, _, _>(
+            &MARKS,
+            &mut marks,
+            sel.want_marks(),
+          ),
+      },
+    )?;
     self.marks = close_presence_container(marks, at, cx)?;
     Ok(self)
   }
@@ -573,15 +583,20 @@ impl<'a, A: Allocator + Clone + 'a> DecodeBody<'a, A> for PatchRef<'a, A> {
     let mut plain = None;
     let mut price = Presence::Absent;
     let mut marks = Presence::Absent;
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      PatchIndex::Count => record.presence_value_ref::<u32>(&mut count),
-      PatchIndex::Bio => record.presence_value_ref::<Utf8Bytes<A>>(&mut bio),
-      PatchIndex::Plain => record.value_ref::<Option<u32>>(&mut plain),
-      PatchIndex::Price => record.presence_value_ref::<Price>(&mut price),
-      PatchIndex::Marks => {
-        record.presence_list_ref::<Vec<Option<u32>, A>, Option<u32>>(&MARKS, &mut marks)
-      }
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        PatchIndex::Count => record.presence_value_ref::<u32>(&mut count),
+        PatchIndex::Bio => record.presence_value_ref::<Utf8Bytes<A>>(&mut bio),
+        PatchIndex::Plain => record.value_ref::<Option<u32>>(&mut plain),
+        PatchIndex::Price => record.presence_value_ref::<Price>(&mut price),
+        PatchIndex::Marks => {
+          record.presence_list_ref::<Vec<Option<u32>, A>, Option<u32>>(&MARKS, &mut marks)
+        }
+      },
+    )?;
     require_field_ref::<Option<u32>, _>(&plain, "Patch.plain", at)?;
     Ok(Self {
       count,
@@ -612,26 +627,31 @@ impl<'a, A: Allocator + Clone + 'a> PartialDecodeBody<'a, PatchSelector, A>
       __meta: Meta::new(),
     };
     let mut marks = Presence::Absent;
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      PatchIndex::Count => {
-        record.presence_value_ref_through::<u32>(&mut part.count, sel.want_count())
-      }
-      PatchIndex::Bio => {
-        record.presence_value_ref_through::<Utf8Bytes<A>>(&mut part.bio, sel.want_bio())
-      }
-      PatchIndex::Plain => {
-        record.value_ref_through::<Option<u32>>(&mut part.plain, sel.want_plain())
-      }
-      PatchIndex::Price => {
-        record.presence_value_ref_through::<Price>(&mut part.price, sel.want_price())
-      }
-      PatchIndex::Marks => record.presence_list_ref_through::<Vec<Option<u32>, A>, Option<u32>>(
-        &MARKS,
-        &mut marks,
-        sel.want_marks(),
-      ),
-    })?;
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        PatchIndex::Count => {
+          record.presence_value_ref_through::<u32>(&mut part.count, sel.want_count())
+        }
+        PatchIndex::Bio => {
+          record.presence_value_ref_through::<Utf8Bytes<A>>(&mut part.bio, sel.want_bio())
+        }
+        PatchIndex::Plain => {
+          record.value_ref_through::<Option<u32>>(&mut part.plain, sel.want_plain())
+        }
+        PatchIndex::Price => {
+          record.presence_value_ref_through::<Price>(&mut part.price, sel.want_price())
+        }
+        PatchIndex::Marks => record.presence_list_ref_through::<Vec<Option<u32>, A>, Option<u32>>(
+          &MARKS,
+          &mut marks,
+          sel.want_marks(),
+        ),
+      },
+    )?;
     part.marks =
       close_presence_list_partial_ref::<Vec<Option<u32>, A>, Option<u32>, _>(marks, at, cx)?;
     Ok(part)

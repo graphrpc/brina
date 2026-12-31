@@ -295,6 +295,10 @@ const TAGS: StreamIds = StreamIds::list::<SingleOf<Option<Utf8Bytes>>>(4);
 const RAW: Head = Head::field::<SingleOf<Bytes>>(5);
 const NEXT: Head = Head::field::<SingleOf<Option<Box<Trade>>>>(6);
 
+#[path = "trade_encoder.rs"]
+mod encoder;
+pub use encoder::TradeEncoder;
+
 /// Which field a record belongs to, and in which form. `None`: an unknown field.
 #[inline(always)]
 fn field_of(key: Key) -> Option<(TradeIndex, Form)> {
@@ -476,21 +480,26 @@ impl<A: Allocator + Clone> Trade<A> {
       raw = Some(old_raw);
       next = Some(old_next);
     }
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      TradeIndex::Id => record.value::<SingleOf<u32>, _>(&mut id),
-      TradeIndex::Fills => {
-        record.list::<SingleOf<Vec<Fill<A>, A>>, SingleOf<Fill<A>>, _, _>(&FILLS, &mut fills)
-      }
-      TradeIndex::Marks => {
-        record.list::<SingleOf<Vec<u32, A>>, SingleOf<u32>, _, _>(&MARKS, &mut marks)
-      }
-      TradeIndex::Tags => record
-        .list::<SingleOf<Vec<Option<Utf8Bytes<A>>, A>>, SingleOf<Option<Utf8Bytes<A>>>, _, _>(
-          &TAGS, &mut tags,
-        ),
-      TradeIndex::Raw => record.value::<SingleOf<Bytes<A>>, _>(&mut raw),
-      TradeIndex::Next => record.value::<SingleOf<Option<Box<Trade<A>, A>>>, _>(&mut next),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        TradeIndex::Id => record.value::<SingleOf<u32>, _>(&mut id),
+        TradeIndex::Fills => {
+          record.list::<SingleOf<Vec<Fill<A>, A>>, SingleOf<Fill<A>>, _, _>(&FILLS, &mut fills)
+        }
+        TradeIndex::Marks => {
+          record.list::<SingleOf<Vec<u32, A>>, SingleOf<u32>, _, _>(&MARKS, &mut marks)
+        }
+        TradeIndex::Tags => record
+          .list::<SingleOf<Vec<Option<Utf8Bytes<A>>, A>>, SingleOf<Option<Utf8Bytes<A>>>, _, _>(
+            &TAGS, &mut tags,
+          ),
+        TradeIndex::Raw => record.value::<SingleOf<Bytes<A>>, _>(&mut raw),
+        TradeIndex::Next => record.value::<SingleOf<Option<Box<Trade<A>, A>>>, _>(&mut next),
+      },
+    )?;
     require_field::<SingleOf<u32>, _>(&id, "Trade.id", at)?;
     require_container::<SingleOf<Vec<Fill<A>, A>>, _, _>(&fills, "Trade.fills", at)?;
     require_container::<SingleOf<Vec<u32, A>>, _, _>(&marks, "Trade.marks", at)?;
@@ -559,9 +568,13 @@ impl<'de, A: Allocator + Clone, __S: Allocator + Clone>
     let mut fills = Filling::from_option(self.fills.take());
     let mut marks = Filling::from_option(self.marks.take());
     let mut tags = Filling::from_option(self.tags.take());
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| {
-      match field {
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| {
+        match field {
       TradeIndex::Id => record.value_through::<ValueOf<u32>, _>(&mut self.id, sel.want_id()),
       TradeIndex::Fills => record.list_through::<ValueOf<Vec<Fill<A>, A>>, SingleOf<Fill<A>>, _, _>(&FILLS, &mut fills, sel.want_fills()),
       TradeIndex::Marks => record.list_through::<ValueOf<Vec<u32, A>>, SingleOf<u32>, _, _>(&MARKS, &mut marks, sel.want_marks()),
@@ -569,7 +582,8 @@ impl<'de, A: Allocator + Clone, __S: Allocator + Clone>
       TradeIndex::Raw => record.value_through::<ValueOf<Bytes<A>>, _>(&mut self.raw, sel.want_raw()),
       TradeIndex::Next => record.value_through::<ValueOf<Option<Box<Trade<__S>, __S>>>, _>(&mut self.next, sel.want_next()),
     }
-    })?;
+      },
+    )?;
     self.fills = close_container(fills, at, cx)?;
     self.marks = close_container(marks, at, cx)?;
     self.tags = close_container(tags, at, cx)?;
@@ -586,16 +600,21 @@ impl<'a, A: Allocator + Clone + 'a> DecodeBody<'a, A> for TradeRef<'a, A> {
     let mut tags = Filling::Empty;
     let mut raw = None;
     let mut next = None;
-    read_fields::<1, _, _>(r, cx, field_of, |field, record| match field {
-      TradeIndex::Id => record.value_ref::<u32>(&mut id),
-      TradeIndex::Fills => record.list_ref::<Vec<Fill<A>, A>, Fill<A>>(&FILLS, &mut fills),
-      TradeIndex::Marks => record.list_ref::<Vec<u32, A>, u32>(&MARKS, &mut marks),
-      TradeIndex::Tags => {
-        record.list_ref::<Vec<Option<Utf8Bytes<A>>, A>, Option<Utf8Bytes<A>>>(&TAGS, &mut tags)
-      }
-      TradeIndex::Raw => record.value_ref::<Bytes<A>>(&mut raw),
-      TradeIndex::Next => record.value_ref::<Option<Box<Trade<A>, A>>>(&mut next),
-    })?;
+    read_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field, record| match field {
+        TradeIndex::Id => record.value_ref::<u32>(&mut id),
+        TradeIndex::Fills => record.list_ref::<Vec<Fill<A>, A>, Fill<A>>(&FILLS, &mut fills),
+        TradeIndex::Marks => record.list_ref::<Vec<u32, A>, u32>(&MARKS, &mut marks),
+        TradeIndex::Tags => {
+          record.list_ref::<Vec<Option<Utf8Bytes<A>>, A>, Option<Utf8Bytes<A>>>(&TAGS, &mut tags)
+        }
+        TradeIndex::Raw => record.value_ref::<Bytes<A>>(&mut raw),
+        TradeIndex::Next => record.value_ref::<Option<Box<Trade<A>, A>>>(&mut next),
+      },
+    )?;
     require_field_ref::<u32, _>(&id, "Trade.id", at)?;
     require_container_ref::<Vec<Fill<A>, A>, _, _>(&fills, "Trade.fills", at)?;
     require_container_ref::<Vec<u32, A>, _, _>(&marks, "Trade.marks", at)?;
@@ -640,25 +659,32 @@ impl<'a, A: Allocator + Clone + 'a, __S: Allocator + Clone>
     let mut fills = Filling::Empty;
     let mut marks = Filling::Empty;
     let mut tags = Filling::Empty;
-    let wanted = |key| field_of(key).filter(|(field, _)| sel.contains(*field));
-    read_fields::<1, _, _>(r, cx, wanted, |field, record| match field {
-      TradeIndex::Id => record.value_ref_through::<u32>(&mut part.id, sel.want_id()),
-      TradeIndex::Fills => {
-        record.list_ref_through::<Vec<Fill<A>, A>, Fill<A>>(&FILLS, &mut fills, sel.want_fills())
-      }
-      TradeIndex::Marks => {
-        record.list_ref_through::<Vec<u32, A>, u32>(&MARKS, &mut marks, sel.want_marks())
-      }
-      TradeIndex::Tags => record
-        .list_ref_through::<Vec<Option<Utf8Bytes<A>>, A>, Option<Utf8Bytes<A>>>(
-          &TAGS,
-          &mut tags,
-          sel.want_tags(),
+    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      r,
+      cx,
+      |key| field_of(key),
+      |field| sel.contains(field),
+      |field, record| match field {
+        TradeIndex::Id => record.value_ref_through::<u32>(&mut part.id, sel.want_id()),
+        TradeIndex::Fills => {
+          record.list_ref_through::<Vec<Fill<A>, A>, Fill<A>>(&FILLS, &mut fills, sel.want_fills())
+        }
+        TradeIndex::Marks => {
+          record.list_ref_through::<Vec<u32, A>, u32>(&MARKS, &mut marks, sel.want_marks())
+        }
+        TradeIndex::Tags => record
+          .list_ref_through::<Vec<Option<Utf8Bytes<A>>, A>, Option<Utf8Bytes<A>>>(
+            &TAGS,
+            &mut tags,
+            sel.want_tags(),
+          ),
+        TradeIndex::Raw => record.value_ref_through::<Bytes<A>>(&mut part.raw, sel.want_raw()),
+        TradeIndex::Next => record.value_ref_as::<ValueOf<Option<Box<Trade<__S>, __S>>>, _>(
+          &mut part.next,
+          sel.want_next(),
         ),
-      TradeIndex::Raw => record.value_ref_through::<Bytes<A>>(&mut part.raw, sel.want_raw()),
-      TradeIndex::Next => record
-        .value_ref_as::<ValueOf<Option<Box<Trade<__S>, __S>>>, _>(&mut part.next, sel.want_next()),
-    })?;
+      },
+    )?;
     part.fills = close_list_partial_ref::<Vec<Fill<A>, A>, Fill<A>, _>(fills, at, cx)?;
     part.marks = close_list_partial_ref::<Vec<u32, A>, u32, _>(marks, at, cx)?;
     part.tags = close_list_partial_ref::<Vec<Option<Utf8Bytes<A>>, A>, Option<Utf8Bytes<A>>, _>(
@@ -673,6 +699,8 @@ brina_proto::brina_codec! {
   shapes [A: Allocator + Clone,] in A: 'a
     Trade<A> = PartialTrade<A>, TradeRef<'a, A>, PartialTradeRef<'a, A>
     as [__S: Allocator + Clone] Trade<__S>;
+  read ['a, A: Allocator + Clone + 'a, __S: Allocator + Clone] in A: 'a
+    TradeRef<'a, A> as Trade<__S>;
   read_part ['a, A: Allocator + Clone + 'a, __S: Allocator + Clone] in A: 'a
     PartialTradeRef<'a, A> as Trade<__S>;
 }

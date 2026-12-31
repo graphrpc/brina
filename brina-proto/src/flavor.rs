@@ -55,12 +55,12 @@ pub trait Flavor: 'static + Copy + Default + Debug {
   fn write_null<M: Wire<Self>>(out: &mut Self::Writer<'_>) -> Result<(), EncodeError>;
 
   /// How many bytes [`write_list`](Self::write_list) writes.
-  fn list_len<'e, M, E, W, I>(items: I, how: &W, cx: &mut SizeCx<'_, Self>) -> usize
+  fn list_len<M, E, W, I>(items: I, how: &W, cx: &mut SizeCx<'_, Self>) -> usize
   where
     M: Wire<Self>,
-    E: ?Sized + 'e,
+    E: ?Sized,
     W: ItemWriter<Self, M, E>,
-    I: Iterator<Item = &'e E> + Clone;
+    I: Iterator<Item: core::borrow::Borrow<E>> + Clone;
 
   /// Writes a list as one value. `M` is the marker of an element, and `how` writes each one.
   ///
@@ -68,7 +68,7 @@ pub trait Flavor: 'static + Copy + Default + Debug {
   ///
   /// Those of the writer and of `how`, and [`SizeMismatch`](EncodeError::SizeMismatch) when the
   /// items are others than they were a moment ago.
-  fn write_list<'e, M, E, W, I>(
+  fn write_list<M, E, W, I>(
     items: I,
     how: &W,
     out: &mut Self::Writer<'_>,
@@ -76,9 +76,9 @@ pub trait Flavor: 'static + Copy + Default + Debug {
   ) -> Result<(), EncodeError>
   where
     M: Wire<Self>,
-    E: ?Sized + 'e,
+    E: ?Sized,
     W: ItemWriter<Self, M, E>,
-    I: Iterator<Item = &'e E> + Clone;
+    I: Iterator<Item: core::borrow::Borrow<E>> + Clone;
 
   /// Reads a list that is one value, and gives each element to `sink`.
   ///
@@ -95,14 +95,13 @@ pub trait Flavor: 'static + Copy + Default + Debug {
     S: Elements<'de, Self, A>;
 
   /// How many bytes [`write_map`](Self::write_map) writes.
-  fn map_len<'e, KM, VM, K, V, W, I>(entries: I, how: &W, cx: &mut SizeCx<'_, Self>) -> usize
+  fn map_len<KM, VM, K, V, W, I>(entries: I, how: &W, cx: &mut SizeCx<'_, Self>) -> usize
   where
     KM: Wire<Self>,
     VM: Wire<Self>,
-    K: Encode<Self, KM> + 'e,
-    V: 'e,
+    K: Encode<Self, KM>,
     W: ItemWriter<Self, VM, V>,
-    I: Iterator<Item = (&'e K, &'e V)> + Clone;
+    I: Iterator<Item: crate::source::Entry<K, V>> + Clone;
 
   /// Writes a map as one value. `KM` and `VM` are the markers of a key and of a value. A key is
   /// written whole, and `how` writes each value.
@@ -112,7 +111,7 @@ pub trait Flavor: 'static + Copy + Default + Debug {
   /// Those of the writer, of the keys and of `how`, and
   /// [`SizeMismatch`](EncodeError::SizeMismatch) when the entries are others than they were a moment
   /// ago.
-  fn write_map<'e, KM, VM, K, V, W, I>(
+  fn write_map<KM, VM, K, V, W, I>(
     entries: I,
     how: &W,
     out: &mut Self::Writer<'_>,
@@ -121,10 +120,9 @@ pub trait Flavor: 'static + Copy + Default + Debug {
   where
     KM: Wire<Self>,
     VM: Wire<Self>,
-    K: Encode<Self, KM> + 'e,
-    V: 'e,
+    K: Encode<Self, KM>,
     W: ItemWriter<Self, VM, V>,
-    I: Iterator<Item = (&'e K, &'e V)> + Clone;
+    I: Iterator<Item: crate::source::Entry<K, V>> + Clone;
 
   /// Reads a map that is one value, and gives each entry to `sink`.
   ///

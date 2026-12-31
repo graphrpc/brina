@@ -7,7 +7,7 @@ use packvec::buf::UninitSlice;
 
 use crate::{
   error::EncodeError,
-  window::{Tail, Window},
+  window::{Origin, Tail, Window},
 };
 
 /// The writer of the binary format: a [`Window`] that also writes varints.
@@ -28,6 +28,17 @@ pub struct Out<'b> {
 }
 
 impl<'b> Out<'b> {
+  pub(crate) fn start(memory: impl Into<&'b mut UninitSlice>) -> (Self, Origin) {
+    let (window, origin) = Window::start(memory.into());
+    (Self { window }, origin)
+  }
+
+  pub(crate) fn finish_checked(self, origin: Origin) -> Result<&'b mut [u8], EncodeError> {
+    let written = self.finish();
+    origin.verify(written)?;
+    Ok(written)
+  }
+
   /// A writer on memory that may be uninitialised.
   #[inline]
   pub fn uninit(memory: &'b mut [MaybeUninit<u8>]) -> Self {
@@ -100,6 +111,12 @@ impl<'b> Out<'b> {
   #[inline]
   pub const fn mark(&self) -> usize {
     self.window.mark()
+  }
+
+  /// How many bytes are left.
+  #[inline]
+  pub(crate) fn room(&self) -> usize {
+    self.window.room()
   }
 
   /// Writes the length of everything behind `mark` in front of it, as [`Window::put_len_before`]
