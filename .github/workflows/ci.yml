@@ -401,6 +401,8 @@ jobs:
           cargo "+$MSRV" check -p brina-proto --lib --no-default-features --features alloc
           cargo "+$MSRV" check -p brina-proto --lib --no-default-features --features std
           cargo "+$MSRV" check -p brina-proto --lib --all-features
+          cargo "+$MSRV" check -p brina --lib --no-default-features
+          cargo "+$MSRV" check -p brina --lib --all-features
           cargo "+$MSRV" check -p brina-family --lib
 
   doc:
