@@ -51,6 +51,18 @@ impl From<AllocError> for CompleteError {
   }
 }
 
+/// Why a selector could not be merged or copied into an allocator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum MergeError {
+  /// The additional memory exceeds the budget.
+  #[error("the selector takes more memory than the limit allows")]
+  MemoryLimit,
+  /// The allocator refused the additional memory.
+  #[error("the allocator gave no memory")]
+  OutOfMemory,
+}
+
 /// A borrowed message was changed after it was decoded, so nothing can be let go of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("a borrowed message was changed after it was decoded")]

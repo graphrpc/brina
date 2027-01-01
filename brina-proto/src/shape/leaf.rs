@@ -154,7 +154,11 @@ macro_rules! __leaf_partial_encode {
   ($f:ty, $m:ty, $ty:ty) => {
     impl $crate::codec::PartialEncode<$f, $m> for $ty {
       #[inline]
-      fn partial_encoded_len(&self, _: &(), cx: &mut $crate::context::SizeCx<'_, $f>) -> usize {
+      fn partial_encoded_len(
+        &self,
+        _: &(),
+        cx: &mut $crate::context::SizeCx<'_, $f>,
+      ) -> ::core::primitive::usize {
         <Self as $crate::codec::Encode<$f, $m>>::encoded_len(self, cx)
       }
 

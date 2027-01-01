@@ -43,8 +43,8 @@ pub trait Encode<F: Flavor, M: Wire<F>> {
 
 /// Writes what a selector wants of a value.
 ///
-/// `sel` is not everything, for then the whole encoder is called. It can be nothing: then the value
-/// is written, and nothing that stands inside it.
+/// `sel` can be everything or nothing. A selector cannot name an unknown member body, even when
+/// it wants everything. With nothing selected, the value is written with nothing inside it.
 pub trait PartialEncode<F: Flavor, M: Wire<F>>: Encode<F, M> {
   /// How many bytes [`partial_encode`](Self::partial_encode) writes.
   fn partial_encoded_len(&self, sel: &M::Selector, cx: &mut SizeCx<'_, F>) -> usize;

@@ -17,6 +17,9 @@ use crate::{
   shape::{Message, Selectable},
 };
 
+mod numbered;
+pub use numbered::{InterfaceMarker, UnionMarker};
+
 mod sealed {
   pub trait Sealed {}
 }

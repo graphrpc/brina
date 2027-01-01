@@ -256,6 +256,43 @@ mod owned {
       })
   }
 
+  /// Ensures two element counts fit in `usize` before concatenating, so a zero-sized `T` (whose
+  /// `Vec` has `usize::MAX` capacity and skips byte-room reservation) cannot overflow in `append`.
+  #[inline]
+  fn check_combined_len(current: usize, added: usize, at: usize) -> Result<usize, DecodeError> {
+    current
+      .checked_add(added)
+      .ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, at))
+  }
+
+  /// Appends `more` onto `growing`, guarding against combined-length overflow for zero-sized
+  /// elements and reserving spare room for the shared [`Header`].
+  fn join_vecs<T: Send + Sync, S: InlineSize, A: Allocator + Clone>(
+    growing: &mut Vec<T, A>,
+    more: packvec::Vec<T, S, A>,
+    at: usize,
+    budget: &mut Budget<A>,
+  ) -> Result<(), DecodeError> {
+    if more.is_empty() {
+      return Ok(());
+    }
+    let mut more = take_vec(more, at, budget)?;
+    if growing.is_empty() {
+      *growing = more;
+      return Ok(());
+    }
+    check_combined_len(growing.len(), more.len(), at)?;
+    if size_of::<T>() != 0 {
+      let need = more
+        .len()
+        .checked_add(header_room::<T, A>())
+        .ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, at))?;
+      budget.make_room_beside(growing, need, more.capacity(), at)?;
+    }
+    growing.append(&mut more);
+    Ok(())
+  }
+
   /// Appends `more` onto `list`, keeping spare room for the shared [`Header`].
   fn merge_vecs<T: Send + Sync, S: InlineSize, A: Allocator + Clone>(
     mut list: Vec<T, A>,
@@ -264,6 +301,7 @@ mod owned {
     at: usize,
     budget: &mut Budget<A>,
   ) -> Result<packvec::Vec<T, S, A>, DecodeError> {
+    check_combined_len(list.len(), more.len(), at)?;
     if size_of::<T>() != 0 {
       let need = more
         .len()
@@ -425,24 +463,7 @@ mod owned {
       _: F::Record<'a>,
       cx: &mut DecodeCx<'_, F, A>,
     ) -> Result<(), DecodeError> {
-      if more.is_empty() {
-        return Ok(());
-      }
-      let mut more = take_vec(more, at, cx.budget())?;
-      if growing.0.is_empty() {
-        growing.0 = more;
-        return Ok(());
-      }
-      if size_of::<T>() != 0 {
-        let need = more
-          .len()
-          .checked_add(header_room::<T, A>())
-          .ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, at))?;
-        cx.budget()
-          .make_room_beside(&mut growing.0, need, more.capacity(), at)?;
-      }
-      growing.0.append(&mut more);
-      Ok(())
+      join_vecs(&mut growing.0, more, at, cx.budget())
     }
 
     fn close(
@@ -588,6 +609,31 @@ mod owned {
       }
       let packed: packvec::Vec<u32, DefaultSize> = finish(items, false, 0, cx.budget()).unwrap();
       assert_eq!(packed.as_slice(), [7, 8, 9]);
+    }
+
+    #[test]
+    fn zst_combined_len_refuses_usize_overflow_at_offset() {
+      assert_eq!(check_combined_len(usize::MAX - 2, 2, 17), Ok(usize::MAX));
+      assert_eq!(
+        check_combined_len(usize::MAX - 2, 3, 17),
+        Err(DecodeError::new(DecodeErrorKind::MemoryLimit, 17))
+      );
+      assert_eq!(
+        check_combined_len(usize::MAX / 2 + 1, usize::MAX / 2 + 1, 29),
+        Err(DecodeError::new(DecodeErrorKind::MemoryLimit, 29))
+      );
+      let context = Context::default();
+      let mut cx = DecodeCx::<Brina>::new(&context);
+      let a = std::vec![(), ()];
+      let b = std::vec![(), (), ()];
+      let first: packvec::Vec<(), DefaultSize> = finish(a, false, 0, cx.budget()).unwrap();
+      let second: packvec::Vec<(), DefaultSize> = finish(b, false, 0, cx.budget()).unwrap();
+      let mut growing =
+        <packvec::Vec<(), DefaultSize> as Grow<'_, Brina, ()>>::resume(first, 5, &mut cx).unwrap();
+      join_vecs(&mut growing.0, second, 11, cx.budget()).unwrap();
+      let joined =
+        <packvec::Vec<(), DefaultSize> as Grow<'_, Brina, ()>>::close(growing, 0, &mut cx).unwrap();
+      assert_eq!(joined.len(), 5);
     }
   }
 }

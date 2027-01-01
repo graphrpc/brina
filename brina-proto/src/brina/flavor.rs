@@ -21,6 +21,8 @@ bitflags::bitflags! {
   pub struct Flags: u8 {
     /// Refuse a record that the message's classifier does not know.
     const ERR_ON_UNKNOWN = 1;
+    /// Keep an owned copy of an unselected unknown choice body.
+    const CAPTURE_UNSELECTED = 2;
   }
 }
 
