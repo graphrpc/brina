@@ -7,7 +7,7 @@
 //! ```
 
 use super::{
-  Brina, Out, Reader, WireType,
+  Out, Reader, Sheer, WireType,
   flavor::{
     Header, count_items, header, is_set, nothing_left, null_slot, put_bitmap, saturating_usize,
     varint_len,
@@ -24,12 +24,12 @@ use crate::{
 ///
 /// It walks the entries once, and the second pass walks the keys before the values. The lengths that
 /// the first pass keeps come back in order all the same: a key is a leaf and keeps none.
-pub(super) fn size<KM, VM, K, V, W, I>(entries: I, how: &W, cx: &mut SizeCx<'_, Brina>) -> usize
+pub(super) fn size<KM, VM, K, V, W, I>(entries: I, how: &W, cx: &mut SizeCx<'_, Sheer>) -> usize
 where
-  KM: Wire<Brina>,
-  VM: Wire<Brina>,
-  K: Encode<Brina, KM>,
-  W: ItemWriter<Brina, VM, V>,
+  KM: Wire<Sheer>,
+  VM: Wire<Sheer>,
+  K: Encode<Sheer, KM>,
+  W: ItemWriter<Sheer, VM, V>,
   I: Iterator<Item: crate::source::Entry<K, V>>,
 {
   cx.delimited(|cx| {
@@ -47,7 +47,7 @@ where
       count = count.saturating_add(1);
       nulls |= VM::NULLABLE && !how.present(value);
       columns = columns
-        .saturating_add(<K as Encode<Brina, KM>>::encoded_len(key, cx))
+        .saturating_add(<K as Encode<Sheer, KM>>::encoded_len(key, cx))
         .saturating_add(how.len(value, cx));
     }
     let bitmap = if nulls {
@@ -69,13 +69,13 @@ pub(super) fn write<KM, VM, K, V, W, I>(
   entries: I,
   how: &W,
   out: &mut Out<'_>,
-  cx: &mut WriteCx<'_, Brina>,
+  cx: &mut WriteCx<'_, Sheer>,
 ) -> Result<(), EncodeError>
 where
-  KM: Wire<Brina>,
-  VM: Wire<Brina>,
-  K: Encode<Brina, KM>,
-  W: ItemWriter<Brina, VM, V>,
+  KM: Wire<Sheer>,
+  VM: Wire<Sheer>,
+  K: Encode<Sheer, KM>,
+  W: ItemWriter<Sheer, VM, V>,
   I: Iterator<Item: crate::source::Entry<K, V>> + Clone,
 {
   cx.delimited(out, |out, cx| {
@@ -97,7 +97,7 @@ where
     let mut written = 0_u64;
     for entry in entries.clone() {
       let key = crate::source::Entry::<K, V>::parts(&entry).0;
-      <K as Encode<Brina, KM>>::encode(key, out, cx)?;
+      <K as Encode<Sheer, KM>>::encode(key, out, cx)?;
       written = written.saturating_add(1);
     }
     if written != count {
@@ -131,12 +131,12 @@ where
 pub(super) fn read<'de, KM, VM, S, A>(
   r: &mut Reader<'de>,
   sink: &mut S,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<(), DecodeError>
 where
-  KM: Wire<Brina>,
-  VM: Wire<Brina>,
-  S: Entries<'de, Brina, A>,
+  KM: Wire<Sheer>,
+  VM: Wire<Sheer>,
+  S: Entries<'de, Sheer, A>,
 {
   let mut values = r.delimited()?;
   let header = Header::read::<VM>(&mut values)?;
@@ -173,7 +173,7 @@ where
 
 /// Passes over the keys of `count` entries. A key has no identifier that says how long it is, so its
 /// marker does.
-fn skip_column<M: Wire<Brina>>(r: &mut Reader<'_>, count: usize) -> Result<(), DecodeError> {
+fn skip_column<M: Wire<Sheer>>(r: &mut Reader<'_>, count: usize) -> Result<(), DecodeError> {
   if let Some(width) = M::FIXED {
     return r.take(count.saturating_mul(width)).map(|_| ());
   }

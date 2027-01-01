@@ -9,12 +9,12 @@
 use half_2::f16;
 
 use crate::{
-  brina::{
-    Brina,
-    encoding::{Fixed16, Varint},
-  },
   marker::ScalarMarker,
   shape::leaf::number_shape,
+  sheer::{
+    Sheer,
+    encoding::{Fixed16, Varint},
+  },
 };
 
 varint_wire!(f16, zigzag: false);
@@ -38,7 +38,7 @@ fixed_codec!(
 );
 
 number_shape!(
-  Brina,
+  Sheer,
   f16,
   ScalarMarker<f16, Varint>,
   ScalarMarker<f16, Varint>,
@@ -49,9 +49,9 @@ number_shape!(
 mod tests {
   use super::*;
   use crate::{
-    brina::{Context, Out, Reader},
     codec::{Decode, Encode},
     context::{DecodeCx, SizeCx, WriteCx},
+    sheer::{Context, Out, Reader},
   };
 
   #[test]
@@ -60,14 +60,14 @@ mod tests {
     let value = f16::from_f32(1.5);
     let mut buf = [0_u8; 8];
     let mut sizes = SizeCx::new(&context);
-    let len = <f16 as Encode<Brina, ScalarMarker<f16, Varint>>>::encoded_len(&value, &mut sizes);
+    let len = <f16 as Encode<Sheer, ScalarMarker<f16, Varint>>>::encoded_len(&value, &mut sizes);
     assert_eq!(len, 2);
     let mut wcx = WriteCx::after(sizes).unwrap();
     let mut out = Out::new(&mut buf[..len]);
-    <f16 as Encode<Brina, ScalarMarker<f16, Varint>>>::encode(&value, &mut out, &mut wcx).unwrap();
+    <f16 as Encode<Sheer, ScalarMarker<f16, Varint>>>::encode(&value, &mut out, &mut wcx).unwrap();
     wcx.finish().unwrap();
     assert_eq!(&buf[..len], &[0x80, 0x7c]);
-    let decoded = <f16 as Decode<'_, Brina, ScalarMarker<f16, Varint>>>::decode(
+    let decoded = <f16 as Decode<'_, Sheer, ScalarMarker<f16, Varint>>>::decode(
       &mut Reader::new(&buf[..len]),
       &mut DecodeCx::new(&context),
     )

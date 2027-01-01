@@ -6,14 +6,14 @@ use core::num::{
 };
 
 use crate::{
-  brina::{
-    Brina, WireType,
-    encoding::{Fixed8, Fixed16, Fixed32, Fixed64, Fixed128, Varint},
-  },
   error::{DecodeErrorKind, Rejected},
   marker::ScalarMarker,
   numbers::{unzigzag32, unzigzag64, zigzag32, zigzag64},
   shape::leaf::number_shape,
+  sheer::{
+    Sheer, WireType,
+    encoding::{Fixed8, Fixed16, Fixed32, Fixed64, Fixed128, Varint},
+  },
 };
 
 /// What a `NonZero` type says of a zero.
@@ -45,7 +45,7 @@ macro_rules! integer {
       |bytes| { Ok($ty::from_le_bytes(bytes)) }
     );
     number_shape!(
-      Brina,
+      Sheer,
       $ty,
       ScalarMarker<$ty, Varint>,
       ScalarMarker<$ty, Varint>,
@@ -71,7 +71,7 @@ macro_rules! integer {
       |bytes| { $nonzero::new($ty::from_le_bytes(bytes)).ok_or(ZERO) }
     );
     number_shape!(
-      Brina,
+      Sheer,
       $nonzero,
       ScalarMarker<$ty, Varint>,
       ScalarMarker<$ty, Varint>,
@@ -109,7 +109,7 @@ macro_rules! wide {
       |bytes| { Ok($ty::from_le_bytes(bytes)) }
     );
     number_shape!(
-      Brina,
+      Sheer,
       $ty,
       ScalarMarker<$ty, Fixed128>,
       ScalarMarker<$ty, Fixed128>,
@@ -123,7 +123,7 @@ macro_rules! wide {
       |bytes| { $nonzero::new($ty::from_le_bytes(bytes)).ok_or(ZERO) }
     );
     number_shape!(
-      Brina,
+      Sheer,
       $nonzero,
       ScalarMarker<$ty, Fixed128>,
       ScalarMarker<$ty, Fixed128>,
@@ -162,7 +162,7 @@ fixed_codec!(
   }
 );
 number_shape!(
-  Brina,
+  Sheer,
   bool,
   ScalarMarker<bool, Varint>,
   ScalarMarker<bool, Varint>,
@@ -175,7 +175,7 @@ varint_codec!(char as char, varint32, |value| u32::from(value), |number| {
   char::from_u32(number).ok_or(DecodeErrorKind::InvalidChar)
 });
 number_shape!(
-  Brina,
+  Sheer,
   char,
   ScalarMarker<char, Varint>,
   ScalarMarker<char, Varint>,

@@ -7,13 +7,13 @@ use packvec::{InlineSize, Utf8Vec, Utf8VecMut};
 
 use crate::{
   alloc::Allocator,
-  brina::{Brina, Out, WireType},
   codec::{Encode, PartialEncode},
   context::{SizeCx, WriteCx},
   error::{CompleteError, EncodeError, KeepError},
   limits::Budget,
   marker::{BytesMarker, StringMarker},
   shape::{Complete, Encodable, Keep, Never, OwnedShape, Selectable},
+  sheer::{Out, Sheer, WireType},
 };
 
 /// What a handle is under every flavor: a leaf. `packvec::Vec<T, S, A>` has these for every leaf
@@ -70,25 +70,25 @@ leaf_shapes! {
   packvec::VecMut<u8, S, A>;
 }
 
-/// How brina writes a handle: as the `$lent` that it holds.
+/// How sheer writes a handle: as the `$lent` that it holds.
 macro_rules! written {
   ($($ty:ty: $lent:ty, $marker:ty;)*) => {$(
-    impl<S: InlineSize, A: Allocator> Encode<Brina, $marker> for $ty {
+    impl<S: InlineSize, A: Allocator> Encode<Sheer, $marker> for $ty {
       #[inline]
-      fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
-        <$lent as Encode<Brina, $marker>>::encoded_len(self, cx)
+      fn encoded_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
+        <$lent as Encode<Sheer, $marker>>::encoded_len(self, cx)
       }
 
       #[inline]
-      fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
-        <$lent as Encode<Brina, $marker>>::encode(self, out, cx)
+      fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
+        <$lent as Encode<Sheer, $marker>>::encode(self, out, cx)
       }
     }
 
-    impl<S: InlineSize, A: Allocator> PartialEncode<Brina, $marker> for $ty {
+    impl<S: InlineSize, A: Allocator> PartialEncode<Sheer, $marker> for $ty {
       #[inline]
-      fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Brina>) -> usize {
-        <$lent as Encode<Brina, $marker>>::encoded_len(self, cx)
+      fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Sheer>) -> usize {
+        <$lent as Encode<Sheer, $marker>>::encoded_len(self, cx)
       }
 
       #[inline]
@@ -96,13 +96,13 @@ macro_rules! written {
         &self,
         _: &(),
         out: &mut Out<'_>,
-        cx: &mut WriteCx<'_, Brina>,
+        cx: &mut WriteCx<'_, Sheer>,
       ) -> Result<(), EncodeError> {
-        <$lent as Encode<Brina, $marker>>::encode(self, out, cx)
+        <$lent as Encode<Sheer, $marker>>::encode(self, out, cx)
       }
     }
 
-    impl<S: InlineSize, A: Allocator> Encodable<Brina> for $ty {
+    impl<S: InlineSize, A: Allocator> Encodable<Sheer> for $ty {
       type Value = $marker;
       type Single = $marker;
       type Element = $marker;
@@ -123,7 +123,6 @@ mod owned {
 
   use super::*;
   use crate::{
-    brina::Reader,
     codec::{Decode, PartialDecode},
     context::DecodeCx,
     error::{DecodeError, DecodeErrorKind, Rejected},
@@ -131,6 +130,7 @@ mod owned {
       IntoOwnedShape, Shape,
       list::{one_form, vec_lists},
     },
+    sheer::Reader,
   };
 
   /// What a block beside the bytes of a handle costs: the header itself, plus any alignment padding
@@ -227,13 +227,13 @@ mod owned {
   /// allocator. It borrows as a `$lent`, and keeps a `$block` beside bytes that do not stand in it.
   macro_rules! read {
     ($($ty:ty, [$($size:tt)*]: $lent:ty, $marker:ty, $copy:ident, $block:ident;)*) => {$(
-      impl<'de, S: $($size)*, A: Allocator + Clone> Decode<'de, Brina, $marker, A> for $ty {
+      impl<'de, S: $($size)*, A: Allocator + Clone> Decode<'de, Sheer, $marker, A> for $ty {
         fn decode(
           r: &mut Reader<'de>,
-          cx: &mut DecodeCx<'_, Brina, A>,
+          cx: &mut DecodeCx<'_, Sheer, A>,
         ) -> Result<Self, DecodeError> {
           let at = r.offset();
-          let lent = <&'de $lent as Decode<'de, Brina, $marker, A>>::decode(r, cx)?;
+          let lent = <&'de $lent as Decode<'de, Sheer, $marker, A>>::decode(r, cx)?;
           let budget = cx.budget();
           charge_handle::<$block<A>, _>(
             budget,
@@ -245,19 +245,19 @@ mod owned {
         }
       }
 
-      impl<'de, S: $($size)*, A: Allocator + Clone> PartialDecode<'de, Brina, $marker, A> for $ty {
+      impl<'de, S: $($size)*, A: Allocator + Clone> PartialDecode<'de, Sheer, $marker, A> for $ty {
         #[inline]
         fn partial_decode(
           r: &mut Reader<'de>,
           _: &(),
-          cx: &mut DecodeCx<'_, Brina, A>,
+          cx: &mut DecodeCx<'_, Sheer, A>,
         ) -> Result<Self, DecodeError> {
-          <Self as Decode<'de, Brina, $marker, A>>::decode(r, cx)
+          <Self as Decode<'de, Sheer, $marker, A>>::decode(r, cx)
         }
       }
 
-      impl<S: $($size)*, A: Allocator + Clone> IntoOwnedShape<Brina, $ty, A> for &$lent {
-        fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, A>) -> Result<$ty, DecodeError> {
+      impl<S: $($size)*, A: Allocator + Clone> IntoOwnedShape<Sheer, $ty, A> for &$lent {
+        fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<$ty, DecodeError> {
           let budget = cx.budget();
           charge_handle::<$block<A>, _>(
             budget,
@@ -269,7 +269,7 @@ mod owned {
         }
       }
 
-      impl<S: $($size)*, A: Allocator + Clone> Shape<Brina, A> for $ty {
+      impl<S: $($size)*, A: Allocator + Clone> Shape<Sheer, A> for $ty {
         type Ref<'a>
           = &'a $lent
         where
@@ -283,29 +283,29 @@ mod owned {
         where
           Self: 'a;
         vec_lists!(A);
-        one_form!(Brina, A);
+        one_form!(Sheer, A);
 
         #[inline]
         fn decode_ref<'a>(
           r: &mut Reader<'a>,
-          cx: &mut DecodeCx<'_, Brina, A>,
+          cx: &mut DecodeCx<'_, Sheer, A>,
         ) -> Result<&'a $lent, DecodeError>
         where
           Self: 'a,
         {
-          <&'a $lent as Decode<'a, Brina, $marker, A>>::decode(r, cx)
+          <&'a $lent as Decode<'a, Sheer, $marker, A>>::decode(r, cx)
         }
 
         #[inline]
         fn decode_partial_ref<'a>(
           r: &mut Reader<'a>,
           _: &(),
-          cx: &mut DecodeCx<'_, Brina, A>,
+          cx: &mut DecodeCx<'_, Sheer, A>,
         ) -> Result<&'a $lent, DecodeError>
         where
           Self: 'a,
         {
-          <&'a $lent as Decode<'a, Brina, $marker, A>>::decode(r, cx)
+          <&'a $lent as Decode<'a, Sheer, $marker, A>>::decode(r, cx)
         }
       }
     )*};

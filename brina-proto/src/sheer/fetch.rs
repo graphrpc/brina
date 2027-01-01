@@ -1,10 +1,10 @@
 //! Named, runtime-independent futures for groups of fields.
 use crate::{
-  brina::{Brina, field::Head, stream::StreamIds},
   codec::{EachEntry, EachRef, PartialEncode},
   error::EncodeError,
   marker::{KeyMarker, Wire},
   selector::Want,
+  sheer::{Sheer, field::Head, stream::StreamIds},
   source::Source,
 };
 use core::{
@@ -19,23 +19,23 @@ use vitrina::Presence;
 #[doc(hidden)]
 pub trait Writer {
   /// Writes one field.
-  fn field<M: Wire<Brina>, V: Source<Brina, M> + ?Sized>(
+  fn field<M: Wire<Sheer>, V: Source<Sheer, M> + ?Sized>(
     &mut self,
     head: &Head,
     value: &V,
   ) -> Result<(), EncodeError>;
   /// Writes one streamed list.
-  fn list<M: Wire<Brina>, E: Source<Brina, M> + ?Sized, V: EachRef<E> + ?Sized>(
+  fn list<M: Wire<Sheer>, E: Source<Sheer, M> + ?Sized, V: EachRef<E> + ?Sized>(
     &mut self,
     ids: &StreamIds,
     value: &V,
   ) -> Result<(), EncodeError>;
   /// Writes one streamed map.
   fn map<
-    KM: Wire<Brina> + KeyMarker,
-    VM: Wire<Brina>,
-    K: Source<Brina, KM>,
-    V: Source<Brina, VM>,
+    KM: Wire<Sheer> + KeyMarker,
+    VM: Wire<Sheer>,
+    K: Source<Sheer, KM>,
+    V: Source<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized,
   >(
     &mut self,
@@ -43,14 +43,14 @@ pub trait Writer {
     value: &C,
   ) -> Result<(), EncodeError>;
   /// Writes one three-state field.
-  fn presence_field<M: Wire<Brina>, V: Source<Brina, M> + ?Sized>(
+  fn presence_field<M: Wire<Sheer>, V: Source<Sheer, M> + ?Sized>(
     &mut self,
     head: &Head,
     null: &Head,
     value: Presence<&V>,
   ) -> Result<(), EncodeError>;
   /// Writes one three-state streamed list.
-  fn presence_list<M: Wire<Brina>, E: Source<Brina, M> + ?Sized, V: EachRef<E> + ?Sized>(
+  fn presence_list<M: Wire<Sheer>, E: Source<Sheer, M> + ?Sized, V: EachRef<E> + ?Sized>(
     &mut self,
     ids: &StreamIds,
     null: &Head,
@@ -58,10 +58,10 @@ pub trait Writer {
   ) -> Result<(), EncodeError>;
   /// Writes one three-state streamed map.
   fn presence_map<
-    KM: Wire<Brina> + KeyMarker,
-    VM: Wire<Brina>,
-    K: Source<Brina, KM>,
-    V: Source<Brina, VM>,
+    KM: Wire<Sheer> + KeyMarker,
+    VM: Wire<Sheer>,
+    K: Source<Sheer, KM>,
+    V: Source<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized,
   >(
     &mut self,
@@ -70,14 +70,14 @@ pub trait Writer {
     value: Presence<&C>,
   ) -> Result<(), EncodeError>;
   /// Writes a selected field.
-  fn selected_field<M: Wire<Brina>, V: PartialEncode<Brina, M> + ?Sized>(
+  fn selected_field<M: Wire<Sheer>, V: PartialEncode<Sheer, M> + ?Sized>(
     &mut self,
     head: &Head,
     value: &V,
     want: Want<'_, M::Selector>,
   ) -> Result<(), EncodeError>;
   /// Writes a selected streamed list.
-  fn selected_list<M: Wire<Brina>, E: PartialEncode<Brina, M> + ?Sized, V: EachRef<E> + ?Sized>(
+  fn selected_list<M: Wire<Sheer>, E: PartialEncode<Sheer, M> + ?Sized, V: EachRef<E> + ?Sized>(
     &mut self,
     ids: &StreamIds,
     value: &V,
@@ -85,10 +85,10 @@ pub trait Writer {
   ) -> Result<(), EncodeError>;
   /// Writes a selected streamed map.
   fn selected_map<
-    KM: Wire<Brina> + KeyMarker,
-    VM: Wire<Brina>,
-    K: Source<Brina, KM>,
-    V: PartialEncode<Brina, VM>,
+    KM: Wire<Sheer> + KeyMarker,
+    VM: Wire<Sheer>,
+    K: Source<Sheer, KM>,
+    V: PartialEncode<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized,
   >(
     &mut self,
@@ -97,7 +97,7 @@ pub trait Writer {
     want: Want<'_, VM::Selector>,
   ) -> Result<(), EncodeError>;
   /// Writes a selected three-state field.
-  fn selected_presence_field<M: Wire<Brina>, V: PartialEncode<Brina, M> + ?Sized>(
+  fn selected_presence_field<M: Wire<Sheer>, V: PartialEncode<Sheer, M> + ?Sized>(
     &mut self,
     head: &Head,
     null: &Head,
@@ -106,8 +106,8 @@ pub trait Writer {
   ) -> Result<(), EncodeError>;
   /// Writes a selected three-state streamed list.
   fn selected_presence_list<
-    M: Wire<Brina>,
-    E: PartialEncode<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    E: PartialEncode<Sheer, M> + ?Sized,
     V: EachRef<E> + ?Sized,
   >(
     &mut self,
@@ -118,10 +118,10 @@ pub trait Writer {
   ) -> Result<(), EncodeError>;
   /// Writes a selected three-state streamed map.
   fn selected_presence_map<
-    KM: Wire<Brina> + KeyMarker,
-    VM: Wire<Brina>,
-    K: Source<Brina, KM>,
-    V: PartialEncode<Brina, VM>,
+    KM: Wire<Sheer> + KeyMarker,
+    VM: Wire<Sheer>,
+    K: Source<Sheer, KM>,
+    V: PartialEncode<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized,
   >(
     &mut self,
@@ -225,7 +225,7 @@ pub const fn field<M>(head: Head) -> Field<M> {
     marker: PhantomData,
   }
 }
-impl<W: Writer, M: Wire<Brina>, V: Source<Brina, M>> Tag<W, V> for Field<M> {
+impl<W: Writer, M: Wire<Sheer>, V: Source<Sheer, M>> Tag<W, V> for Field<M> {
   fn write(&self, writer: &mut W, value: &V) -> Result<(), EncodeError> {
     writer.field::<M, V>(&self.head, value)
   }
@@ -244,7 +244,7 @@ pub const fn stream<M, E: ?Sized>(ids: StreamIds) -> Stream<M, E> {
     marker: PhantomData,
   }
 }
-impl<W: Writer, M: Wire<Brina>, E: Source<Brina, M> + ?Sized, V: EachRef<E>> Tag<W, V>
+impl<W: Writer, M: Wire<Sheer>, E: Source<Sheer, M> + ?Sized, V: EachRef<E>> Tag<W, V>
   for Stream<M, E>
 {
   fn write(&self, writer: &mut W, value: &V) -> Result<(), EncodeError> {
@@ -269,10 +269,10 @@ pub const fn map_stream<KM: KeyMarker, VM, K, V>(ids: StreamIds) -> MapStream<KM
 }
 impl<
   W: Writer,
-  KM: Wire<Brina> + KeyMarker,
-  VM: Wire<Brina>,
-  K: Source<Brina, KM>,
-  V: Source<Brina, VM>,
+  KM: Wire<Sheer> + KeyMarker,
+  VM: Wire<Sheer>,
+  K: Source<Sheer, KM>,
+  V: Source<Sheer, VM>,
   C: EachEntry<K, V>,
 > Tag<W, C> for MapStream<KM, VM, K, V>
 {
@@ -296,7 +296,7 @@ pub const fn presence_field<M>(head: Head, null: Head) -> PresenceField<M> {
     marker: PhantomData,
   }
 }
-impl<W: Writer, M: Wire<Brina>, V: Source<Brina, M>> Tag<W, Presence<V>> for PresenceField<M> {
+impl<W: Writer, M: Wire<Sheer>, V: Source<Sheer, M>> Tag<W, Presence<V>> for PresenceField<M> {
   fn write(&self, writer: &mut W, value: &Presence<V>) -> Result<(), EncodeError> {
     writer.presence_field::<M, V>(&self.head, &self.null, value.as_ref())
   }
@@ -317,7 +317,7 @@ pub const fn presence_stream<M, E: ?Sized>(ids: StreamIds, null: Head) -> Presen
     marker: PhantomData,
   }
 }
-impl<W: Writer, M: Wire<Brina>, E: Source<Brina, M> + ?Sized, V: EachRef<E>> Tag<W, Presence<V>>
+impl<W: Writer, M: Wire<Sheer>, E: Source<Sheer, M> + ?Sized, V: EachRef<E>> Tag<W, Presence<V>>
   for PresenceStream<M, E>
 {
   fn write(&self, writer: &mut W, value: &Presence<V>) -> Result<(), EncodeError> {
@@ -345,10 +345,10 @@ pub const fn presence_map_stream<KM: KeyMarker, VM, K, V>(
 }
 impl<
   W: Writer,
-  KM: Wire<Brina> + KeyMarker,
-  VM: Wire<Brina>,
-  K: Source<Brina, KM>,
-  V: Source<Brina, VM>,
+  KM: Wire<Sheer> + KeyMarker,
+  VM: Wire<Sheer>,
+  K: Source<Sheer, KM>,
+  V: Source<Sheer, VM>,
   C: EachEntry<K, V>,
 > Tag<W, Presence<C>> for PresenceMapStream<KM, VM, K, V>
 {
@@ -358,14 +358,14 @@ impl<
 }
 /// A singular field and its selected child.
 #[doc(hidden)]
-pub struct SelectedField<'s, M: Wire<Brina>> {
+pub struct SelectedField<'s, M: Wire<Sheer>> {
   head: Head,
   want: Want<'s, M::Selector>,
   marker: PhantomData<fn() -> M>,
 }
 /// Makes a selected singular-field tag.
 #[doc(hidden)]
-pub fn selected_field<M: Wire<Brina>>(
+pub fn selected_field<M: Wire<Sheer>>(
   head: Head,
   want: Want<'_, M::Selector>,
 ) -> SelectedField<'_, M> {
@@ -375,21 +375,21 @@ pub fn selected_field<M: Wire<Brina>>(
     marker: PhantomData,
   }
 }
-impl<W: Writer, M: Wire<Brina>, V: PartialEncode<Brina, M>> Tag<W, V> for SelectedField<'_, M> {
+impl<W: Writer, M: Wire<Sheer>, V: PartialEncode<Sheer, M>> Tag<W, V> for SelectedField<'_, M> {
   fn write(&self, writer: &mut W, value: &V) -> Result<(), EncodeError> {
     writer.selected_field::<M, V>(&self.head, value, self.want)
   }
 }
 /// A streamed list and its selected child.
 #[doc(hidden)]
-pub struct SelectedStream<'s, M: Wire<Brina>, E: ?Sized> {
+pub struct SelectedStream<'s, M: Wire<Sheer>, E: ?Sized> {
   ids: StreamIds,
   want: Want<'s, M::Selector>,
   marker: PhantomData<fn(&E) -> M>,
 }
 /// Makes a selected stream tag.
 #[doc(hidden)]
-pub fn selected_stream<M: Wire<Brina>, E: ?Sized>(
+pub fn selected_stream<M: Wire<Sheer>, E: ?Sized>(
   ids: StreamIds,
   want: Want<'_, M::Selector>,
 ) -> SelectedStream<'_, M, E> {
@@ -399,7 +399,7 @@ pub fn selected_stream<M: Wire<Brina>, E: ?Sized>(
     marker: PhantomData,
   }
 }
-impl<W: Writer, M: Wire<Brina>, E: PartialEncode<Brina, M> + ?Sized, V: EachRef<E>> Tag<W, V>
+impl<W: Writer, M: Wire<Sheer>, E: PartialEncode<Sheer, M> + ?Sized, V: EachRef<E>> Tag<W, V>
   for SelectedStream<'_, M, E>
 {
   fn write(&self, writer: &mut W, value: &V) -> Result<(), EncodeError> {
@@ -408,14 +408,14 @@ impl<W: Writer, M: Wire<Brina>, E: PartialEncode<Brina, M> + ?Sized, V: EachRef<
 }
 /// A streamed map and its selected value child.
 #[doc(hidden)]
-pub struct SelectedMapStream<'s, KM, VM: Wire<Brina>, K, V> {
+pub struct SelectedMapStream<'s, KM, VM: Wire<Sheer>, K, V> {
   ids: StreamIds,
   want: Want<'s, VM::Selector>,
   marker: PhantomData<fn(&K, &V) -> KM>,
 }
 /// Makes a selected streamed map tag.
 #[doc(hidden)]
-pub fn selected_map_stream<KM: KeyMarker, VM: Wire<Brina>, K, V>(
+pub fn selected_map_stream<KM: KeyMarker, VM: Wire<Sheer>, K, V>(
   ids: StreamIds,
   want: Want<'_, VM::Selector>,
 ) -> SelectedMapStream<'_, KM, VM, K, V> {
@@ -427,10 +427,10 @@ pub fn selected_map_stream<KM: KeyMarker, VM: Wire<Brina>, K, V>(
 }
 impl<
   W: Writer,
-  KM: Wire<Brina> + KeyMarker,
-  VM: Wire<Brina>,
-  K: Source<Brina, KM>,
-  V: PartialEncode<Brina, VM>,
+  KM: Wire<Sheer> + KeyMarker,
+  VM: Wire<Sheer>,
+  K: Source<Sheer, KM>,
+  V: PartialEncode<Sheer, VM>,
   C: EachEntry<K, V>,
 > Tag<W, C> for SelectedMapStream<'_, KM, VM, K, V>
 {
@@ -440,7 +440,7 @@ impl<
 }
 /// A selected three-state singular field tag.
 #[doc(hidden)]
-pub struct SelectedPresenceField<'s, M: Wire<Brina>> {
+pub struct SelectedPresenceField<'s, M: Wire<Sheer>> {
   head: Head,
   null: Head,
   want: Want<'s, M::Selector>,
@@ -448,7 +448,7 @@ pub struct SelectedPresenceField<'s, M: Wire<Brina>> {
 }
 /// Makes a selected three-state singular field tag.
 #[doc(hidden)]
-pub fn selected_presence_field<M: Wire<Brina>>(
+pub fn selected_presence_field<M: Wire<Sheer>>(
   head: Head,
   null: Head,
   want: Want<'_, M::Selector>,
@@ -460,7 +460,7 @@ pub fn selected_presence_field<M: Wire<Brina>>(
     marker: PhantomData,
   }
 }
-impl<W: Writer, M: Wire<Brina>, V: PartialEncode<Brina, M>> Tag<W, Presence<V>>
+impl<W: Writer, M: Wire<Sheer>, V: PartialEncode<Sheer, M>> Tag<W, Presence<V>>
   for SelectedPresenceField<'_, M>
 {
   fn write(&self, writer: &mut W, value: &Presence<V>) -> Result<(), EncodeError> {
@@ -469,7 +469,7 @@ impl<W: Writer, M: Wire<Brina>, V: PartialEncode<Brina, M>> Tag<W, Presence<V>>
 }
 /// A selected three-state streamed list tag.
 #[doc(hidden)]
-pub struct SelectedPresenceStream<'s, M: Wire<Brina>, E: ?Sized> {
+pub struct SelectedPresenceStream<'s, M: Wire<Sheer>, E: ?Sized> {
   ids: StreamIds,
   null: Head,
   want: Want<'s, M::Selector>,
@@ -477,7 +477,7 @@ pub struct SelectedPresenceStream<'s, M: Wire<Brina>, E: ?Sized> {
 }
 /// Makes a selected three-state streamed list tag.
 #[doc(hidden)]
-pub fn selected_presence_stream<M: Wire<Brina>, E: ?Sized>(
+pub fn selected_presence_stream<M: Wire<Sheer>, E: ?Sized>(
   ids: StreamIds,
   null: Head,
   want: Want<'_, M::Selector>,
@@ -489,7 +489,7 @@ pub fn selected_presence_stream<M: Wire<Brina>, E: ?Sized>(
     marker: PhantomData,
   }
 }
-impl<W: Writer, M: Wire<Brina>, E: PartialEncode<Brina, M> + ?Sized, V: EachRef<E>>
+impl<W: Writer, M: Wire<Sheer>, E: PartialEncode<Sheer, M> + ?Sized, V: EachRef<E>>
   Tag<W, Presence<V>> for SelectedPresenceStream<'_, M, E>
 {
   fn write(&self, writer: &mut W, value: &Presence<V>) -> Result<(), EncodeError> {
@@ -498,7 +498,7 @@ impl<W: Writer, M: Wire<Brina>, E: PartialEncode<Brina, M> + ?Sized, V: EachRef<
 }
 /// A selected three-state streamed map tag.
 #[doc(hidden)]
-pub struct SelectedPresenceMapStream<'s, KM, VM: Wire<Brina>, K, V> {
+pub struct SelectedPresenceMapStream<'s, KM, VM: Wire<Sheer>, K, V> {
   ids: StreamIds,
   null: Head,
   want: Want<'s, VM::Selector>,
@@ -506,7 +506,7 @@ pub struct SelectedPresenceMapStream<'s, KM, VM: Wire<Brina>, K, V> {
 }
 /// Makes a selected three-state streamed map tag.
 #[doc(hidden)]
-pub fn selected_presence_map_stream<KM: KeyMarker, VM: Wire<Brina>, K, V>(
+pub fn selected_presence_map_stream<KM: KeyMarker, VM: Wire<Sheer>, K, V>(
   ids: StreamIds,
   null: Head,
   want: Want<'_, VM::Selector>,
@@ -520,10 +520,10 @@ pub fn selected_presence_map_stream<KM: KeyMarker, VM: Wire<Brina>, K, V>(
 }
 impl<
   W: Writer,
-  KM: Wire<Brina> + KeyMarker,
-  VM: Wire<Brina>,
-  K: Source<Brina, KM>,
-  V: PartialEncode<Brina, VM>,
+  KM: Wire<Sheer> + KeyMarker,
+  VM: Wire<Sheer>,
+  K: Source<Sheer, KM>,
+  V: PartialEncode<Sheer, VM>,
   C: EachEntry<K, V>,
 > Tag<W, Presence<C>> for SelectedPresenceMapStream<'_, KM, VM, K, V>
 {

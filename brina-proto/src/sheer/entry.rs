@@ -1,4 +1,4 @@
-use super::{Brina, Reader, field::Head};
+use super::{Reader, Sheer, field::Head};
 use crate::{
   context::DecodeCx,
   error::{DecodeError, DecodeErrorKind},
@@ -21,14 +21,14 @@ use crate::{
 /// - at a byte behind the value.
 pub fn read_entry<'de, KM, VM, K, V, A>(
   r: &mut Reader<'de>,
-  cx: &mut DecodeCx<'_, Brina, A>,
-  key: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<K, DecodeError>,
-  value: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<V, DecodeError>,
-  null: impl FnOnce(usize, &mut DecodeCx<'_, Brina, A>) -> Result<Option<V>, DecodeError>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
+  key: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<K, DecodeError>,
+  value: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<V, DecodeError>,
+  null: impl FnOnce(usize, &mut DecodeCx<'_, Sheer, A>) -> Result<Option<V>, DecodeError>,
 ) -> Result<(K, V), DecodeError>
 where
-  KM: Wire<Brina>,
-  VM: Wire<Brina>,
+  KM: Wire<Sheer>,
+  VM: Wire<Sheer>,
 {
   let mut entry = r.delimited()?;
   let invalid = |at| DecodeError::new(DecodeErrorKind::InvalidEntry, at);

@@ -1,4 +1,4 @@
-//! The leaves of brina.
+//! The leaves of sheer.
 
 // The macros of `scalar` are used by the modules behind it, so it stands first.
 #[macro_use]

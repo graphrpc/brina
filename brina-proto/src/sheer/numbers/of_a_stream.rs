@@ -4,18 +4,18 @@
 use core::fmt::{self, Debug, Write};
 
 use crate::{
-  brina::{
-    Brina, Context, Out, Reader,
-    encoding::{Fixed32, Varint},
-    field::{At, Filling, close_container, list_form, read_fields},
-    stream::{StreamIds, write_list},
-  },
   codec::{Decode, Encode},
   context::{Common, DecodeCx, DuplicateFieldPolicy, WriteCx},
   error::{DecodeError, DecodeErrorKind},
   limits::Limits,
   marker::{ListMarker, NullMarker, ScalarMarker, Wire},
   numbers::{Number, NumberItem, Numbers},
+  sheer::{
+    Context, Out, Reader, Sheer,
+    encoding::{Fixed32, Varint},
+    field::{At, Filling, close_container, list_form, read_fields},
+    stream::{StreamIds, write_list},
+  },
 };
 
 type Fixed = ScalarMarker<u32, Fixed32>;
@@ -27,9 +27,9 @@ const HEAP: bool = cfg!(feature = "std") || cfg!(feature = "alloc");
 /// packed record. Every other record is skipped.
 fn read<'de, S, P, E>(body: &'de [u8], common: Common) -> Result<Numbers<'de, E>, Refusal>
 where
-  S: Wire<Brina>,
-  P: Wire<Brina>,
-  E: NumberItem + Decode<'de, Brina, S> + Decode<'de, Brina, P>,
+  S: Wire<Sheer>,
+  P: Wire<Sheer>,
+  E: NumberItem + Decode<'de, Sheer, S> + Decode<'de, Sheer, P>,
 {
   let context = Context::default().with_common(common);
   let mut cx = DecodeCx::new(&context);
@@ -44,12 +44,12 @@ where
 fn read_list<'de, S, P, E>(
   body: &'de [u8],
   list: &mut Filling<Numbers<'de, E>, Numbers<'de, E>>,
-  cx: &mut DecodeCx<'_, Brina>,
+  cx: &mut DecodeCx<'_, Sheer>,
 ) -> Result<(), DecodeError>
 where
-  S: Wire<Brina>,
-  P: Wire<Brina>,
-  E: NumberItem + Decode<'de, Brina, S> + Decode<'de, Brina, P>,
+  S: Wire<Sheer>,
+  P: Wire<Sheer>,
+  E: NumberItem + Decode<'de, Sheer, S> + Decode<'de, Sheer, P>,
 {
   let ids = StreamIds::list::<S>(3);
   read_fields::<1, _, _>(
@@ -135,7 +135,7 @@ fn the_view_of_a_stream() {
   // And in one piece.
   let mut memory = [0; 16];
   let mut out = Out::new(&mut memory);
-  <Numbers<'_, Option<u32>> as Encode<Brina, ListMarker<NullMarker<Fixed>>>>::encode(
+  <Numbers<'_, Option<u32>> as Encode<Sheer, ListMarker<NullMarker<Fixed>>>>::encode(
     &view,
     &mut out,
     &mut WriteCx::new(&context),
@@ -174,15 +174,15 @@ impl Number for Wide {
   }
 }
 
-impl<'de> Decode<'de, Brina, Fixed> for Wide {
-  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
-    <u32 as Decode<'de, Brina, Fixed>>::decode(r, cx).map(|value| Self(value.into()))
+impl<'de> Decode<'de, Sheer, Fixed> for Wide {
+  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
+    <u32 as Decode<'de, Sheer, Fixed>>::decode(r, cx).map(|value| Self(value.into()))
   }
 }
 
-impl<'de> Decode<'de, Brina, Varints> for Wide {
-  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
-    <u32 as Decode<'de, Brina, Varints>>::decode(r, cx).map(|value| Self(value.into()))
+impl<'de> Decode<'de, Sheer, Varints> for Wide {
+  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
+    <u32 as Decode<'de, Sheer, Varints>>::decode(r, cx).map(|value| Self(value.into()))
   }
 }
 
@@ -285,16 +285,16 @@ fn a_list_that_goes_on() {
   let first_buf = [0x18, 1];
   let other_buf = [0x18, 2];
   let mut cx = DecodeCx::new(&context);
-  let r1 = crate::brina::Record::new(&first_buf, 0, 0x18, false);
-  let r2 = crate::brina::Record::new(&other_buf, 0, 0x18, false);
+  let r1 = crate::sheer::Record::new(&first_buf, 0, 0x18, false);
+  let r2 = crate::sheer::Record::new(&other_buf, 0, 0x18, false);
   let mut growing =
-    <Numbers<'_, u32> as crate::codec::Grow<'_, Brina, u32>>::begin(1, 0, r1, &mut cx).unwrap();
+    <Numbers<'_, u32> as crate::codec::Grow<'_, Sheer, u32>>::begin(1, 0, r1, &mut cx).unwrap();
   let res =
-    <Numbers<'_, u32> as crate::codec::Grow<'_, Brina, u32>>::grow(&mut growing, 2, 0, r2, &mut cx);
+    <Numbers<'_, u32> as crate::codec::Grow<'_, Sheer, u32>>::grow(&mut growing, 2, 0, r2, &mut cx);
   if HEAP {
     assert_eq!(res, Ok(()));
     let closed =
-      <Numbers<'_, u32> as crate::codec::Grow<'_, Brina, u32>>::close(growing, 0, &mut cx).unwrap();
+      <Numbers<'_, u32> as crate::codec::Grow<'_, Sheer, u32>>::close(growing, 0, &mut cx).unwrap();
     assert!(closed.iter().eq([1, 2]));
   } else {
     assert_eq!(

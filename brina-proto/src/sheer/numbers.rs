@@ -5,7 +5,7 @@
 //! sure that no others mean the same. Otherwise each number is written anew.
 
 use super::{
-  Brina, Out, Reader, Record,
+  Out, Reader, Record, Sheer,
   flavor::{Packed, header, size_items, varint_len, write_items},
 };
 use crate::{
@@ -24,7 +24,7 @@ use crate::{
 
 /// How the values of a packed list stand when the marker of its element is `M`.
 #[inline]
-const fn layout<M: Wire<Brina>>() -> Layout {
+const fn layout<M: Wire<Sheer>>() -> Layout {
   match M::FIXED {
     Some(_) => Layout::Fixed,
     None => Layout::Varint { zigzag: M::ZIGZAG },
@@ -35,7 +35,7 @@ const OTHER_WIDTH: &str = "the raw value of this number has another width than i
 
 /// Whether the raw values of `E` are as wide as the elements of `M`. A view that is read or written
 /// with others is a mistake in an impl, and does not compile.
-const fn same_width<M: Wire<Brina>, E: NumberItem>() -> bool {
+const fn same_width<M: Wire<Sheer>, E: NumberItem>() -> bool {
   match M::FIXED {
     Some(width) => width == <Numbers<'_, E>>::WIDTH,
     None => true,
@@ -44,7 +44,7 @@ const fn same_width<M: Wire<Brina>, E: NumberItem>() -> bool {
 
 /// The bitmap and the values, if the view holds them as `M` writes them.
 #[inline]
-fn held<'n, M: Wire<Brina>, E: NumberItem, A: Allocator>(
+fn held<'n, M: Wire<Sheer>, E: NumberItem, A: Allocator>(
   list: &Numbers<'n, E, A>,
 ) -> Option<(Option<&'n [u8]>, &'n [u8])> {
   const { assert!(same_width::<M, E>(), "{}", OTHER_WIDTH) }
@@ -53,10 +53,10 @@ fn held<'n, M: Wire<Brina>, E: NumberItem, A: Allocator>(
 }
 
 /// How many bytes the packed list of these numbers takes.
-fn size<M, E, A>(list: &Numbers<'_, E, A>, cx: &mut SizeCx<'_, Brina>) -> usize
+fn size<M, E, A>(list: &Numbers<'_, E, A>, cx: &mut SizeCx<'_, Sheer>) -> usize
 where
-  M: Wire<Brina>,
-  E: Encode<Brina, M> + NumberItem,
+  M: Wire<Sheer>,
+  E: Encode<Sheer, M> + NumberItem,
   A: Allocator,
 {
   let Some((validity, values)) = held::<M, E, A>(list) else {
@@ -72,11 +72,11 @@ where
 fn write<M, E, A>(
   list: &Numbers<'_, E, A>,
   out: &mut Out<'_>,
-  cx: &mut WriteCx<'_, Brina>,
+  cx: &mut WriteCx<'_, Sheer>,
 ) -> Result<(), EncodeError>
 where
-  M: Wire<Brina>,
-  E: Encode<Brina, M> + NumberItem,
+  M: Wire<Sheer>,
+  E: Encode<Sheer, M> + NumberItem,
   A: Allocator,
 {
   let Some((validity, values)) = held::<M, E, A>(list) else {
@@ -97,31 +97,31 @@ where
 /// A view of a set keeps what comes twice. To look for it would need memory.
 macro_rules! packed_view {
   ($($marker:ident),*) => {$(
-    impl<M, E, A> Encode<Brina, $marker<M>> for Numbers<'_, E, A>
+    impl<M, E, A> Encode<Sheer, $marker<M>> for Numbers<'_, E, A>
     where
-      M: Wire<Brina>,
-      E: Encode<Brina, M> + NumberItem,
+      M: Wire<Sheer>,
+      E: Encode<Sheer, M> + NumberItem,
       A: Allocator,
     {
-      fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+      fn encoded_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
         size::<M, E, A>(self, cx)
       }
 
-      fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+      fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
         write::<M, E, A>(self, out, cx)
       }
     }
 
-    impl<M, E, A> PartialEncode<Brina, $marker<M>> for Numbers<'_, E, A>
+    impl<M, E, A> PartialEncode<Sheer, $marker<M>> for Numbers<'_, E, A>
     where
-      M: Wire<Brina>,
-      E: Encode<Brina, M> + NumberItem,
+      M: Wire<Sheer>,
+      E: Encode<Sheer, M> + NumberItem,
       A: Allocator,
     {
       fn partial_encoded_len(
         &self,
         _: &<$marker<M> as Marker>::Selector,
-        cx: &mut SizeCx<'_, Brina>,
+        cx: &mut SizeCx<'_, Sheer>,
       ) -> usize {
         size::<M, E, A>(self, cx)
       }
@@ -130,43 +130,43 @@ macro_rules! packed_view {
         &self,
         _: &<$marker<M> as Marker>::Selector,
         out: &mut Out<'_>,
-        cx: &mut WriteCx<'_, Brina>,
+        cx: &mut WriteCx<'_, Sheer>,
       ) -> Result<(), EncodeError> {
         write::<M, E, A>(self, out, cx)
       }
     }
 
-    impl<'de: 'a, 'a, M, E, A> Decode<'de, Brina, $marker<M>, A> for Numbers<'a, E, A>
+    impl<'de: 'a, 'a, M, E, A> Decode<'de, Sheer, $marker<M>, A> for Numbers<'a, E, A>
     where
-      M: Wire<Brina>,
-      E: Decode<'de, Brina, M, A> + NumberItem,
+      M: Wire<Sheer>,
+      E: Decode<'de, Sheer, M, A> + NumberItem,
       A: Allocator + Clone,
     {
-      fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+      fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
         check::<M, E, A>(r, E::null, E::decode, cx).map(view::<M, E, A>)
       }
 
       fn merge(
         self,
         r: &mut Reader<'de>,
-        cx: &mut DecodeCx<'_, Brina, A>,
+        cx: &mut DecodeCx<'_, Sheer, A>,
       ) -> Result<Self, DecodeError> {
         let at = r.offset();
-        let more = <Self as Decode<'de, Brina, $marker<M>, A>>::decode(r, cx)?;
+        let more = <Self as Decode<'de, Sheer, $marker<M>, A>>::decode(r, cx)?;
         joined(self, more, at, cx)
       }
     }
 
-    impl<'de: 'a, 'a, M, E, A> PartialDecode<'de, Brina, $marker<M>, A> for Numbers<'a, E, A>
+    impl<'de: 'a, 'a, M, E, A> PartialDecode<'de, Sheer, $marker<M>, A> for Numbers<'a, E, A>
     where
-      M: Wire<Brina>,
-      E: Decode<'de, Brina, M, A> + NumberItem,
+      M: Wire<Sheer>,
+      E: Decode<'de, Sheer, M, A> + NumberItem,
       A: Allocator + Clone,
     {
       fn partial_decode(
         r: &mut Reader<'de>,
         _: &<$marker<M> as Marker>::Selector,
-        cx: &mut DecodeCx<'_, Brina, A>,
+        cx: &mut DecodeCx<'_, Sheer, A>,
       ) -> Result<Self, DecodeError> {
         check::<M, E, A>(r, E::null, E::decode, cx).map(view::<M, E, A>)
       }
@@ -175,9 +175,9 @@ macro_rules! packed_view {
         self,
         r: &mut Reader<'de>,
         _: &<$marker<M> as Marker>::Selector,
-        cx: &mut DecodeCx<'_, Brina, A>,
+        cx: &mut DecodeCx<'_, Sheer, A>,
       ) -> Result<Self, DecodeError> {
-        <Self as Decode<'de, Brina, $marker<M>, A>>::merge(self, r, cx)
+        <Self as Decode<'de, Sheer, $marker<M>, A>>::merge(self, r, cx)
       }
     }
   )*};
@@ -197,7 +197,7 @@ fn joined<'a, E: NumberItem, A: Allocator + Clone>(
   list: Numbers<'a, E, A>,
   more: Numbers<'a, E, A>,
   at: usize,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<Numbers<'a, E, A>, DecodeError> {
   list.join(more, cx.budget(), at)
 }
@@ -208,14 +208,14 @@ fn joined<'a, E, A: Allocator>(
   _: Numbers<'a, E, A>,
   _: Numbers<'a, E, A>,
   at: usize,
-  _: &mut DecodeCx<'_, Brina, A>,
+  _: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<Numbers<'a, E, A>, DecodeError> {
   Err(DecodeError::new(DecodeErrorKind::MixedDelivery, at))
 }
 
 /// A list whose elements came in records of their own is collected.
 #[cfg(any(feature = "std", feature = "alloc"))]
-impl<'a, E: NumberItem, A: Allocator + Clone> Grow<'a, Brina, E, A> for Numbers<'a, E, A> {
+impl<'a, E: NumberItem, A: Allocator + Clone> Grow<'a, Sheer, E, A> for Numbers<'a, E, A> {
   type Growing = Self;
 
   #[inline]
@@ -223,7 +223,7 @@ impl<'a, E: NumberItem, A: Allocator + Clone> Grow<'a, Brina, E, A> for Numbers<
     item: E,
     at: usize,
     _: Record<'a>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let mut list = Numbers::collected_in(cx.budget().allocator().clone());
     list.add([item].into_iter(), cx.budget(), at)?;
@@ -231,7 +231,7 @@ impl<'a, E: NumberItem, A: Allocator + Clone> Grow<'a, Brina, E, A> for Numbers<
   }
 
   #[inline]
-  fn resume(self, _: usize, _: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+  fn resume(self, _: usize, _: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
     Ok(self)
   }
 
@@ -241,7 +241,7 @@ impl<'a, E: NumberItem, A: Allocator + Clone> Grow<'a, Brina, E, A> for Numbers<
     item: E,
     at: usize,
     _: Record<'a>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     growing.add([item].into_iter(), cx.budget(), at)
   }
@@ -252,7 +252,7 @@ impl<'a, E: NumberItem, A: Allocator + Clone> Grow<'a, Brina, E, A> for Numbers<
     more: Self,
     at: usize,
     _: Record<'a>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     let list = core::mem::replace(
       growing,
@@ -263,7 +263,7 @@ impl<'a, E: NumberItem, A: Allocator + Clone> Grow<'a, Brina, E, A> for Numbers<
   }
 
   #[inline]
-  fn close(growing: Self, _: usize, _: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+  fn close(growing: Self, _: usize, _: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
     Ok(growing)
   }
 }
@@ -271,13 +271,13 @@ impl<'a, E: NumberItem, A: Allocator + Clone> Grow<'a, Brina, E, A> for Numbers<
 impl<E, A: Allocator> crate::codec::sealed::Sealed for Numbers<'_, E, A> {}
 
 #[cfg(any(feature = "std", feature = "alloc"))]
-impl<'a, E: NumberItem, A: Allocator + Clone> GrowInPlace<'a, Brina, E, A> for Numbers<'a, E, A> {}
+impl<'a, E: NumberItem, A: Allocator + Clone> GrowInPlace<'a, Sheer, E, A> for Numbers<'a, E, A> {}
 
 /// Without a heap the view walks the records of the stream. There is nowhere to add them up with
 /// those of a packed record. So that is [`MixedDelivery`](DecodeErrorKind::MixedDelivery) wherever a
 /// policy would add them up, which is `ProtobufMerge`, and so is a second packed record.
 #[cfg(not(any(feature = "std", feature = "alloc")))]
-impl<'a, E: NumberItem, A: Allocator> Grow<'a, Brina, E, A> for Numbers<'a, E, A> {
+impl<'a, E: NumberItem, A: Allocator> Grow<'a, Sheer, E, A> for Numbers<'a, E, A> {
   type Growing = Self;
 
   #[inline]
@@ -285,14 +285,14 @@ impl<'a, E: NumberItem, A: Allocator> Grow<'a, Brina, E, A> for Numbers<'a, E, A
     _: E,
     _: usize,
     record: Record<'a>,
-    _: &mut DecodeCx<'_, Brina, A>,
+    _: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let (stretch, element) = (record.stretch(), record.element());
     Ok(Numbers::scattered(stretch, element, record.zigzag()))
   }
 
   #[inline]
-  fn resume(self, _: usize, _: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+  fn resume(self, _: usize, _: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
     Ok(self)
   }
 
@@ -302,7 +302,7 @@ impl<'a, E: NumberItem, A: Allocator> Grow<'a, Brina, E, A> for Numbers<'a, E, A
     _: E,
     at: usize,
     record: Record<'a>,
-    _: &mut DecodeCx<'_, Brina, A>,
+    _: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     if growing.lengthen(|stretch| record.since(stretch)) {
       Ok(())
@@ -317,31 +317,31 @@ impl<'a, E: NumberItem, A: Allocator> Grow<'a, Brina, E, A> for Numbers<'a, E, A
     _: Self,
     at: usize,
     _: Record<'a>,
-    _: &mut DecodeCx<'_, Brina, A>,
+    _: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     Err(DecodeError::new(DecodeErrorKind::MixedDelivery, at))
   }
 
   #[inline]
-  fn close(growing: Self, _: usize, _: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+  fn close(growing: Self, _: usize, _: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
     Ok(growing)
   }
 }
 
 #[cfg(not(any(feature = "std", feature = "alloc")))]
-impl<'a, E: NumberItem, A: Allocator> GrowInPlace<'a, Brina, E, A> for Numbers<'a, E, A> {}
+impl<'a, E: NumberItem, A: Allocator> GrowInPlace<'a, Sheer, E, A> for Numbers<'a, E, A> {}
 
-impl<'a, M, E, A> ReadList<'a, Brina, M, E, A> for Numbers<'a, E, A>
+impl<'a, M, E, A> ReadList<'a, Sheer, M, E, A> for Numbers<'a, E, A>
 where
-  M: Wire<Brina>,
+  M: Wire<Sheer>,
   E: NumberItem,
   A: Allocator,
 {
   fn read(
     r: &mut Reader<'a>,
-    null: impl Fn(usize, &mut DecodeCx<'_, Brina, A>) -> Result<Option<E>, DecodeError>,
-    one: impl FnMut(&mut Reader<'a>, &mut DecodeCx<'_, Brina, A>) -> Result<E, DecodeError>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    null: impl Fn(usize, &mut DecodeCx<'_, Sheer, A>) -> Result<Option<E>, DecodeError>,
+    one: impl FnMut(&mut Reader<'a>, &mut DecodeCx<'_, Sheer, A>) -> Result<E, DecodeError>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     check::<M, E, A>(r, null, one, cx).map(view::<M, E, A>)
   }
@@ -352,11 +352,11 @@ where
 ///
 /// Each number is read once, by `one`. Where every pattern of a fixed width is a number there is
 /// nothing to learn from that: the count fits the bytes. Then only the nulls are looked at.
-fn check<'de, M: Wire<Brina>, E: NumberItem, A>(
+fn check<'de, M: Wire<Sheer>, E: NumberItem, A>(
   r: &mut Reader<'de>,
-  null: impl Fn(usize, &mut DecodeCx<'_, Brina, A>) -> Result<Option<E>, DecodeError>,
-  one: impl FnMut(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<E, DecodeError>,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  null: impl Fn(usize, &mut DecodeCx<'_, Sheer, A>) -> Result<Option<E>, DecodeError>,
+  one: impl FnMut(&mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<E, DecodeError>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<Packed<'de>, DecodeError> {
   const { assert!(same_width::<M, E>(), "{}", OTHER_WIDTH) }
   let list = Packed::open::<M>(r)?;
@@ -375,7 +375,7 @@ fn check<'de, M: Wire<Brina>, E: NumberItem, A>(
 
 /// A view of numbers that [`check`] has read.
 #[inline]
-fn view<M: Wire<Brina>, E: NumberItem, A: Allocator>(list: Packed<'_>) -> Numbers<'_, E, A> {
+fn view<M: Wire<Sheer>, E: NumberItem, A: Allocator>(list: Packed<'_>) -> Numbers<'_, E, A> {
   Numbers::packed(layout::<M>(), list.count, list.validity, list.values.rest())
 }
 
@@ -401,14 +401,14 @@ impl<E> Put<E> for Nowhere {
 }
 
 /// `A` is the allocator of what the view may hold, and `B` that of the copy.
-impl<E: NumberItem, A: Allocator, B> IntoOwnedList<Brina, E, B> for Numbers<'_, E, A> {
+impl<E: NumberItem, A: Allocator, B> IntoOwnedList<Sheer, E, B> for Numbers<'_, E, A> {
   fn len(&self) -> usize {
     Numbers::len(self)
   }
 
   fn each_owned(
     &self,
-    _: &mut DecodeCx<'_, Brina, B>,
+    _: &mut DecodeCx<'_, Sheer, B>,
     push: impl FnMut(E) -> Result<(), DecodeError>,
   ) -> Result<(), DecodeError> {
     self.iter().try_for_each(push)

@@ -10,11 +10,11 @@ macro_rules! numbered_codec {
   (numbered $($rest:tt)*) => { $crate::numbered_codec! { @line $($rest)* } };
   (@line message [$($generics:tt)*] $message:ty as [$($sel:tt)*] $selector_owner:ty, $marker:ident; $($rest:tt)*) => {
     #[allow(single_use_lifetimes)]
-    impl<$($generics)*> $crate::shape::Encodable<$crate::brina::Brina> for $message {
+    impl<$($generics)*> $crate::shape::Encodable<$crate::sheer::Sheer> for $message {
       type Value = $crate::marker::$marker<Self>;
       type Single = $crate::marker::$marker<Self>;
       type Element = $crate::marker::$marker<Self>;
-      const STREAM_ELEMENT: ::core::option::Option<$crate::brina::WireType> = ::core::option::Option::None;
+      const STREAM_ELEMENT: ::core::option::Option<$crate::sheer::WireType> = ::core::option::Option::None;
     }
     $crate::numbered_codec! {
       @write [$($generics)* $($sel)*] $message as $selector_owner, $marker where [];
@@ -27,7 +27,7 @@ macro_rules! numbered_codec {
       as [$($sel:tt)*] $selector_owner:ty, $marker:ident $(where [$($where:tt)*])?;
     $($rest:tt)*
   ) => {
-    $crate::brina_codec! {
+    $crate::sheer_codec! {
       shape [$($generics)*] $(for [$($reader)*] $(where [$($reader_where)*])?)? in $alloc: $a
         $message = $part, $lent, $lent_part $(where [$($where)*])?;
     }
@@ -47,7 +47,7 @@ macro_rules! numbered_codec {
       as [$($sel:tt)*] $selector_owner:ty, $marker:ident $(where [$($where:tt)*])?;
     $($rest:tt)*
   ) => {
-    $crate::brina_codec! {
+    $crate::sheer_codec! {
       shape [$($generics)*] $(for [$($reader)*] $(where [$($reader_where)*])?)? in $alloc: $a
         $message = $part, $lent, $lent_part $(where [$($where)*])?;
     }
@@ -145,27 +145,27 @@ macro_rules! numbered_codec {
   };
   (@write [$($generics:tt)*] $shape:ty as $owner:ty, $marker:ident where [$($where:tt)*]; $($rest:tt)*) => {
     #[allow(single_use_lifetimes)]
-    impl<$($generics)*> $crate::codec::Encode<$crate::brina::Brina, $crate::marker::$marker<$owner>> for $shape
+    impl<$($generics)*> $crate::codec::Encode<$crate::sheer::Sheer, $crate::marker::$marker<$owner>> for $shape
     where
       $($where)*
     {
-      fn encoded_len(&self, cx: &mut $crate::context::SizeCx<'_, $crate::brina::Brina>) -> ::core::primitive::usize {
-        cx.delimited(|cx| $crate::brina::Body::body_len(self, cx))
+      fn encoded_len(&self, cx: &mut $crate::context::SizeCx<'_, $crate::sheer::Sheer>) -> ::core::primitive::usize {
+        cx.delimited(|cx| $crate::sheer::Body::body_len(self, cx))
       }
-      fn encode(&self, out: &mut $crate::brina::Out<'_>, cx: &mut $crate::context::WriteCx<'_, $crate::brina::Brina>) -> ::core::result::Result<(), $crate::error::EncodeError> {
-        cx.delimited(out, |out, cx| $crate::brina::Body::encode_body(self, out, cx))
+      fn encode(&self, out: &mut $crate::sheer::Out<'_>, cx: &mut $crate::context::WriteCx<'_, $crate::sheer::Sheer>) -> ::core::result::Result<(), $crate::error::EncodeError> {
+        cx.delimited(out, |out, cx| $crate::sheer::Body::encode_body(self, out, cx))
       }
     }
     #[allow(single_use_lifetimes)]
-    impl<$($generics)*> $crate::codec::PartialEncode<$crate::brina::Brina, $crate::marker::$marker<$owner>> for $shape
+    impl<$($generics)*> $crate::codec::PartialEncode<$crate::sheer::Sheer, $crate::marker::$marker<$owner>> for $shape
     where
       $($where)*
     {
-      fn partial_encoded_len(&self, sel: &<$owner as $crate::shape::Selectable>::Selector, cx: &mut $crate::context::SizeCx<'_, $crate::brina::Brina>) -> ::core::primitive::usize {
-        cx.delimited(|cx| $crate::brina::PartialBody::partial_body_len(self, sel, cx))
+      fn partial_encoded_len(&self, sel: &<$owner as $crate::shape::Selectable>::Selector, cx: &mut $crate::context::SizeCx<'_, $crate::sheer::Sheer>) -> ::core::primitive::usize {
+        cx.delimited(|cx| $crate::sheer::PartialBody::partial_body_len(self, sel, cx))
       }
-      fn partial_encode(&self, sel: &<$owner as $crate::shape::Selectable>::Selector, out: &mut $crate::brina::Out<'_>, cx: &mut $crate::context::WriteCx<'_, $crate::brina::Brina>) -> ::core::result::Result<(), $crate::error::EncodeError> {
-        cx.delimited(out, |out, cx| $crate::brina::PartialBody::partial_encode_body(self, sel, out, cx))
+      fn partial_encode(&self, sel: &<$owner as $crate::shape::Selectable>::Selector, out: &mut $crate::sheer::Out<'_>, cx: &mut $crate::context::WriteCx<'_, $crate::sheer::Sheer>) -> ::core::result::Result<(), $crate::error::EncodeError> {
+        cx.delimited(out, |out, cx| $crate::sheer::PartialBody::partial_encode_body(self, sel, out, cx))
       }
     }
     $crate::numbered_codec! { $($rest)* }
@@ -214,27 +214,27 @@ macro_rules! numbered_codec {
   };
   (@read [$($generics:tt)*] in $alloc:ty: $de:lifetime $shape:ty as $owner:ty, $marker:ident where [$($where:tt)*]; $($rest:tt)*) => {
     #[allow(single_use_lifetimes)]
-    impl<$($generics)*> $crate::codec::Decode<$de, $crate::brina::Brina, $crate::marker::$marker<$owner>, $alloc> for $shape
+    impl<$($generics)*> $crate::codec::Decode<$de, $crate::sheer::Sheer, $crate::marker::$marker<$owner>, $alloc> for $shape
     where
       $($where)*
     {
-      fn decode(r: &mut $crate::brina::Reader<$de>, cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>) -> ::core::result::Result<Self, $crate::error::DecodeError> {
-        cx.nested(r, <Self as $crate::brina::DecodeBody<$de, $alloc>>::decode_body)
+      fn decode(r: &mut $crate::sheer::Reader<$de>, cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>) -> ::core::result::Result<Self, $crate::error::DecodeError> {
+        cx.nested(r, <Self as $crate::sheer::DecodeBody<$de, $alloc>>::decode_body)
       }
     }
     $crate::numbered_codec! { $($rest)* }
   };
   (@read_part [$($generics:tt)*] in $alloc:ty: $de:lifetime $shape:ty as $owner:ty, $marker:ident where [$($where:tt)*]; $($rest:tt)*) => {
     #[allow(single_use_lifetimes)]
-    impl<$($generics)*> $crate::codec::PartialDecode<$de, $crate::brina::Brina, $crate::marker::$marker<$owner>, $alloc> for $shape
+    impl<$($generics)*> $crate::codec::PartialDecode<$de, $crate::sheer::Sheer, $crate::marker::$marker<$owner>, $alloc> for $shape
     where
       $($where)*
     {
-      fn partial_decode(r: &mut $crate::brina::Reader<$de>, sel: &<$owner as $crate::shape::Selectable>::Selector, cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>) -> ::core::result::Result<Self, $crate::error::DecodeError> {
-        cx.nested(r, |r, cx| $crate::brina::PartialDecodeBody::partial_decode_body(r, sel, cx))
+      fn partial_decode(r: &mut $crate::sheer::Reader<$de>, sel: &<$owner as $crate::shape::Selectable>::Selector, cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>) -> ::core::result::Result<Self, $crate::error::DecodeError> {
+        cx.nested(r, |r, cx| $crate::sheer::PartialDecodeBody::partial_decode_body(r, sel, cx))
       }
     }
     $crate::numbered_codec! { $($rest)* }
   };
-  ($line:ident $($rest:tt)*) => { $crate::brina_codec! { $line $($rest)* } };
+  ($line:ident $($rest:tt)*) => { $crate::sheer_codec! { $line $($rest)* } };
 }

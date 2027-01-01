@@ -12,7 +12,7 @@ use core::convert::Infallible;
 use vitrina::Presence;
 
 use super::{
-  Brina, Out, WireType,
+  Out, Sheer, WireType,
   field::{Head, stream_wire},
 };
 use crate::{
@@ -46,7 +46,7 @@ impl StreamIds {
   /// # Panics
   ///
   /// As [`Head::field`] does.
-  pub const fn list<M: Wire<Brina>>(tag: u32) -> Self {
+  pub const fn list<M: Wire<Sheer>>(tag: u32) -> Self {
     match stream_wire(M::WIRE_TYPE) {
       Some(wire_type) => Self::of(tag, wire_type, M::ZIGZAG, M::NULLABLE),
       None => panic!("an encoding that lives only inside a packed list has no wire type"),
@@ -116,12 +116,12 @@ fn write_empty(ids: &StreamIds, out: &mut Out<'_>) -> Result<(), EncodeError> {
 }
 
 /// How many bytes [`write_list`] writes.
-pub fn list_len<M, E, L, W>(ids: &StreamIds, list: &L, how: &W, cx: &mut SizeCx<'_, Brina>) -> usize
+pub fn list_len<M, E, L, W>(ids: &StreamIds, list: &L, how: &W, cx: &mut SizeCx<'_, Sheer>) -> usize
 where
-  M: Wire<Brina>,
+  M: Wire<Sheer>,
   E: ?Sized,
   L: EachRef<E> + ?Sized,
-  W: ItemWriter<Brina, M, E>,
+  W: ItemWriter<Sheer, M, E>,
 {
   let (mut empty, mut bytes) = (true, 0_usize);
   let Ok(()) = list.each(|item: &E| -> Result<(), Infallible> {
@@ -149,13 +149,13 @@ pub fn write_list<M, E, L, W>(
   list: &L,
   how: &W,
   out: &mut Out<'_>,
-  cx: &mut WriteCx<'_, Brina>,
+  cx: &mut WriteCx<'_, Sheer>,
 ) -> Result<(), EncodeError>
 where
-  M: Wire<Brina>,
+  M: Wire<Sheer>,
   E: ?Sized,
   L: EachRef<E> + ?Sized,
-  W: ItemWriter<Brina, M, E>,
+  W: ItemWriter<Sheer, M, E>,
 {
   let mut empty = true;
   list.each(|item: &E| -> Result<(), EncodeError> {
@@ -175,21 +175,21 @@ pub fn map_len<KM, VM, K, V, C, W>(
   ids: &StreamIds,
   map: &C,
   how: &W,
-  cx: &mut SizeCx<'_, Brina>,
+  cx: &mut SizeCx<'_, Sheer>,
 ) -> usize
 where
-  KM: Wire<Brina>,
-  VM: Wire<Brina>,
-  K: Encode<Brina, KM>,
+  KM: Wire<Sheer>,
+  VM: Wire<Sheer>,
+  K: Encode<Sheer, KM>,
   C: EachEntry<K, V> + ?Sized,
-  W: ItemWriter<Brina, VM, V>,
+  W: ItemWriter<Sheer, VM, V>,
 {
   let (mut empty, mut bytes) = (true, 0_usize);
   let Ok(()) = map.each(|key: &K, value: &V| -> Result<(), Infallible> {
     empty = false;
     let entry = cx.delimited(|cx| {
       let head = const { Head::field::<KM>(1) };
-      let mut part = <K as Encode<Brina, KM>>::encoded_len(key, cx);
+      let mut part = <K as Encode<Sheer, KM>>::encoded_len(key, cx);
       part = part.saturating_add(head.as_bytes().len());
       if how.present(value) {
         let head = const { Head::field::<VM>(2) };
@@ -221,14 +221,14 @@ pub fn write_map<KM, VM, K, V, C, W>(
   map: &C,
   how: &W,
   out: &mut Out<'_>,
-  cx: &mut WriteCx<'_, Brina>,
+  cx: &mut WriteCx<'_, Sheer>,
 ) -> Result<(), EncodeError>
 where
-  KM: Wire<Brina>,
-  VM: Wire<Brina>,
-  K: Encode<Brina, KM>,
+  KM: Wire<Sheer>,
+  VM: Wire<Sheer>,
+  K: Encode<Sheer, KM>,
   C: EachEntry<K, V> + ?Sized,
-  W: ItemWriter<Brina, VM, V>,
+  W: ItemWriter<Sheer, VM, V>,
 {
   let mut empty = true;
   map.each(|key: &K, value: &V| -> Result<(), EncodeError> {
@@ -236,7 +236,7 @@ where
     out.put(ids.element.as_bytes())?;
     cx.delimited(out, |out, cx| {
       out.put(const { Head::field::<KM>(1) }.as_bytes())?;
-      <K as Encode<Brina, KM>>::encode(key, out, cx)?;
+      <K as Encode<Sheer, KM>>::encode(key, out, cx)?;
       if how.present(value) {
         out.put(const { Head::field::<VM>(2) }.as_bytes())?;
         how.write(value, out, cx)?;
@@ -252,11 +252,11 @@ pub(super) fn list_len_through<M, E, L>(
   ids: &StreamIds,
   list: Option<&L>,
   want: Want<'_, M::Selector>,
-  cx: &mut SizeCx<'_, Brina>,
+  cx: &mut SizeCx<'_, Sheer>,
 ) -> usize
 where
-  M: Wire<Brina>,
-  E: PartialEncode<Brina, M> + ?Sized,
+  M: Wire<Sheer>,
+  E: PartialEncode<Sheer, M> + ?Sized,
   L: EachRef<E> + ?Sized,
 {
   match (list, want) {
@@ -278,11 +278,11 @@ pub(super) fn write_list_through<M, E, L>(
   list: Option<&L>,
   want: Want<'_, M::Selector>,
   out: &mut Out<'_>,
-  cx: &mut WriteCx<'_, Brina>,
+  cx: &mut WriteCx<'_, Sheer>,
 ) -> Result<(), EncodeError>
 where
-  M: Wire<Brina>,
-  E: PartialEncode<Brina, M> + ?Sized,
+  M: Wire<Sheer>,
+  E: PartialEncode<Sheer, M> + ?Sized,
   L: EachRef<E> + ?Sized,
 {
   match (list, want) {
@@ -297,13 +297,13 @@ pub(super) fn map_len_through<KM, VM, K, V, C>(
   ids: &StreamIds,
   map: Option<&C>,
   want: Want<'_, VM::Selector>,
-  cx: &mut SizeCx<'_, Brina>,
+  cx: &mut SizeCx<'_, Sheer>,
 ) -> usize
 where
-  KM: Wire<Brina>,
-  VM: Wire<Brina>,
-  K: Encode<Brina, KM>,
-  V: PartialEncode<Brina, VM>,
+  KM: Wire<Sheer>,
+  VM: Wire<Sheer>,
+  K: Encode<Sheer, KM>,
+  V: PartialEncode<Sheer, VM>,
   C: EachEntry<K, V> + ?Sized,
 {
   match (map, want) {
@@ -325,13 +325,13 @@ pub(super) fn write_map_through<KM, VM, K, V, C>(
   map: Option<&C>,
   want: Want<'_, VM::Selector>,
   out: &mut Out<'_>,
-  cx: &mut WriteCx<'_, Brina>,
+  cx: &mut WriteCx<'_, Sheer>,
 ) -> Result<(), EncodeError>
 where
-  KM: Wire<Brina>,
-  VM: Wire<Brina>,
-  K: Encode<Brina, KM>,
-  V: PartialEncode<Brina, VM>,
+  KM: Wire<Sheer>,
+  VM: Wire<Sheer>,
+  K: Encode<Sheer, KM>,
+  V: PartialEncode<Sheer, VM>,
   C: EachEntry<K, V> + ?Sized,
 {
   match (map, want) {
@@ -349,11 +349,11 @@ pub(super) fn presence_list_len_through<M, E, L>(
   null: &Head,
   list: Presence<&L>,
   want: Want<'_, M::Selector>,
-  cx: &mut SizeCx<'_, Brina>,
+  cx: &mut SizeCx<'_, Sheer>,
 ) -> usize
 where
-  M: Wire<Brina>,
-  E: PartialEncode<Brina, M> + ?Sized,
+  M: Wire<Sheer>,
+  E: PartialEncode<Sheer, M> + ?Sized,
   L: EachRef<E> + ?Sized,
 {
   match (list, want) {
@@ -374,11 +374,11 @@ pub(super) fn write_presence_list_through<M, E, L>(
   list: Presence<&L>,
   want: Want<'_, M::Selector>,
   out: &mut Out<'_>,
-  cx: &mut WriteCx<'_, Brina>,
+  cx: &mut WriteCx<'_, Sheer>,
 ) -> Result<(), EncodeError>
 where
-  M: Wire<Brina>,
-  E: PartialEncode<Brina, M> + ?Sized,
+  M: Wire<Sheer>,
+  E: PartialEncode<Sheer, M> + ?Sized,
   L: EachRef<E> + ?Sized,
 {
   match (list, want) {
@@ -394,13 +394,13 @@ pub(super) fn presence_map_len_through<KM, VM, K, V, C>(
   null: &Head,
   map: Presence<&C>,
   want: Want<'_, VM::Selector>,
-  cx: &mut SizeCx<'_, Brina>,
+  cx: &mut SizeCx<'_, Sheer>,
 ) -> usize
 where
-  KM: Wire<Brina>,
-  VM: Wire<Brina>,
-  K: Encode<Brina, KM>,
-  V: PartialEncode<Brina, VM>,
+  KM: Wire<Sheer>,
+  VM: Wire<Sheer>,
+  K: Encode<Sheer, KM>,
+  V: PartialEncode<Sheer, VM>,
   C: EachEntry<K, V> + ?Sized,
 {
   match (map, want) {
@@ -421,13 +421,13 @@ pub(super) fn write_presence_map_through<KM, VM, K, V, C>(
   map: Presence<&C>,
   want: Want<'_, VM::Selector>,
   out: &mut Out<'_>,
-  cx: &mut WriteCx<'_, Brina>,
+  cx: &mut WriteCx<'_, Sheer>,
 ) -> Result<(), EncodeError>
 where
-  KM: Wire<Brina>,
-  VM: Wire<Brina>,
-  K: Encode<Brina, KM>,
-  V: PartialEncode<Brina, VM>,
+  KM: Wire<Sheer>,
+  VM: Wire<Sheer>,
+  K: Encode<Sheer, KM>,
+  V: PartialEncode<Sheer, VM>,
   C: EachEntry<K, V> + ?Sized,
 {
   match (map, want) {
