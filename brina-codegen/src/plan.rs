@@ -1425,3 +1425,947 @@ struct Draft {
 pub struct MessageBuilder {
   draft: Draft,
 }
+
+impl MessageBuilder {
+  /// Starts a message. Invalid Rust names are reported by [`build`](Self::build).
+  pub fn new(name: impl Into<String>, visibility: Visibility) -> Self {
+    Self {
+      draft: Draft {
+        name: name.into(),
+        ident: None,
+        visibility,
+        fields: Vec::new(),
+        skipped: Vec::new(),
+        reserved: Vec::new(),
+        field_codecs: false,
+        duplicate_field_codecs: false,
+        shapes: None,
+        duplicate_shapes: false,
+        deny_unknown_fields: false,
+        duplicate_deny_unknown_fields: false,
+        borrowed: false,
+        duplicate_borrowed: false,
+        generics: syn::Generics::default(),
+        generics_set: false,
+        duplicate_generics: false,
+        allocator: AllocatorMode::Global,
+        allocator_set: false,
+        duplicate_allocator: false,
+        equivalent: None,
+        duplicate_equivalent: false,
+        interface: None,
+        duplicate_interface: false,
+        id: None,
+        needs: Vec::new(),
+        needs_set: false,
+        keep_source: false,
+        lazy: false,
+        unknown_inline: None,
+        duplicate_option: None,
+        runtime_path_hint: None,
+      },
+    }
+  }
+  /// Starts a message from an already-parsed Rust identifier and visibility.
+  pub fn at(ident: Ident, visibility: Visibility) -> Self {
+    let mut builder = Self::new(bare_ident(&ident), visibility);
+    builder.draft.ident = Some(ident);
+    builder
+  }
+  /// Adds a field built as a [`FieldDraft`].
+  pub fn push(mut self, field: FieldDraft) -> Self {
+    let declaration_order = self.draft.fields.len() + self.draft.skipped.len();
+    self.draft.fields.push(DraftField {
+      name: bare_ident(&field.ident),
+      ident: Some(field.ident),
+      visibility: field.visibility,
+      rust_type: field.rust_type,
+      docs: field.docs,
+      kind: field.kind,
+      options: field.options,
+      tag: field.tag,
+      tag_span: field.tag_span,
+      declaration_order,
+      type_facts: None,
+    });
+    self
+  }
+  /// Adds a field with its Rust type, tag and supported kind.
+  pub fn field(
+    mut self,
+    name: impl Into<String>,
+    visibility: Visibility,
+    rust_type: Type,
+    tag: u32,
+    kind: FieldKind,
+  ) -> Self {
+    let declaration_order = self.draft.fields.len() + self.draft.skipped.len();
+    self.draft.fields.push(DraftField {
+      name: name.into(),
+      ident: None,
+      visibility,
+      rust_type,
+      docs: Vec::new(),
+      kind,
+      options: FieldOptions::default(),
+      tag,
+      tag_span: Span::call_site(),
+      declaration_order,
+      type_facts: None,
+    });
+    self
+  }
+  /// Adds a field with a default function.
+  pub fn field_with_default(
+    mut self,
+    name: impl Into<String>,
+    visibility: Visibility,
+    rust_type: Type,
+    tag: u32,
+    kind: FieldKind,
+    default: Path,
+  ) -> Self {
+    let declaration_order = self.draft.fields.len() + self.draft.skipped.len();
+    self.draft.fields.push(DraftField {
+      name: name.into(),
+      ident: None,
+      visibility,
+      rust_type,
+      docs: Vec::new(),
+      kind,
+      options: FieldOptions::default().default_with(default),
+      tag,
+      tag_span: Span::call_site(),
+      declaration_order,
+      type_facts: None,
+    });
+    self
+  }
+  /// Adds a field with explicit representation and delivery options.
+  pub fn field_with_options(
+    mut self,
+    name: impl Into<String>,
+    visibility: Visibility,
+    rust_type: Type,
+    tag: u32,
+    kind: FieldKind,
+    options: FieldOptions,
+  ) -> Self {
+    let declaration_order = self.draft.fields.len() + self.draft.skipped.len();
+    self.draft.fields.push(DraftField {
+      name: name.into(),
+      ident: None,
+      visibility,
+      rust_type,
+      docs: Vec::new(),
+      kind,
+      options,
+      tag,
+      tag_span: Span::call_site(),
+      declaration_order,
+      type_facts: None,
+    });
+    self
+  }
+  /// Adds a source field that is omitted from the wire.
+  pub fn skipped_field(
+    mut self,
+    name: impl Into<String>,
+    visibility: Visibility,
+    rust_type: Type,
+  ) -> Self {
+    let declaration_order = self.draft.fields.len() + self.draft.skipped.len();
+    self.draft.skipped.push(DraftSkipped {
+      name: name.into(),
+      ident: None,
+      visibility,
+      rust_type,
+      declaration_order,
+    });
+    self
+  }
+  /// Adds an omitted source field from an already-parsed Rust identifier.
+  pub fn skip_ident(mut self, ident: Ident, visibility: Visibility, rust_type: Type) -> Self {
+    let declaration_order = self.draft.fields.len() + self.draft.skipped.len();
+    self.draft.skipped.push(DraftSkipped {
+      name: bare_ident(&ident),
+      ident: Some(ident),
+      visibility,
+      rust_type,
+      declaration_order,
+    });
+    self
+  }
+  /// Reserves a former tag.
+  pub fn reserve(mut self, tag: u32) -> Self {
+    self.draft.reserved.push(tag);
+    self
+  }
+  /// Requests field codecs.
+  pub fn field_codecs(mut self) -> Self {
+    if self.draft.field_codecs {
+      self.draft.duplicate_field_codecs = true;
+    } else {
+      self.draft.field_codecs = true;
+    }
+    self
+  }
+  /// Selects the message's eager shapes.
+  pub fn shapes(mut self, shapes: Shapes) -> Self {
+    if self.draft.shapes.is_some() {
+      self.draft.duplicate_shapes = true;
+    } else {
+      self.draft.shapes = Some(shapes);
+    }
+    self
+  }
+  /// Always refuses fields unknown to this message.
+  pub fn deny_unknown_fields(mut self) -> Self {
+    if self.draft.deny_unknown_fields {
+      self.draft.duplicate_deny_unknown_fields = true;
+    } else {
+      self.draft.deny_unknown_fields = true;
+    }
+    self
+  }
+  /// Supplies declaration parameters and predicates.
+  pub fn generics(mut self, generics: syn::Generics) -> Self {
+    if self.draft.generics_set {
+      self.draft.duplicate_generics = true;
+    } else {
+      self.draft.generics = generics;
+      self.draft.generics_set = true;
+    }
+    self
+  }
+  /// Selects the message's allocator mode.
+  pub fn allocator(mut self, allocator: AllocatorMode) -> Self {
+    if self.draft.allocator_set {
+      self.draft.duplicate_allocator = true;
+    } else {
+      self.draft.allocator = allocator;
+      self.draft.allocator_set = true;
+    }
+    self
+  }
+  /// Marks the declaration as one that borrows from its input. Lent lifetimes and readability
+  /// are inferred from its fields.
+  pub fn borrowed(mut self) -> Self {
+    if self.draft.borrowed {
+      self.draft.duplicate_borrowed = true;
+    } else {
+      self.draft.borrowed = true;
+    }
+    self
+  }
+  /// Uses another message's representation.
+  pub fn equivalent(mut self, target: Path) -> Self {
+    if self.draft.equivalent.is_some() {
+      self.draft.duplicate_equivalent = true;
+    } else {
+      self.draft.equivalent = Some(target);
+    }
+    self
+  }
+  /// Declares interface common fields and their implementors.
+  pub fn interface(mut self, implementors: Vec<Path>) -> Self {
+    if self.draft.interface.is_some() {
+      self.draft.duplicate_interface = true;
+    } else {
+      self.draft.interface = Some(implementors);
+    }
+    self
+  }
+  /// Sets the message's numeric id.
+  pub fn id(mut self, id: u32) -> Self {
+    if self.draft.id.is_some() {
+      self.draft.duplicate_option = Some(("id", "id was specified twice"));
+    } else {
+      self.draft.id = Some(id);
+    }
+    self
+  }
+  /// Carries allocator requirements for the named types.
+  pub fn needs(mut self, needs: Vec<Path>) -> Self {
+    if self.draft.needs_set {
+      self.draft.duplicate_option = Some(("needs", "needs was specified twice"));
+    } else {
+      self.draft.needs = needs;
+      self.draft.needs_set = true;
+    }
+    self
+  }
+  /// Retains original sources.
+  pub fn keep_source(mut self) -> Self {
+    if self.draft.keep_source {
+      self.draft.duplicate_option = Some(("keep_source", "source retention was requested twice"));
+    } else {
+      self.draft.keep_source = true;
+    }
+    self
+  }
+  /// Requests lazy shapes.
+  pub fn lazy(mut self) -> Self {
+    if self.draft.lazy {
+      self.draft.duplicate_option = Some(("lazy", "lazy shapes were requested twice"));
+    } else {
+      self.draft.lazy = true;
+    }
+    self
+  }
+  /// Sets the inline capacity for unknown data.
+  pub fn unknown_inline(mut self, capacity: u32) -> Self {
+    if self.draft.unknown_inline.is_some() {
+      self.draft.duplicate_option = Some((
+        "unknown_inline",
+        "unknown inline capacity was specified twice",
+      ));
+    } else {
+      self.draft.unknown_inline = Some(capacity);
+    }
+    self
+  }
+  /// Sets the runtime crate path hint for emitted code. A second call replaces the first.
+  pub fn crate_path(mut self, path: Path) -> Self {
+    self.draft.runtime_path_hint = Some(path);
+    self
+  }
+  /// Validates the complete message.
+  ///
+  /// # Errors
+  ///
+  /// A name, type, tag, reservation or requested feature is not supported.
+  pub fn build(self) -> Result<Plan, PlanError> {
+    validate(self.draft)
+  }
+}
+
+struct DraftVariant {
+  name: String,
+  ident: Option<Ident>,
+  number: Option<i64>,
+  payloads: Vec<Type>,
+  unknown: bool,
+}
+
+/// Builds a numbered enum without attributes.
+pub struct EnumBuilder {
+  name: String,
+  ident: Option<Ident>,
+  visibility: Visibility,
+  generics: syn::Generics,
+  repr: EnumRepr,
+  variants: Vec<DraftVariant>,
+  runtime_path_hint: Option<Path>,
+}
+
+impl EnumBuilder {
+  /// Starts an enum with its integer representation.
+  pub fn new(name: impl Into<String>, visibility: Visibility, repr: EnumRepr) -> Self {
+    Self {
+      name: name.into(),
+      ident: None,
+      visibility,
+      generics: syn::Generics::default(),
+      repr,
+      variants: Vec::new(),
+      runtime_path_hint: None,
+    }
+  }
+  /// Starts an enum from an already-parsed Rust identifier.
+  pub fn at(ident: Ident, visibility: Visibility, repr: EnumRepr) -> Self {
+    let mut builder = Self::new(bare_ident(&ident), visibility, repr);
+    builder.ident = Some(ident);
+    builder
+  }
+  /// Supplies declaration parameters and predicates. A second call replaces the first.
+  pub fn generics(mut self, generics: syn::Generics) -> Self {
+    self.generics = generics;
+    self
+  }
+  /// Adds a named number.
+  pub fn variant(mut self, name: impl Into<String>, number: i64) -> Self {
+    self.variants.push(DraftVariant {
+      name: name.into(),
+      ident: None,
+      number: Some(number),
+      payloads: Vec::new(),
+      unknown: false,
+    });
+    self
+  }
+  /// Adds a named number from an already-parsed Rust identifier.
+  pub fn variant_at(mut self, ident: Ident, number: i64) -> Self {
+    self.variants.push(DraftVariant {
+      name: bare_ident(&ident),
+      ident: Some(ident),
+      number: Some(number),
+      payloads: Vec::new(),
+      unknown: false,
+    });
+    self
+  }
+  /// Adds the unknown-number variant and opens the enum.
+  pub fn unknown(mut self, name: impl Into<String>, payload: Type) -> Self {
+    self.variants.push(DraftVariant {
+      name: name.into(),
+      ident: None,
+      number: None,
+      payloads: vec![payload],
+      unknown: true,
+    });
+    self
+  }
+  /// Adds the unknown-number variant from an already-parsed Rust identifier.
+  pub fn unknown_at(mut self, ident: Ident, payload: Type) -> Self {
+    self.variants.push(DraftVariant {
+      name: bare_ident(&ident),
+      ident: Some(ident),
+      number: None,
+      payloads: vec![payload],
+      unknown: true,
+    });
+    self
+  }
+  /// Sets the runtime crate path hint for emitted code. A second call replaces the first.
+  pub fn crate_path(mut self, path: Path) -> Self {
+    self.runtime_path_hint = Some(path);
+    self
+  }
+  /// Validates the enum.
+  ///
+  /// # Errors
+  ///
+  /// A name, number, representation or unknown variant is invalid.
+  pub fn build(self) -> Result<Plan, PlanError> {
+    validate_enum(self)
+  }
+}
+
+/// Builds a numbered union without attributes.
+pub struct UnionBuilder {
+  name: String,
+  ident: Option<Ident>,
+  visibility: Visibility,
+  generics: syn::Generics,
+  allocator: AllocatorMode,
+  variants: Vec<DraftVariant>,
+  reserved: Vec<u32>,
+  runtime_path_hint: Option<Path>,
+  duplicate: Option<(&'static str, &'static str)>,
+  generics_set: bool,
+  allocator_set: bool,
+  borrowed_set: bool,
+}
+
+impl UnionBuilder {
+  /// Starts a union.
+  pub fn new(name: impl Into<String>, visibility: Visibility) -> Self {
+    Self {
+      name: name.into(),
+      ident: None,
+      visibility,
+      generics: syn::Generics::default(),
+      allocator: AllocatorMode::Global,
+      variants: Vec::new(),
+      reserved: Vec::new(),
+      runtime_path_hint: None,
+      duplicate: None,
+      generics_set: false,
+      allocator_set: false,
+      borrowed_set: false,
+    }
+  }
+  /// Starts a union from an already-parsed Rust identifier.
+  pub fn at(ident: Ident, visibility: Visibility) -> Self {
+    let mut builder = Self::new(bare_ident(&ident), visibility);
+    builder.ident = Some(ident);
+    builder
+  }
+  /// Supplies declaration parameters and predicates.
+  pub fn generics(mut self, generics: syn::Generics) -> Self {
+    if self.generics_set {
+      self.duplicate = Some(("generics", "parameters were specified twice"));
+    } else {
+      self.generics = generics;
+      self.generics_set = true;
+    }
+    self
+  }
+  /// Selects the union's allocator mode.
+  pub fn allocator(mut self, allocator: AllocatorMode) -> Self {
+    if self.allocator_set {
+      self.duplicate = Some(("allocator", "allocator was requested twice"));
+    } else {
+      self.allocator = allocator;
+      self.allocator_set = true;
+    }
+    self
+  }
+  /// Adds a numbered member with its payload type.
+  pub fn member(mut self, name: impl Into<String>, number: u32, payload: Type) -> Self {
+    self.variants.push(DraftVariant {
+      name: name.into(),
+      ident: None,
+      number: Some(i64::from(number)),
+      payloads: vec![payload],
+      unknown: false,
+    });
+    self
+  }
+  /// Adds a numbered member from an already-parsed Rust identifier.
+  pub fn member_at(mut self, ident: Ident, number: u32, payload: Type) -> Self {
+    self.variants.push(DraftVariant {
+      name: bare_ident(&ident),
+      ident: Some(ident),
+      number: Some(i64::from(number)),
+      payloads: vec![payload],
+      unknown: false,
+    });
+    self
+  }
+  /// Adds the unknown member and opens the union.
+  pub fn unknown(mut self, name: impl Into<String>, payloads: Vec<Type>) -> Self {
+    self.variants.push(DraftVariant {
+      name: name.into(),
+      ident: None,
+      number: None,
+      payloads,
+      unknown: true,
+    });
+    self
+  }
+  /// Adds the unknown member from an already-parsed Rust identifier.
+  pub fn unknown_at(mut self, ident: Ident, payloads: Vec<Type>) -> Self {
+    self.variants.push(DraftVariant {
+      name: bare_ident(&ident),
+      ident: Some(ident),
+      number: None,
+      payloads,
+      unknown: true,
+    });
+    self
+  }
+  /// Reserves a former member number.
+  pub fn reserve(mut self, number: u32) -> Self {
+    self.reserved.push(number);
+    self
+  }
+  /// Marks the union as one that borrows from its input. Lent lifetimes and readability are
+  /// inferred from its member payloads.
+  pub fn borrowed(mut self) -> Self {
+    if self.borrowed_set {
+      self.duplicate = Some(("borrowed", "borrowing was specified twice"));
+    } else {
+      self.borrowed_set = true;
+    }
+    self
+  }
+  /// Sets the runtime crate path hint for emitted code. A second call replaces the first.
+  pub fn crate_path(mut self, path: Path) -> Self {
+    self.runtime_path_hint = Some(path);
+    self
+  }
+  /// Validates the union.
+  ///
+  /// # Errors
+  ///
+  /// A name, member number, reservation or payload is invalid.
+  pub fn build(self) -> Result<Plan, PlanError> {
+    validate_union(self)
+  }
+}
+
+fn validate_enum(mut draft: EnumBuilder) -> Result<Plan, PlanError> {
+  let ident = check_rust_ident(draft.ident.take(), &draft.name)
+    .ok_or_else(|| PlanError::new(&draft.name, Site::Item, Rule::InvalidTypeName))?;
+  if is_reserved_name(&bare_ident(&ident)) {
+    return Err(PlanError::new(&draft.name, Site::Item, Rule::ReservedName));
+  }
+  if let Some(path) = &mut draft.runtime_path_hint {
+    *path = resolve_self_path(path, &ident);
+  }
+  let mut names = BTreeSet::new();
+  let mut numbers = BTreeSet::new();
+  let mut unknown = false;
+  let mut variants = Vec::new();
+  for variant in draft.variants {
+    let name = check_rust_ident(variant.ident, &variant.name).ok_or_else(|| {
+      PlanError::new(
+        &draft.name,
+        Site::Variant(variant.name.clone()),
+        Rule::InvalidVariantName,
+      )
+    })?;
+    let variant_plain = bare_ident(&name);
+    if is_reserved_name(&variant_plain) {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Variant(variant_plain),
+        Rule::ReservedName,
+      ));
+    }
+    if !names.insert(variant_plain) {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Variant(variant.name),
+        Rule::DuplicateVariantName,
+      ));
+    }
+    if variant.unknown {
+      if unknown {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Variant(variant.name),
+          Rule::DuplicateUnknownVariant,
+        ));
+      }
+      if variant.number.is_some()
+        || variant.payloads.len() != 1
+        || inspect_type(
+          &variant.payloads[0],
+          &FieldOptions::default(),
+          &draft.generics,
+        )
+        .wrong_primitive_repr(draft.repr)
+      {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Variant(variant.name),
+          Rule::UnknownEnumVariantShape,
+        ));
+      }
+      unknown = true;
+    } else {
+      let number = variant.number.ok_or_else(|| {
+        PlanError::new(
+          &draft.name,
+          Site::Variant(variant.name.clone()),
+          Rule::MissingEnumNumber,
+        )
+      })?;
+      if !variant.payloads.is_empty() || !draft.repr.accepts(number) || !numbers.insert(number) {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Variant(variant.name),
+          Rule::InvalidEnumNumber,
+        ));
+      }
+    }
+    variants.push(VariantPlan {
+      ident: name,
+      number: variant.number,
+      payloads: variant.payloads,
+      unknown: variant.unknown,
+    });
+  }
+  let unsupported = (!draft.generics.params.is_empty() || draft.generics.where_clause.is_some())
+    .then(|| PlanError::new(&draft.name, Site::Item, Rule::UnsupportedEnumCodec));
+  let flavor = FlavorPlan::new(
+    "brina",
+    unsupported.is_none().then(|| ident.clone()),
+    &[],
+    Rc::new(crate::brina::BrinaEmitter),
+  );
+  Ok(Plan {
+    item: PlanItem::Enum(EnumPlan {
+      generics: draft.generics,
+      repr: draft.repr,
+      variants,
+      open: unknown,
+    }),
+    ident,
+    visibility: draft.visibility,
+    fields: Vec::new(),
+    skipped: Vec::new(),
+    declaration_order: Vec::new(),
+    tags: Vec::new(),
+    selector: None,
+    index: None,
+    flavors: vec![flavor],
+    runtime_path_hint: draft.runtime_path_hint,
+    shapes: Shapes::whole(false),
+    explicit_shapes: false,
+    deny_unknown_fields: false,
+    field_codecs: false,
+    atomic: false,
+    unsupported,
+    default_guards: Vec::new(),
+    blocking_default: None,
+  })
+}
+
+fn validate_union(mut draft: UnionBuilder) -> Result<Plan, PlanError> {
+  if let Some((option, message)) = draft.duplicate {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Option(option),
+      Rule::DuplicateOption(message),
+    ));
+  }
+  let ident = check_rust_ident(draft.ident.take(), &draft.name)
+    .ok_or_else(|| PlanError::new(&draft.name, Site::Item, Rule::InvalidTypeName))?;
+  if is_reserved_name(&bare_ident(&ident)) {
+    return Err(PlanError::new(&draft.name, Site::Item, Rule::ReservedName));
+  }
+  if let AllocatorMode::Fixed(path) = &mut draft.allocator {
+    *path = resolve_self_path(path, &ident);
+  }
+  if let Some(path) = &mut draft.runtime_path_hint {
+    *path = resolve_self_path(path, &ident);
+  }
+  if let AllocatorMode::Parameter(parameter) = &draft.allocator {
+    if !draft
+      .generics
+      .type_params()
+      .any(|param| same_name(&param.ident, parameter))
+    {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Option("allocator"),
+        Rule::AllocatorParameterUndeclared,
+      ));
+    }
+    if !draft
+      .variants
+      .iter()
+      .flat_map(|variant| &variant.payloads)
+      .any(|ty| type_mentions_parameter(ty, parameter))
+    {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::AllocatorParameter(bare_ident(parameter)),
+        Rule::AllocatorParameterUnusedInMembers,
+      ));
+    }
+  }
+  let mut numbers = NumberTable::members();
+  for &number in &draft.reserved {
+    match numbers.reserve(i128::from(number)) {
+      Ok(_) => {}
+      Err(NumberFault::OutOfRange(_)) => {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Reserved(number),
+          Rule::ReservedMemberNumberNotPositive,
+        ));
+      }
+      Err(NumberFault::DuplicateReserved(_)) => {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Reserved(number),
+          Rule::DuplicateReservedMemberNumber,
+        ));
+      }
+      Err(NumberFault::Reserved(_) | NumberFault::Taken { .. }) => {
+        unreachable!("reserve only produces range or duplicate faults")
+      }
+    }
+  }
+  if draft.borrowed_set {
+    if draft.generics.lifetimes().next().is_none() {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Item,
+        Rule::BorrowedNeedsLifetime,
+      ));
+    }
+  } else if draft.generics.lifetimes().next().is_some() {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Item,
+      Rule::LifetimesNeedBorrowing,
+    ));
+  }
+  let mut names = BTreeSet::new();
+  let mut unknown = false;
+  let mut variants = Vec::new();
+  let mut lent_idents = Vec::new();
+  let mut unreadable = false;
+  for variant in draft.variants {
+    let name = check_rust_ident(variant.ident, &variant.name).ok_or_else(|| {
+      PlanError::new(
+        &draft.name,
+        Site::Variant(variant.name.clone()),
+        Rule::InvalidVariantName,
+      )
+    })?;
+    let variant_plain = bare_ident(&name);
+    if is_reserved_name(&variant_plain) {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Variant(variant_plain),
+        Rule::ReservedName,
+      ));
+    }
+    if !names.insert(variant_plain) {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Variant(variant.name),
+        Rule::DuplicateVariantName,
+      ));
+    }
+    for (index, payload) in variant.payloads.iter().enumerate() {
+      let options = if variant.unknown && index == 1 {
+        FieldOptions::default().layer(LayerPlan::new(LayerKind::Leaf(LeafKind::Bytes)))
+      } else {
+        FieldOptions::default()
+      };
+      let facts = inspect_type(payload, &options, &draft.generics);
+      if !draft.borrowed_set && facts.has_reference() {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Variant(variant.name.clone()),
+          Rule::BorrowingFieldNeedsLifetime,
+        ));
+      }
+      if draft.borrowed_set {
+        for ident in facts.lent_lifetimes() {
+          lent_idents.push(ident.clone());
+        }
+        if facts.unreadable_reference().is_some() {
+          unreadable = true;
+        }
+      }
+    }
+    if variant.unknown {
+      if unknown
+        || variant.number.is_some()
+        || variant.payloads.len() != 2
+        || inspect_type(
+          &variant.payloads[0],
+          &FieldOptions::default(),
+          &draft.generics,
+        )
+        .wrong_primitive_repr(EnumRepr::U32)
+      {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Variant(variant.name),
+          Rule::UnknownUnionMemberShape,
+        ));
+      }
+      unknown = true;
+    } else {
+      if variant.payloads.len() != 1 {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Variant(variant.name),
+          Rule::UnionMemberPayloadCount,
+        ));
+      }
+      let payload = &variant.payloads[0];
+      if union_member_parameter(payload, &draft.generics).is_some() {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Variant(variant.name),
+          Rule::UnionMemberBareParameter,
+        ));
+      }
+      let number = variant.number.ok_or_else(|| {
+        PlanError::new(
+          &draft.name,
+          Site::Variant(variant.name.clone()),
+          Rule::MemberNumberNotPositive,
+        )
+      })?;
+      match numbers.assign(i128::from(number), &variant.name) {
+        Ok(_) => {}
+        Err(NumberFault::OutOfRange(_)) => {
+          return Err(PlanError::new(
+            &draft.name,
+            Site::Variant(variant.name),
+            Rule::MemberNumberNotPositive,
+          ));
+        }
+        Err(NumberFault::Reserved(_)) => {
+          return Err(PlanError::new(
+            &draft.name,
+            Site::Variant(variant.name),
+            Rule::MemberNumberReserved,
+          ));
+        }
+        Err(NumberFault::Taken { .. }) => {
+          return Err(PlanError::new(
+            &draft.name,
+            Site::Variant(variant.name),
+            Rule::DuplicateMemberNumber,
+          ));
+        }
+        Err(NumberFault::DuplicateReserved(_)) => {
+          unreachable!("assign never produces duplicate-reserved")
+        }
+      }
+    }
+    variants.push(VariantPlan {
+      ident: name,
+      number: variant.number,
+      payloads: variant.payloads,
+      unknown: variant.unknown,
+    });
+  }
+  let lent = if draft.borrowed_set {
+    draft
+      .generics
+      .lifetimes()
+      .filter(|param| {
+        lent_idents
+          .iter()
+          .any(|ident| same_name(&param.lifetime, ident))
+      })
+      .map(|param| param.lifetime.clone())
+      .collect()
+  } else {
+    Vec::new()
+  };
+  let unsupported = Some(PlanError::new(
+    &draft.name,
+    Site::Item,
+    Rule::UnsupportedUnionCodec,
+  ));
+  let flavor = FlavorPlan::new("brina", None, &[], Rc::new(crate::brina::BrinaEmitter));
+  Ok(Plan {
+    item: PlanItem::Union(UnionPlan {
+      generics: draft.generics,
+      allocator: draft.allocator,
+      variants,
+      lent,
+      unreadable,
+    }),
+    ident,
+    visibility: draft.visibility,
+    fields: Vec::new(),
+    skipped: Vec::new(),
+    declaration_order: Vec::new(),
+    tags: numbers.into_numbers(),
+    selector: None,
+    index: None,
+    flavors: vec![flavor],
+    runtime_path_hint: draft.runtime_path_hint,
+    shapes: Shapes::whole(false),
+    explicit_shapes: false,
+    deny_unknown_fields: false,
+    field_codecs: false,
+    atomic: false,
+    unsupported,
+    default_guards: Vec::new(),
+    blocking_default: None,
+  })
+}
+
+fn index_variant(name: &Ident) -> Option<Ident> {
+  let value = bare_ident(name)
+    .split('_')
+    .filter(|part| !part.is_empty())
+    .map(|part| {
+      let mut chars = part.chars();
+      match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+      }
+    })
+    .collect::<String>();
+  let mut ident = check_rust_ident(None, &value)?;
+  ident.set_span(name.span());
+  Some(ident)
+}
