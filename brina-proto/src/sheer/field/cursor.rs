@@ -8,7 +8,7 @@
 
 use core::marker::PhantomData;
 
-use super::super::{Brina, Context, Key, Reader, stream::StreamIds};
+use super::super::{Context, Key, Reader, Sheer, stream::StreamIds};
 use super::{Form, Incoming, Taken, one_value, policy};
 use crate::{
   alloc::Global,
@@ -87,7 +87,7 @@ where
   }
 }
 
-pub(in crate::brina) struct Pending {
+pub(in crate::sheer) struct Pending {
   key: Key,
   place: u32,
   form: Form,
@@ -105,7 +105,7 @@ const _: () =
   assert!(core::mem::size_of::<CursorState>() == core::mem::size_of::<Option<DecodeError>>());
 
 struct Shared<'c, A> {
-  cx: DecodeCx<'c, Brina, A>,
+  cx: DecodeCx<'c, Sheer, A>,
   failed: CursorState,
 }
 
@@ -131,7 +131,7 @@ struct Level<'de, I: Place, const WORDS: usize> {
   marker: PhantomData<fn() -> I>,
 }
 
-pub(in crate::brina) struct View<'f, 'de, 'c, I: Place, const WORDS: usize, A> {
+pub(in crate::sheer) struct View<'f, 'de, 'c, I: Place, const WORDS: usize, A> {
   level: &'f mut Level<'de, I, WORDS>,
   shared: &'f mut Shared<'c, A>,
 }
@@ -162,7 +162,7 @@ fn is_element(form: Form) -> bool {
 // A prefilled destination is not a record previously consumed by this cursor.
 // Keep it intact until the first accepted record has been read successfully.
 #[inline]
-pub(in crate::brina) fn into_slot<T>(
+pub(in crate::sheer) fn into_slot<T>(
   first: bool,
   slot: &mut Option<T>,
   read: impl FnOnce(&mut Option<T>) -> Result<Taken, DecodeError>,
@@ -335,7 +335,7 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A> View<'f, 'de, 'c, I, WORDS, A
 
   #[cold]
   #[inline(never)]
-  fn repeat_one<M: Wire<Brina>>(
+  fn repeat_one<M: Wire<Sheer>>(
     &self,
     at: usize,
     has_slot: bool,
@@ -353,7 +353,7 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A> View<'f, 'de, 'c, I, WORDS, A
   }
 
   #[inline]
-  fn one_permitted<M: Wire<Brina>>(
+  fn one_permitted<M: Wire<Sheer>>(
     &self,
     pending: &Pending,
     has_slot: bool,
@@ -369,7 +369,7 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A> View<'f, 'de, 'c, I, WORDS, A
   }
 
   #[inline]
-  pub(in crate::brina) fn list_permitted(
+  pub(in crate::sheer) fn list_permitted(
     &self,
     pending: &Pending,
     ids: &StreamIds,
@@ -411,13 +411,13 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A> View<'f, 'de, 'c, I, WORDS, A
 
   #[cold]
   #[inline(never)]
-  fn consume_repeat_value<M: Wire<Brina>, T>(
+  fn consume_repeat_value<M: Wire<Sheer>, T>(
     &mut self,
     pending: Pending,
     slot: &mut Option<T>,
     single_body: bool,
-    decode: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<T, DecodeError>,
-    merge: impl FnOnce(T, &mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<T, DecodeError>,
+    decode: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<T, DecodeError>,
+    merge: impl FnOnce(T, &mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<T, DecodeError>,
   ) -> Result<(), DecodeError> {
     let at = self.level.before.offset();
     let result = self
@@ -451,12 +451,12 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A> View<'f, 'de, 'c, I, WORDS, A
   }
 
   #[inline(always)]
-  pub(in crate::brina) fn consume_value<M: Wire<Brina>, T>(
+  pub(in crate::sheer) fn consume_value<M: Wire<Sheer>, T>(
     &mut self,
     slot: &mut Option<T>,
     single_body: bool,
-    decode: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<T, DecodeError>,
-    merge: impl FnOnce(T, &mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<T, DecodeError>,
+    decode: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<T, DecodeError>,
+    merge: impl FnOnce(T, &mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<T, DecodeError>,
   ) -> Result<(), DecodeError> {
     self.check_state()?;
     let pending = self
@@ -485,7 +485,7 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A> View<'f, 'de, 'c, I, WORDS, A
   }
 
   #[inline]
-  pub(in crate::brina) fn consume(
+  pub(in crate::sheer) fn consume(
     &mut self,
     check: impl FnOnce(&Self, &Pending) -> Result<(), DecodeError>,
     read: impl FnOnce(Incoming<'_, 'de, 'c, A>, bool) -> Result<Taken, DecodeError>,
@@ -531,7 +531,7 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A> View<'f, 'de, 'c, I, WORDS, A
   }
 
   #[inline]
-  pub(in crate::brina) fn open_child<CI: Place, const CHILD_WORDS: usize, D, M: Wire<Brina>>(
+  pub(in crate::sheer) fn open_child<CI: Place, const CHILD_WORDS: usize, D, M: Wire<Sheer>>(
     mut self,
   ) -> Result<ChildCursor<'f, 'de, 'c, CI, CHILD_WORDS, A>, DecodeError> {
     self.check_state()?;
@@ -566,12 +566,12 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A> View<'f, 'de, 'c, I, WORDS, A
   }
 
   #[inline]
-  fn value<M: Wire<Brina>>(self) -> Value<'f, 'de, 'c, I, WORDS, A, M> {
+  fn value<M: Wire<Sheer>>(self) -> Value<'f, 'de, 'c, I, WORDS, A, M> {
     Value::new(self)
   }
 
   #[inline]
-  fn partial_value<'s, M: Wire<Brina>>(
+  fn partial_value<'s, M: Wire<Sheer>>(
     self,
     want: Want<'s, M::Selector>,
   ) -> PartialValue<'f, 'de, 'c, 's, I, WORDS, A, M> {
@@ -579,7 +579,7 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A> View<'f, 'de, 'c, I, WORDS, A
   }
 
   #[inline]
-  fn list<MC: Wire<Brina>, M: Wire<Brina>>(
+  fn list<MC: Wire<Sheer>, M: Wire<Sheer>>(
     self,
     ids: StreamIds,
   ) -> List<'f, 'de, 'c, I, WORDS, A, MC, M> {
@@ -587,7 +587,7 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A> View<'f, 'de, 'c, I, WORDS, A
   }
 
   #[inline]
-  fn partial_list<'s, MC: Wire<Brina, Selector = M::Selector>, M: Wire<Brina>>(
+  fn partial_list<'s, MC: Wire<Sheer, Selector = M::Selector>, M: Wire<Sheer>>(
     self,
     ids: StreamIds,
     want: Want<'s, M::Selector>,
@@ -596,7 +596,7 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A> View<'f, 'de, 'c, I, WORDS, A
   }
 
   #[inline]
-  fn map<MC: Wire<Brina>, KM: Wire<Brina>, VM: Wire<Brina>>(
+  fn map<MC: Wire<Sheer>, KM: Wire<Sheer>, VM: Wire<Sheer>>(
     self,
     ids: StreamIds,
   ) -> Map<'f, 'de, 'c, I, WORDS, A, MC, KM, VM> {
@@ -604,7 +604,7 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A> View<'f, 'de, 'c, I, WORDS, A
   }
 
   #[inline]
-  fn partial_map<'s, MC: Wire<Brina, Selector = VM::Selector>, KM: Wire<Brina>, VM: Wire<Brina>>(
+  fn partial_map<'s, MC: Wire<Sheer, Selector = VM::Selector>, KM: Wire<Sheer>, VM: Wire<Sheer>>(
     self,
     ids: StreamIds,
     want: Want<'s, VM::Selector>,
@@ -641,13 +641,13 @@ impl<'de, 'c, I: Place, const WORDS: usize, A> Cursor<'de, 'c, I, WORDS, A> {
 
   /// Makes a whole-value handle for the classified field.
   #[inline]
-  pub fn value<M: Wire<Brina>>(&mut self) -> Value<'_, 'de, 'c, I, WORDS, A, M> {
+  pub fn value<M: Wire<Sheer>>(&mut self) -> Value<'_, 'de, 'c, I, WORDS, A, M> {
     self.view().value()
   }
 
   /// Makes a selected-value handle with the field's own selection.
   #[inline]
-  pub fn partial_value<'s, M: Wire<Brina>>(
+  pub fn partial_value<'s, M: Wire<Sheer>>(
     &mut self,
     want: Want<'s, M::Selector>,
   ) -> PartialValue<'_, 'de, 'c, 's, I, WORDS, A, M> {
@@ -656,7 +656,7 @@ impl<'de, 'c, I: Place, const WORDS: usize, A> Cursor<'de, 'c, I, WORDS, A> {
 
   /// Makes a handle for the packed or streamed representation of a list.
   #[inline]
-  pub fn list<MC: Wire<Brina>, M: Wire<Brina>>(
+  pub fn list<MC: Wire<Sheer>, M: Wire<Sheer>>(
     &mut self,
     ids: StreamIds,
   ) -> List<'_, 'de, 'c, I, WORDS, A, MC, M> {
@@ -665,7 +665,7 @@ impl<'de, 'c, I: Place, const WORDS: usize, A> Cursor<'de, 'c, I, WORDS, A> {
 
   /// Makes a selected list handle with the element's own selection.
   #[inline]
-  pub fn partial_list<'s, MC: Wire<Brina, Selector = M::Selector>, M: Wire<Brina>>(
+  pub fn partial_list<'s, MC: Wire<Sheer, Selector = M::Selector>, M: Wire<Sheer>>(
     &mut self,
     ids: StreamIds,
     want: Want<'s, M::Selector>,
@@ -675,7 +675,7 @@ impl<'de, 'c, I: Place, const WORDS: usize, A> Cursor<'de, 'c, I, WORDS, A> {
 
   /// Makes a whole map handle for a classified map field.
   #[inline]
-  pub fn map<MC: Wire<Brina>, KM: Wire<Brina>, VM: Wire<Brina>>(
+  pub fn map<MC: Wire<Sheer>, KM: Wire<Sheer>, VM: Wire<Sheer>>(
     &mut self,
     ids: StreamIds,
   ) -> Map<'_, 'de, 'c, I, WORDS, A, MC, KM, VM> {
@@ -686,9 +686,9 @@ impl<'de, 'c, I: Place, const WORDS: usize, A> Cursor<'de, 'c, I, WORDS, A> {
   #[inline]
   pub fn partial_map<
     's,
-    MC: Wire<Brina, Selector = VM::Selector>,
-    KM: Wire<Brina>,
-    VM: Wire<Brina>,
+    MC: Wire<Sheer, Selector = VM::Selector>,
+    KM: Wire<Sheer>,
+    VM: Wire<Sheer>,
   >(
     &mut self,
     ids: StreamIds,
@@ -736,13 +736,13 @@ impl<'de, 'c, I: Place, const WORDS: usize, A> ChildCursor<'_, 'de, 'c, I, WORDS
 
   /// Makes a whole-value handle for the classified field.
   #[inline]
-  pub fn value<M: Wire<Brina>>(&mut self) -> Value<'_, 'de, 'c, I, WORDS, A, M> {
+  pub fn value<M: Wire<Sheer>>(&mut self) -> Value<'_, 'de, 'c, I, WORDS, A, M> {
     self.view().value()
   }
 
   /// Makes a selected-value handle with the field's own selection.
   #[inline]
-  pub fn partial_value<'s, M: Wire<Brina>>(
+  pub fn partial_value<'s, M: Wire<Sheer>>(
     &mut self,
     want: Want<'s, M::Selector>,
   ) -> PartialValue<'_, 'de, 'c, 's, I, WORDS, A, M> {
@@ -751,7 +751,7 @@ impl<'de, 'c, I: Place, const WORDS: usize, A> ChildCursor<'_, 'de, 'c, I, WORDS
 
   /// Makes a handle for the packed or streamed representation of a list.
   #[inline]
-  pub fn list<MC: Wire<Brina>, M: Wire<Brina>>(
+  pub fn list<MC: Wire<Sheer>, M: Wire<Sheer>>(
     &mut self,
     ids: StreamIds,
   ) -> List<'_, 'de, 'c, I, WORDS, A, MC, M> {
@@ -760,7 +760,7 @@ impl<'de, 'c, I: Place, const WORDS: usize, A> ChildCursor<'_, 'de, 'c, I, WORDS
 
   /// Makes a selected list handle with the element's own selection.
   #[inline]
-  pub fn partial_list<'s, MC: Wire<Brina, Selector = M::Selector>, M: Wire<Brina>>(
+  pub fn partial_list<'s, MC: Wire<Sheer, Selector = M::Selector>, M: Wire<Sheer>>(
     &mut self,
     ids: StreamIds,
     want: Want<'s, M::Selector>,
@@ -770,7 +770,7 @@ impl<'de, 'c, I: Place, const WORDS: usize, A> ChildCursor<'_, 'de, 'c, I, WORDS
 
   /// Makes a whole map handle for a classified map field.
   #[inline]
-  pub fn map<MC: Wire<Brina>, KM: Wire<Brina>, VM: Wire<Brina>>(
+  pub fn map<MC: Wire<Sheer>, KM: Wire<Sheer>, VM: Wire<Sheer>>(
     &mut self,
     ids: StreamIds,
   ) -> Map<'_, 'de, 'c, I, WORDS, A, MC, KM, VM> {
@@ -781,9 +781,9 @@ impl<'de, 'c, I: Place, const WORDS: usize, A> ChildCursor<'_, 'de, 'c, I, WORDS
   #[inline]
   pub fn partial_map<
     's,
-    MC: Wire<Brina, Selector = VM::Selector>,
-    KM: Wire<Brina>,
-    VM: Wire<Brina>,
+    MC: Wire<Sheer, Selector = VM::Selector>,
+    KM: Wire<Sheer>,
+    VM: Wire<Sheer>,
   >(
     &mut self,
     ids: StreamIds,
@@ -799,20 +799,20 @@ mod no_heap_tests {
   fn skipped_number_element_cannot_extend_the_old_span() {
     use crate::{
       alloc::global,
-      brina::{
-        Brina, Context, SingleOf,
-        field::{At, list_form},
-        stream::StreamIds,
-      },
       error::{DecodeError, DecodeErrorKind},
       marker::ListMarker,
       numbers::Numbers,
       shape::Encodable,
+      sheer::{
+        Context, Sheer, SingleOf,
+        field::{At, list_form},
+        stream::StreamIds,
+      },
     };
-    type Packed = ListMarker<<u32 as Encodable<Brina>>::Element>;
+    type Packed = ListMarker<<u32 as Encodable<Sheer>>::Element>;
     let bytes = [0x18, 1, 0x18, 2, 0x18, 3];
     let cx = Context::default();
-    let classify = |key: crate::brina::Key| {
+    let classify = |key: crate::sheer::Key| {
       if key.tag() == 3 {
         list_form::<SingleOf<u32>>(key).map(|form| (At::<0>, form))
       } else {
@@ -842,15 +842,15 @@ mod no_heap_tests {
   fn skipped_other_field_keeps_number_span() {
     use crate::{
       alloc::global,
-      brina::{
-        Brina, Context, SingleOf,
-        field::{leaf_form, list_form},
-        stream::StreamIds,
-      },
       marker::ListMarker,
       numbers::Numbers,
       selector::Place,
       shape::Encodable,
+      sheer::{
+        Context, Sheer, SingleOf,
+        field::{leaf_form, list_form},
+        stream::StreamIds,
+      },
     };
     #[derive(Clone, Copy)]
     enum Pair {
@@ -865,10 +865,10 @@ mod no_heap_tests {
     impl Place for Pair {
       const PLACES: u32 = 2;
     }
-    type Packed = ListMarker<<u32 as Encodable<Brina>>::Element>;
+    type Packed = ListMarker<<u32 as Encodable<Sheer>>::Element>;
     let bytes = [0x18, 1, 0x20, 9, 0x18, 3];
     let cx = Context::default();
-    let classify = |key: crate::brina::Key| match key.tag() {
+    let classify = |key: crate::sheer::Key| match key.tag() {
       3 => list_form::<SingleOf<u32>>(key).map(|form| (Pair::Feed, form)),
       4 => leaf_form::<SingleOf<u32>>(key).map(|form| (Pair::Other, form)),
       _ => None,

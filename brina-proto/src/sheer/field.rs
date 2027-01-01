@@ -10,7 +10,7 @@ use core::fmt;
 use vitrina::Presence;
 
 use super::{
-  Brina, Key, NULL, NULL_ELEMENT, Out, Reader, Record, SingleOf, ValueOf, WireType, identifier,
+  Key, NULL, NULL_ELEMENT, Out, Reader, Record, Sheer, SingleOf, ValueOf, WireType, identifier,
   read_entry, stream::StreamIds,
 };
 use crate::{
@@ -42,7 +42,7 @@ impl Head {
   ///
   /// For a tag that is out of range, and for an encoding that lives only inside a packed list. In a
   /// constant both are compile errors.
-  pub const fn field<M: Wire<Brina>>(tag: u32) -> Self {
+  pub const fn field<M: Wire<Sheer>>(tag: u32) -> Self {
     match M::WIRE_TYPE {
       Some(wire_type) => Self::record(tag, wire_type),
       None => panic!("an encoding that lives only inside a packed list has no wire type"),
@@ -111,11 +111,11 @@ impl Head {
 }
 
 /// How many bytes [`put`] writes.
-pub fn len<M, T, W>(head: &Head, value: Option<&T>, how: &W, cx: &mut SizeCx<'_, Brina>) -> usize
+pub fn len<M, T, W>(head: &Head, value: Option<&T>, how: &W, cx: &mut SizeCx<'_, Sheer>) -> usize
 where
-  M: Wire<Brina>,
+  M: Wire<Sheer>,
   T: ?Sized,
-  W: ItemWriter<Brina, M, T>,
+  W: ItemWriter<Sheer, M, T>,
 {
   match value.filter(|value| how.present(value)) {
     Some(value) => head.as_bytes().len().saturating_add(how.len(value, cx)),
@@ -135,12 +135,12 @@ pub fn put<M, T, W>(
   value: Option<&T>,
   how: &W,
   out: &mut Out<'_>,
-  cx: &mut WriteCx<'_, Brina>,
+  cx: &mut WriteCx<'_, Sheer>,
 ) -> Result<(), EncodeError>
 where
-  M: Wire<Brina>,
+  M: Wire<Sheer>,
   T: ?Sized,
-  W: ItemWriter<Brina, M, T>,
+  W: ItemWriter<Sheer, M, T>,
 {
   match value.filter(|value| how.present(value)) {
     Some(value) => {
@@ -156,11 +156,11 @@ pub(super) fn len_through<M, T>(
   head: &Head,
   value: Option<&T>,
   want: Want<'_, M::Selector>,
-  cx: &mut SizeCx<'_, Brina>,
+  cx: &mut SizeCx<'_, Sheer>,
 ) -> usize
 where
-  M: Wire<Brina>,
-  T: PartialEncode<Brina, M> + ?Sized,
+  M: Wire<Sheer>,
+  T: PartialEncode<Sheer, M> + ?Sized,
 {
   match want {
     Want::None => 0,
@@ -181,11 +181,11 @@ pub(super) fn put_through<M, T>(
   value: Option<&T>,
   want: Want<'_, M::Selector>,
   out: &mut Out<'_>,
-  cx: &mut WriteCx<'_, Brina>,
+  cx: &mut WriteCx<'_, Sheer>,
 ) -> Result<(), EncodeError>
 where
-  M: Wire<Brina>,
-  T: PartialEncode<Brina, M> + ?Sized,
+  M: Wire<Sheer>,
+  T: PartialEncode<Sheer, M> + ?Sized,
 {
   match want {
     Want::None => Ok(()),
@@ -200,12 +200,12 @@ pub fn len_presence<M, T, W>(
   null: &Head,
   value: Presence<&T>,
   how: &W,
-  cx: &mut SizeCx<'_, Brina>,
+  cx: &mut SizeCx<'_, Sheer>,
 ) -> usize
 where
-  M: Wire<Brina>,
+  M: Wire<Sheer>,
   T: ?Sized,
-  W: ItemWriter<Brina, M, T>,
+  W: ItemWriter<Sheer, M, T>,
 {
   const {
     assert!(
@@ -232,12 +232,12 @@ pub fn put_presence<M, T, W>(
   value: Presence<&T>,
   how: &W,
   out: &mut Out<'_>,
-  cx: &mut WriteCx<'_, Brina>,
+  cx: &mut WriteCx<'_, Sheer>,
 ) -> Result<(), EncodeError>
 where
-  M: Wire<Brina>,
+  M: Wire<Sheer>,
   T: ?Sized,
-  W: ItemWriter<Brina, M, T>,
+  W: ItemWriter<Sheer, M, T>,
 {
   const {
     assert!(
@@ -258,11 +258,11 @@ pub(super) fn len_presence_through<M, T>(
   null: &Head,
   value: Presence<&T>,
   want: Want<'_, M::Selector>,
-  cx: &mut SizeCx<'_, Brina>,
+  cx: &mut SizeCx<'_, Sheer>,
 ) -> usize
 where
-  M: Wire<Brina>,
-  T: PartialEncode<Brina, M> + ?Sized,
+  M: Wire<Sheer>,
+  T: PartialEncode<Sheer, M> + ?Sized,
 {
   match want {
     Want::None => 0,
@@ -283,11 +283,11 @@ pub(super) fn put_presence_through<M, T>(
   value: Presence<&T>,
   want: Want<'_, M::Selector>,
   out: &mut Out<'_>,
-  cx: &mut WriteCx<'_, Brina>,
+  cx: &mut WriteCx<'_, Sheer>,
 ) -> Result<(), EncodeError>
 where
-  M: Wire<Brina>,
-  T: PartialEncode<Brina, M> + ?Sized,
+  M: Wire<Sheer>,
+  T: PartialEncode<Sheer, M> + ?Sized,
 {
   match want {
     Want::None => Ok(()),
@@ -342,19 +342,19 @@ impl<C, G> Filling<C, G> {
 
 /// A [`Filling`] slot for container `C` with elements `E` under allocator `A`.
 #[doc(hidden)]
-pub type ContainerSlot<'de, C, E, A = Global> = Filling<C, <C as Grow<'de, Brina, E, A>>::Growing>;
+pub type ContainerSlot<'de, C, E, A = Global> = Filling<C, <C as Grow<'de, Sheer, E, A>>::Growing>;
 
 /// A [`Filling`] slot for the borrowed shape of list or set `C` with element `E`.
 #[doc(hidden)]
 pub type ListRefSlot<'de, C, E, A = Global> =
-  ContainerSlot<'de, <C as Shape<Brina, A>>::Ref<'de>, <E as Shape<Brina, A>>::Ref<'de>, A>;
+  ContainerSlot<'de, <C as Shape<Sheer, A>>::Ref<'de>, <E as Shape<Sheer, A>>::Ref<'de>, A>;
 
 /// A [`Filling`] slot for the partial borrowed shape of list or set `C` with element `E`.
 #[doc(hidden)]
 pub type ListPartialRefSlot<'de, C, E, A = Global> = ContainerSlot<
   'de,
-  <C as Shape<Brina, A>>::PartialRefValue<'de>,
-  <E as Shape<Brina, A>>::PartialRef<'de>,
+  <C as Shape<Sheer, A>>::PartialRefValue<'de>,
+  <E as Shape<Sheer, A>>::PartialRef<'de>,
   A,
 >;
 
@@ -362,10 +362,10 @@ pub type ListPartialRefSlot<'de, C, E, A = Global> = ContainerSlot<
 #[doc(hidden)]
 pub type MapRefSlot<'de, C, K, V, A = Global> = ContainerSlot<
   'de,
-  <C as Shape<Brina, A>>::Ref<'de>,
+  <C as Shape<Sheer, A>>::Ref<'de>,
   (
-    <K as Shape<Brina, A>>::Ref<'de>,
-    <V as Shape<Brina, A>>::Ref<'de>,
+    <K as Shape<Sheer, A>>::Ref<'de>,
+    <V as Shape<Sheer, A>>::Ref<'de>,
   ),
   A,
 >;
@@ -374,10 +374,10 @@ pub type MapRefSlot<'de, C, K, V, A = Global> = ContainerSlot<
 #[doc(hidden)]
 pub type MapPartialRefSlot<'de, C, K, V, A = Global> = ContainerSlot<
   'de,
-  <C as Shape<Brina, A>>::PartialRefValue<'de>,
+  <C as Shape<Sheer, A>>::PartialRefValue<'de>,
   (
-    <K as Shape<Brina, A>>::Ref<'de>,
-    <V as Shape<Brina, A>>::PartialRef<'de>,
+    <K as Shape<Sheer, A>>::Ref<'de>,
+    <V as Shape<Sheer, A>>::PartialRef<'de>,
   ),
   A,
 >;
@@ -431,7 +431,7 @@ fn form(
 /// What a record is to a list or a set, whose element has the marker `M` behind an identifier of its
 /// own. `None`: unknown.
 #[inline]
-pub fn list_form<M: Wire<Brina>>(key: Key) -> Option<Form> {
+pub fn list_form<M: Wire<Sheer>>(key: Key) -> Option<Form> {
   let packed = (Some(WireType::Packed), Form::Packed);
   form(key, packed, stream_wire(M::WIRE_TYPE))
 }
@@ -449,18 +449,18 @@ pub fn map_form(key: Key) -> Option<Form> {
 /// Where a container fills the parameter, an element of it is no unknown record: a field with one
 /// value refuses it. If it were skipped, the container would be gone without an error.
 #[inline]
-pub fn value_form<T: Encodable<Brina> + ?Sized>(key: Key) -> Option<Form> {
-  let value = <<T as Encodable<Brina>>::Value as Wire<Brina>>::WIRE_TYPE;
+pub fn value_form<T: Encodable<Sheer> + ?Sized>(key: Key) -> Option<Form> {
+  let value = <<T as Encodable<Sheer>>::Value as Wire<Sheer>>::WIRE_TYPE;
   form(
     key,
     (value, Form::Value),
-    stream_wire(<T as Encodable<Brina>>::STREAM_ELEMENT),
+    stream_wire(<T as Encodable<Sheer>>::STREAM_ELEMENT),
   )
 }
 
 /// What a record is to a field with one value, by the marker that a label names. `None`: unknown.
 #[inline]
-pub fn leaf_form<M: Wire<Brina>>(key: Key) -> Option<Form> {
+pub fn leaf_form<M: Wire<Sheer>>(key: Key) -> Option<Form> {
   form(key, (M::WIRE_TYPE, Form::Value), None)
 }
 
@@ -527,7 +527,7 @@ pub fn null_element<I>(
 #[inline]
 pub fn read_fields<'de, const WORDS: usize, I: Place, A>(
   r: &mut Reader<'de>,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
   field_of: impl Fn(Key) -> Option<(I, Form)>,
   read: impl FnMut(I, Incoming<'_, 'de, '_, A>) -> Result<Taken, DecodeError>,
 ) -> Result<(), DecodeError> {
@@ -539,7 +539,7 @@ pub fn read_fields<'de, const WORDS: usize, I: Place, A>(
 #[inline]
 pub fn read_fields_with_policy<'de, const WORDS: usize, I: Place, A>(
   r: &mut Reader<'de>,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
   deny_unknown: bool,
   field_of: impl Fn(Key) -> Option<(I, Form)>,
   read: impl FnMut(I, Incoming<'_, 'de, '_, A>) -> Result<Taken, DecodeError>,
@@ -557,7 +557,7 @@ pub fn read_fields_with_policy<'de, const WORDS: usize, I: Place, A>(
 #[inline]
 pub fn read_selected_fields<'de, const WORDS: usize, I: Place, A>(
   r: &mut Reader<'de>,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
   field_of: impl Fn(Key) -> Option<(I, Form)>,
   selected: impl Fn(I) -> bool,
   read: impl FnMut(I, Incoming<'_, 'de, '_, A>) -> Result<Taken, DecodeError>,
@@ -570,7 +570,7 @@ pub fn read_selected_fields<'de, const WORDS: usize, I: Place, A>(
 #[inline]
 pub fn read_selected_fields_with_policy<'de, const WORDS: usize, I: Place, A>(
   r: &mut Reader<'de>,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
   deny_unknown: bool,
   field_of: impl Fn(Key) -> Option<(I, Form)>,
   selected: impl Fn(I) -> bool,
@@ -658,7 +658,7 @@ pub struct Incoming<'r, 'de, 'c, A = Global> {
   start: &'r Reader<'de>,
   before: &'r Reader<'de>,
   r: &'r mut Reader<'de>,
-  cx: &'r mut DecodeCx<'c, Brina, A>,
+  cx: &'r mut DecodeCx<'c, Sheer, A>,
 }
 
 /// Which record it is, and of which field.
@@ -683,8 +683,8 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   #[inline]
   pub fn value<M, T>(mut self, slot: &mut Option<T>) -> Result<Taken, DecodeError>
   where
-    M: Wire<Brina>,
-    T: Decode<'de, Brina, M, A>,
+    M: Wire<Sheer>,
+    T: Decode<'de, Sheer, M, A>,
   {
     self.one(slot, M::MERGES, T::decode, T::merge)
   }
@@ -701,8 +701,8 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     want: Want<'_, M::Selector>,
   ) -> Result<Taken, DecodeError>
   where
-    M: Wire<Brina>,
-    T: PartialDecode<'de, Brina, M, A>,
+    M: Wire<Sheer>,
+    T: PartialDecode<'de, Sheer, M, A>,
   {
     let read = want.through(|part| {
       self.one(
@@ -724,7 +724,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   /// As for [`value`](Self::value).
   pub fn value_ref<T>(mut self, slot: &mut Option<T::Ref<'de>>) -> Result<Taken, DecodeError>
   where
-    T: Shape<Brina, A> + 'de,
+    T: Shape<Sheer, A> + 'de,
   {
     self.one_lent(slot, <SingleOf<T>>::MERGES, T::decode_ref)
   }
@@ -741,7 +741,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     want: Want<'_, T::Selector>,
   ) -> Result<Taken, DecodeError>
   where
-    T: Shape<Brina, A> + 'de,
+    T: Shape<Sheer, A> + 'de,
   {
     let read = want.through(|part| {
       self.one_lent(slot, <ValueOf<T>>::MERGES, |r, cx| {
@@ -763,8 +763,8 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     want: Want<'_, M::Selector>,
   ) -> Result<Taken, DecodeError>
   where
-    M: Wire<Brina>,
-    T: PartialDecode<'de, Brina, M, A>,
+    M: Wire<Sheer>,
+    T: PartialDecode<'de, Sheer, M, A>,
   {
     let read =
       want.through(|part| self.one_lent(slot, M::MERGES, |r, cx| T::partial_decode(r, part, cx)));
@@ -785,10 +785,10 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     slot: &mut ContainerSlot<'de, C, E, A>,
   ) -> Result<Taken, DecodeError>
   where
-    MC: Wire<Brina>,
-    M: Wire<Brina>,
-    C: Decode<'de, Brina, MC, A> + Grow<'de, Brina, E, A>,
-    E: Decode<'de, Brina, M, A>,
+    MC: Wire<Sheer>,
+    M: Wire<Sheer>,
+    C: Decode<'de, Sheer, MC, A> + Grow<'de, Sheer, E, A>,
+    E: Decode<'de, Sheer, M, A>,
   {
     self.container(ids, slot, C::decode, E::decode, E::null)
   }
@@ -805,10 +805,10 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     want: Want<'_, M::Selector>,
   ) -> Result<Taken, DecodeError>
   where
-    MC: Wire<Brina, Selector = M::Selector>,
-    M: Wire<Brina>,
-    C: PartialDecode<'de, Brina, MC, A> + Grow<'de, Brina, E, A>,
-    E: PartialDecode<'de, Brina, M, A>,
+    MC: Wire<Sheer, Selector = M::Selector>,
+    M: Wire<Sheer>,
+    C: PartialDecode<'de, Sheer, MC, A> + Grow<'de, Sheer, E, A>,
+    E: PartialDecode<'de, Sheer, M, A>,
   {
     let read = want.through(|part| {
       self.container(
@@ -833,9 +833,9 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     slot: &mut ListRefSlot<'de, C, E, A>,
   ) -> Result<Taken, DecodeError>
   where
-    C: Shape<Brina, A> + 'de,
-    E: Shape<Brina, A> + 'de,
-    C::Ref<'de>: Grow<'de, Brina, E::Ref<'de>, A>,
+    C: Shape<Sheer, A> + 'de,
+    E: Shape<Sheer, A> + 'de,
+    C::Ref<'de>: Grow<'de, Sheer, E::Ref<'de>, A>,
   {
     self.container(ids, slot, C::decode_ref, E::decode_ref, E::null_ref)
   }
@@ -853,9 +853,9 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     want: Want<'_, E::Selector>,
   ) -> Result<Taken, DecodeError>
   where
-    C: Shape<Brina, A> + Selectable<Selector = <E as Selectable>::Selector> + 'de,
-    E: Shape<Brina, A> + 'de,
-    C::PartialRefValue<'de>: Grow<'de, Brina, E::PartialRef<'de>, A>,
+    C: Shape<Sheer, A> + Selectable<Selector = <E as Selectable>::Selector> + 'de,
+    E: Shape<Sheer, A> + 'de,
+    C::PartialRefValue<'de>: Grow<'de, Sheer, E::PartialRef<'de>, A>,
   {
     let read = want.through(|part| {
       self.container(
@@ -881,14 +881,14 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     slot: &mut ContainerSlot<'de, C, (K, V), A>,
   ) -> Result<Taken, DecodeError>
   where
-    MC: Wire<Brina>,
-    KM: Wire<Brina>,
-    VM: Wire<Brina>,
-    C: Decode<'de, Brina, MC, A> + Grow<'de, Brina, (K, V), A>,
-    K: Decode<'de, Brina, KM, A>,
-    V: Decode<'de, Brina, VM, A>,
+    MC: Wire<Sheer>,
+    KM: Wire<Sheer>,
+    VM: Wire<Sheer>,
+    C: Decode<'de, Sheer, MC, A> + Grow<'de, Sheer, (K, V), A>,
+    K: Decode<'de, Sheer, KM, A>,
+    V: Decode<'de, Sheer, VM, A>,
   {
-    let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| {
+    let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| {
       read_entry::<KM, VM, K, V, _>(r, cx, K::decode, V::decode, V::null)
     };
     self.container(ids, slot, C::decode, entry, no_entry_is_null)
@@ -907,21 +907,21 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     want: Want<'_, VM::Selector>,
   ) -> Result<Taken, DecodeError>
   where
-    MC: Wire<Brina, Selector = VM::Selector>,
-    KM: Wire<Brina>,
-    VM: Wire<Brina>,
-    C: PartialDecode<'de, Brina, MC, A> + Grow<'de, Brina, (K, V), A>,
-    K: Decode<'de, Brina, KM, A>,
-    V: PartialDecode<'de, Brina, VM, A>,
+    MC: Wire<Sheer, Selector = VM::Selector>,
+    KM: Wire<Sheer>,
+    VM: Wire<Sheer>,
+    C: PartialDecode<'de, Sheer, MC, A> + Grow<'de, Sheer, (K, V), A>,
+    K: Decode<'de, Sheer, KM, A>,
+    V: PartialDecode<'de, Sheer, VM, A>,
   {
     let read = want.through(|part| {
-      let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| {
+      let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| {
         let value =
-          |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| V::partial_decode(r, part, cx);
+          |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| V::partial_decode(r, part, cx);
         read_entry::<KM, VM, K, V, _>(r, cx, K::decode, value, V::null)
       };
       let whole =
-        |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| C::partial_decode(r, part, cx);
+        |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| C::partial_decode(r, part, cx);
       self.container(ids, slot, whole, entry, no_entry_is_null)
     });
     read.unwrap_or_else(|| self.skip())
@@ -938,12 +938,12 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     slot: &mut MapRefSlot<'de, C, K, V, A>,
   ) -> Result<Taken, DecodeError>
   where
-    C: Shape<Brina, A> + 'de,
-    K: Shape<Brina, A> + 'de,
-    V: Shape<Brina, A> + 'de,
-    C::Ref<'de>: Grow<'de, Brina, (K::Ref<'de>, V::Ref<'de>), A>,
+    C: Shape<Sheer, A> + 'de,
+    K: Shape<Sheer, A> + 'de,
+    V: Shape<Sheer, A> + 'de,
+    C::Ref<'de>: Grow<'de, Sheer, (K::Ref<'de>, V::Ref<'de>), A>,
   {
-    let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| {
+    let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| {
       read_entry::<SingleOf<K>, SingleOf<V>, _, _, _>(
         r,
         cx,
@@ -968,13 +968,13 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     want: Want<'_, V::Selector>,
   ) -> Result<Taken, DecodeError>
   where
-    C: Shape<Brina, A> + Selectable<Selector = <V as Selectable>::Selector> + 'de,
-    K: Shape<Brina, A> + 'de,
-    V: Shape<Brina, A> + 'de,
-    C::PartialRefValue<'de>: Grow<'de, Brina, (K::Ref<'de>, V::PartialRef<'de>), A>,
+    C: Shape<Sheer, A> + Selectable<Selector = <V as Selectable>::Selector> + 'de,
+    K: Shape<Sheer, A> + 'de,
+    V: Shape<Sheer, A> + 'de,
+    C::PartialRefValue<'de>: Grow<'de, Sheer, (K::Ref<'de>, V::PartialRef<'de>), A>,
   {
     let read = want.through(|part| {
-      let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| {
+      let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| {
         read_entry::<SingleOf<K>, SingleOf<V>, _, _, _>(
           r,
           cx,
@@ -984,7 +984,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
         )
       };
       let whole =
-        |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| C::decode_partial_ref(r, part, cx);
+        |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| C::decode_partial_ref(r, part, cx);
       self.container(ids, slot, whole, entry, no_entry_is_null)
     });
     read.unwrap_or_else(|| self.skip())
@@ -999,8 +999,8 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   /// length, [`DuplicateField`](DecodeErrorKind::DuplicateField), and as for [`value`](Self::value).
   pub fn presence_value<M, T>(mut self, slot: &mut Presence<T>) -> Result<Taken, DecodeError>
   where
-    M: Wire<Brina>,
-    T: Decode<'de, Brina, M, A>,
+    M: Wire<Sheer>,
+    T: Decode<'de, Sheer, M, A>,
   {
     const {
       assert!(
@@ -1023,8 +1023,8 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     want: Want<'_, M::Selector>,
   ) -> Result<Taken, DecodeError>
   where
-    M: Wire<Brina>,
-    T: PartialDecode<'de, Brina, M, A>,
+    M: Wire<Sheer>,
+    T: PartialDecode<'de, Sheer, M, A>,
   {
     const {
       assert!(
@@ -1053,7 +1053,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     slot: &mut Presence<T::Ref<'de>>,
   ) -> Result<Taken, DecodeError>
   where
-    T: Shape<Brina, A> + Selectable<Null = Never> + 'de,
+    T: Shape<Sheer, A> + Selectable<Null = Never> + 'de,
   {
     self.presence_one_lent(slot, <SingleOf<T>>::MERGES, T::decode_ref)
   }
@@ -1070,7 +1070,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     want: Want<'_, T::Selector>,
   ) -> Result<Taken, DecodeError>
   where
-    T: Shape<Brina, A> + Selectable<Null = Never> + 'de,
+    T: Shape<Sheer, A> + Selectable<Null = Never> + 'de,
   {
     let read = want.through(|part| {
       self.presence_one_lent(slot, <ValueOf<T>>::MERGES, |r, cx| {
@@ -1092,8 +1092,8 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     want: Want<'_, M::Selector>,
   ) -> Result<Taken, DecodeError>
   where
-    M: Wire<Brina>,
-    T: PartialDecode<'de, Brina, M, A>,
+    M: Wire<Sheer>,
+    T: PartialDecode<'de, Sheer, M, A>,
   {
     const {
       assert!(
@@ -1119,10 +1119,10 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     slot: &mut Presence<ContainerSlot<'de, C, E, A>>,
   ) -> Result<Taken, DecodeError>
   where
-    MC: Wire<Brina>,
-    M: Wire<Brina>,
-    C: Decode<'de, Brina, MC, A> + Grow<'de, Brina, E, A>,
-    E: Decode<'de, Brina, M, A>,
+    MC: Wire<Sheer>,
+    M: Wire<Sheer>,
+    C: Decode<'de, Sheer, MC, A> + Grow<'de, Sheer, E, A>,
+    E: Decode<'de, Sheer, M, A>,
   {
     const {
       assert!(
@@ -1146,10 +1146,10 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     want: Want<'_, M::Selector>,
   ) -> Result<Taken, DecodeError>
   where
-    MC: Wire<Brina, Selector = M::Selector>,
-    M: Wire<Brina>,
-    C: PartialDecode<'de, Brina, MC, A> + Grow<'de, Brina, E, A>,
-    E: PartialDecode<'de, Brina, M, A>,
+    MC: Wire<Sheer, Selector = M::Selector>,
+    M: Wire<Sheer>,
+    C: PartialDecode<'de, Sheer, MC, A> + Grow<'de, Sheer, E, A>,
+    E: PartialDecode<'de, Sheer, M, A>,
   {
     const {
       assert!(
@@ -1180,9 +1180,9 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     slot: &mut Presence<ListRefSlot<'de, C, E, A>>,
   ) -> Result<Taken, DecodeError>
   where
-    C: Shape<Brina, A> + Selectable<Null = Never> + 'de,
-    E: Shape<Brina, A> + 'de,
-    C::Ref<'de>: Grow<'de, Brina, E::Ref<'de>, A>,
+    C: Shape<Sheer, A> + Selectable<Null = Never> + 'de,
+    E: Shape<Sheer, A> + 'de,
+    C::Ref<'de>: Grow<'de, Sheer, E::Ref<'de>, A>,
   {
     self.presence_container(ids, slot, C::decode_ref, E::decode_ref, E::null_ref)
   }
@@ -1199,12 +1199,12 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     want: Want<'_, E::Selector>,
   ) -> Result<Taken, DecodeError>
   where
-    C: Shape<Brina, A>
+    C: Shape<Sheer, A>
       + Selectable<Null = Never>
       + Selectable<Selector = <E as Selectable>::Selector>
       + 'de,
-    E: Shape<Brina, A> + 'de,
-    C::PartialRefValue<'de>: Grow<'de, Brina, E::PartialRef<'de>, A>,
+    E: Shape<Sheer, A> + 'de,
+    C::PartialRefValue<'de>: Grow<'de, Sheer, E::PartialRef<'de>, A>,
   {
     let read = want.through(|part| {
       self.presence_container(
@@ -1229,12 +1229,12 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     slot: &mut Presence<ContainerSlot<'de, C, (K, V), A>>,
   ) -> Result<Taken, DecodeError>
   where
-    MC: Wire<Brina>,
-    KM: Wire<Brina>,
-    VM: Wire<Brina>,
-    C: Decode<'de, Brina, MC, A> + Grow<'de, Brina, (K, V), A>,
-    K: Decode<'de, Brina, KM, A>,
-    V: Decode<'de, Brina, VM, A>,
+    MC: Wire<Sheer>,
+    KM: Wire<Sheer>,
+    VM: Wire<Sheer>,
+    C: Decode<'de, Sheer, MC, A> + Grow<'de, Sheer, (K, V), A>,
+    K: Decode<'de, Sheer, KM, A>,
+    V: Decode<'de, Sheer, VM, A>,
   {
     const {
       assert!(
@@ -1242,7 +1242,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
         "a presence field's inner marker may not be null"
       )
     }
-    let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| {
+    let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| {
       read_entry::<KM, VM, K, V, _>(r, cx, K::decode, V::decode, V::null)
     };
     self.presence_container(ids, slot, C::decode, entry, no_entry_is_null)
@@ -1260,12 +1260,12 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     want: Want<'_, VM::Selector>,
   ) -> Result<Taken, DecodeError>
   where
-    MC: Wire<Brina, Selector = VM::Selector>,
-    KM: Wire<Brina>,
-    VM: Wire<Brina>,
-    C: PartialDecode<'de, Brina, MC, A> + Grow<'de, Brina, (K, V), A>,
-    K: Decode<'de, Brina, KM, A>,
-    V: PartialDecode<'de, Brina, VM, A>,
+    MC: Wire<Sheer, Selector = VM::Selector>,
+    KM: Wire<Sheer>,
+    VM: Wire<Sheer>,
+    C: PartialDecode<'de, Sheer, MC, A> + Grow<'de, Sheer, (K, V), A>,
+    K: Decode<'de, Sheer, KM, A>,
+    V: PartialDecode<'de, Sheer, VM, A>,
   {
     const {
       assert!(
@@ -1274,13 +1274,13 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
       )
     }
     let read = want.through(|part| {
-      let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| {
+      let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| {
         let value =
-          |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| V::partial_decode(r, part, cx);
+          |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| V::partial_decode(r, part, cx);
         read_entry::<KM, VM, K, V, _>(r, cx, K::decode, value, V::null)
       };
       let whole =
-        |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| C::partial_decode(r, part, cx);
+        |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| C::partial_decode(r, part, cx);
       self.presence_container(ids, slot, whole, entry, no_entry_is_null)
     });
     read.unwrap_or_else(|| self.skip())
@@ -1297,12 +1297,12 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     slot: &mut Presence<MapRefSlot<'de, C, K, V, A>>,
   ) -> Result<Taken, DecodeError>
   where
-    C: Shape<Brina, A> + Selectable<Null = Never> + 'de,
-    K: Shape<Brina, A> + 'de,
-    V: Shape<Brina, A> + 'de,
-    C::Ref<'de>: Grow<'de, Brina, (K::Ref<'de>, V::Ref<'de>), A>,
+    C: Shape<Sheer, A> + Selectable<Null = Never> + 'de,
+    K: Shape<Sheer, A> + 'de,
+    V: Shape<Sheer, A> + 'de,
+    C::Ref<'de>: Grow<'de, Sheer, (K::Ref<'de>, V::Ref<'de>), A>,
   {
-    let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| {
+    let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| {
       read_entry::<SingleOf<K>, SingleOf<V>, _, _, _>(
         r,
         cx,
@@ -1326,16 +1326,16 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     want: Want<'_, V::Selector>,
   ) -> Result<Taken, DecodeError>
   where
-    C: Shape<Brina, A>
+    C: Shape<Sheer, A>
       + Selectable<Null = Never>
       + Selectable<Selector = <V as Selectable>::Selector>
       + 'de,
-    K: Shape<Brina, A> + 'de,
-    V: Shape<Brina, A> + 'de,
-    C::PartialRefValue<'de>: Grow<'de, Brina, (K::Ref<'de>, V::PartialRef<'de>), A>,
+    K: Shape<Sheer, A> + 'de,
+    V: Shape<Sheer, A> + 'de,
+    C::PartialRefValue<'de>: Grow<'de, Sheer, (K::Ref<'de>, V::PartialRef<'de>), A>,
   {
     let read = want.through(|part| {
-      let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| {
+      let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| {
         read_entry::<SingleOf<K>, SingleOf<V>, _, _, _>(
           r,
           cx,
@@ -1345,7 +1345,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
         )
       };
       let whole =
-        |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| C::decode_partial_ref(r, part, cx);
+        |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| C::decode_partial_ref(r, part, cx);
       self.presence_container(ids, slot, whole, entry, no_entry_is_null)
     });
     read.unwrap_or_else(|| self.skip())
@@ -1362,10 +1362,10 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     slot: &mut Option<C>,
   ) -> Result<Taken, DecodeError>
   where
-    MC: Wire<Brina>,
-    M: Wire<Brina>,
-    C: Decode<'de, Brina, MC, A> + GrowInPlace<'de, Brina, E, A>,
-    E: Decode<'de, Brina, M, A>,
+    MC: Wire<Sheer>,
+    M: Wire<Sheer>,
+    C: Decode<'de, Sheer, MC, A> + GrowInPlace<'de, Sheer, E, A>,
+    E: Decode<'de, Sheer, M, A>,
   {
     self.container_in_place(ids, slot, C::decode, E::decode, E::null)
   }
@@ -1382,10 +1382,10 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     want: Want<'_, M::Selector>,
   ) -> Result<Taken, DecodeError>
   where
-    MC: Wire<Brina, Selector = M::Selector>,
-    M: Wire<Brina>,
-    C: PartialDecode<'de, Brina, MC, A> + GrowInPlace<'de, Brina, E, A>,
-    E: PartialDecode<'de, Brina, M, A>,
+    MC: Wire<Sheer, Selector = M::Selector>,
+    M: Wire<Sheer>,
+    C: PartialDecode<'de, Sheer, MC, A> + GrowInPlace<'de, Sheer, E, A>,
+    E: PartialDecode<'de, Sheer, M, A>,
   {
     let read = want.through(|part| {
       self.container_in_place(
@@ -1410,14 +1410,14 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     slot: &mut Option<C>,
   ) -> Result<Taken, DecodeError>
   where
-    MC: Wire<Brina>,
-    KM: Wire<Brina>,
-    VM: Wire<Brina>,
-    C: Decode<'de, Brina, MC, A> + GrowInPlace<'de, Brina, (K, V), A>,
-    K: Decode<'de, Brina, KM, A>,
-    V: Decode<'de, Brina, VM, A>,
+    MC: Wire<Sheer>,
+    KM: Wire<Sheer>,
+    VM: Wire<Sheer>,
+    C: Decode<'de, Sheer, MC, A> + GrowInPlace<'de, Sheer, (K, V), A>,
+    K: Decode<'de, Sheer, KM, A>,
+    V: Decode<'de, Sheer, VM, A>,
   {
-    let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| {
+    let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| {
       read_entry::<KM, VM, K, V, _>(r, cx, K::decode, V::decode, V::null)
     };
     self.container_in_place(ids, slot, C::decode, entry, no_entry_is_null)
@@ -1435,21 +1435,21 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     want: Want<'_, VM::Selector>,
   ) -> Result<Taken, DecodeError>
   where
-    MC: Wire<Brina, Selector = VM::Selector>,
-    KM: Wire<Brina>,
-    VM: Wire<Brina>,
-    C: PartialDecode<'de, Brina, MC, A> + GrowInPlace<'de, Brina, (K, V), A>,
-    K: Decode<'de, Brina, KM, A>,
-    V: PartialDecode<'de, Brina, VM, A>,
+    MC: Wire<Sheer, Selector = VM::Selector>,
+    KM: Wire<Sheer>,
+    VM: Wire<Sheer>,
+    C: PartialDecode<'de, Sheer, MC, A> + GrowInPlace<'de, Sheer, (K, V), A>,
+    K: Decode<'de, Sheer, KM, A>,
+    V: PartialDecode<'de, Sheer, VM, A>,
   {
     let read = want.through(|part| {
-      let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| {
+      let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| {
         let value =
-          |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| V::partial_decode(r, part, cx);
+          |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| V::partial_decode(r, part, cx);
         read_entry::<KM, VM, K, V, _>(r, cx, K::decode, value, V::null)
       };
       let whole =
-        |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| C::partial_decode(r, part, cx);
+        |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>| C::partial_decode(r, part, cx);
       self.container_in_place(ids, slot, whole, entry, no_entry_is_null)
     });
     read.unwrap_or_else(|| self.skip())
@@ -1473,8 +1473,8 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     &mut self,
     slot: &mut Option<T>,
     merges: bool,
-    decode: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<T, DecodeError>,
-    merge: impl FnOnce(T, &mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<T, DecodeError>,
+    decode: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<T, DecodeError>,
+    merge: impl FnOnce(T, &mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<T, DecodeError>,
   ) -> Result<Taken, DecodeError> {
     let at = self.before.offset();
     one_value(self.form, at)?;
@@ -1497,7 +1497,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     &mut self,
     slot: &mut Option<T>,
     merges: bool,
-    decode: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<T, DecodeError>,
+    decode: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<T, DecodeError>,
   ) -> Result<Taken, DecodeError> {
     let at = self.before.offset();
     one_value(self.form, at)?;
@@ -1518,8 +1518,8 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     &mut self,
     slot: &mut Presence<T>,
     merges: bool,
-    decode: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<T, DecodeError>,
-    merge: impl FnOnce(T, &mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<T, DecodeError>,
+    decode: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<T, DecodeError>,
+    merge: impl FnOnce(T, &mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<T, DecodeError>,
   ) -> Result<Taken, DecodeError> {
     let at = self.before.offset();
     if self.form == Form::Null {
@@ -1550,7 +1550,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     &mut self,
     slot: &mut Presence<T>,
     merges: bool,
-    decode: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<T, DecodeError>,
+    decode: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<T, DecodeError>,
   ) -> Result<Taken, DecodeError> {
     let at = self.before.offset();
     if self.form == Form::Null {
@@ -1587,12 +1587,12 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     &mut self,
     ids: &StreamIds,
     slot: &mut Presence<Filling<C, C::Growing>>,
-    whole: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<C, DecodeError>,
-    one: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<E, DecodeError>,
-    null: impl FnOnce(usize, &mut DecodeCx<'_, Brina, A>) -> Result<Option<E>, DecodeError>,
+    whole: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<C, DecodeError>,
+    one: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<E, DecodeError>,
+    null: impl FnOnce(usize, &mut DecodeCx<'_, Sheer, A>) -> Result<Option<E>, DecodeError>,
   ) -> Result<Taken, DecodeError>
   where
-    C: Grow<'de, Brina, E, A>,
+    C: Grow<'de, Sheer, E, A>,
   {
     let at = self.before.offset();
     if self.form == Form::Null {
@@ -1629,12 +1629,12 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     &mut self,
     ids: &StreamIds,
     slot: &mut Filling<C, C::Growing>,
-    whole: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<C, DecodeError>,
-    one: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<E, DecodeError>,
-    null: impl FnOnce(usize, &mut DecodeCx<'_, Brina, A>) -> Result<Option<E>, DecodeError>,
+    whole: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<C, DecodeError>,
+    one: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<E, DecodeError>,
+    null: impl FnOnce(usize, &mut DecodeCx<'_, Sheer, A>) -> Result<Option<E>, DecodeError>,
   ) -> Result<Taken, DecodeError>
   where
-    C: Grow<'de, Brina, E, A>,
+    C: Grow<'de, Sheer, E, A>,
   {
     let at = self.before.offset();
     let refused = |kind| DecodeError::new(kind, at);
@@ -1707,12 +1707,12 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     &mut self,
     ids: &StreamIds,
     slot: &mut Option<C>,
-    whole: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<C, DecodeError>,
-    one: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<E, DecodeError>,
-    null: impl FnOnce(usize, &mut DecodeCx<'_, Brina, A>) -> Result<Option<E>, DecodeError>,
+    whole: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<C, DecodeError>,
+    one: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Sheer, A>) -> Result<E, DecodeError>,
+    null: impl FnOnce(usize, &mut DecodeCx<'_, Sheer, A>) -> Result<Option<E>, DecodeError>,
   ) -> Result<Taken, DecodeError>
   where
-    C: GrowInPlace<'de, Brina, E, A>,
+    C: GrowInPlace<'de, Sheer, E, A>,
   {
     let at = self.before.offset();
     let refused = |kind| DecodeError::new(kind, at);
@@ -1789,10 +1789,10 @@ fn join_whole<'de, C, E, A>(
   more: C,
   at: usize,
   record: Record<'de>,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<(), DecodeError>
 where
-  C: Grow<'de, Brina, E, A>,
+  C: Grow<'de, Sheer, E, A>,
 {
   match slot {
     Filling::Growing(growing) => C::join(growing, more, at, record, cx),
@@ -1817,10 +1817,10 @@ fn resume_and_grow<'de, C, E, A>(
   item: E,
   at: usize,
   record: Record<'de>,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<(), DecodeError>
 where
-  C: Grow<'de, Brina, E, A>,
+  C: Grow<'de, Sheer, E, A>,
 {
   let Filling::Whole(first) = core::mem::take(slot) else {
     unreachable!()
@@ -1880,7 +1880,7 @@ fn on_repeat_in_place<C>(
 /// The ids of a map know no null, so nobody asks for one.
 fn no_entry_is_null<E, A>(
   _: usize,
-  _: &mut DecodeCx<'_, Brina, A>,
+  _: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<Option<E>, DecodeError> {
   Ok(None)
 }
@@ -1892,7 +1892,7 @@ fn no_entry_is_null<E, A>(
 /// [`MissingField`](DecodeErrorKind::MissingField) with `name` at `at` when `came` is empty and
 /// `M` is not nullable.
 #[inline]
-pub fn require_field<M: Wire<Brina>, T>(
+pub fn require_field<M: Wire<Sheer>, T>(
   came: &Option<T>,
   name: &'static str,
   at: usize,
@@ -1911,7 +1911,7 @@ pub fn require_field<M: Wire<Brina>, T>(
 /// [`MissingField`](DecodeErrorKind::MissingField) with `name` at `at` when `came` is
 /// [`Filling::Empty`] and `M` is not nullable.
 #[inline]
-pub fn require_container<M: Wire<Brina>, C, G>(
+pub fn require_container<M: Wire<Sheer>, C, G>(
   came: &Filling<C, G>,
   name: &'static str,
   at: usize,
@@ -1930,7 +1930,7 @@ pub fn require_container<M: Wire<Brina>, C, G>(
 /// [`MissingField`](DecodeErrorKind::MissingField) with `name` at `at` when `came` is empty and
 /// `T`'s marker is not nullable.
 #[inline]
-pub fn require_field_ref<T: Encodable<Brina>, R>(
+pub fn require_field_ref<T: Encodable<Sheer>, R>(
   came: &Option<R>,
   name: &'static str,
   at: usize,
@@ -1949,7 +1949,7 @@ pub fn require_field_ref<T: Encodable<Brina>, R>(
 /// [`MissingField`](DecodeErrorKind::MissingField) with `name` at `at` when `came` is
 /// [`Filling::Empty`] and `C`'s marker is not nullable.
 #[inline]
-pub fn require_container_ref<C: Encodable<Brina>, R, G>(
+pub fn require_container_ref<C: Encodable<Sheer>, R, G>(
   came: &Filling<R, G>,
   name: &'static str,
   at: usize,
@@ -1972,11 +1972,11 @@ pub fn finish_field<'de, M, T, A>(
   came: Option<T>,
   name: &'static str,
   at: usize,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<T, DecodeError>
 where
-  M: Wire<Brina>,
-  T: Decode<'de, Brina, M, A>,
+  M: Wire<Sheer>,
+  T: Decode<'de, Sheer, M, A>,
 {
   let value = match came {
     Some(value) => Some(value),
@@ -1991,11 +1991,11 @@ where
 ///
 /// As for [`finish_field`].
 #[inline]
-pub fn finish_field_ref<'a, T: Shape<Brina, A> + 'a, A>(
+pub fn finish_field_ref<'a, T: Shape<Sheer, A> + 'a, A>(
   came: Option<T::Ref<'a>>,
   name: &'static str,
   at: usize,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<T::Ref<'a>, DecodeError> {
   let value = match came {
     Some(value) => Some(value),
@@ -2016,11 +2016,11 @@ pub fn finish_container<'de, M, C, E, A>(
   came: ContainerSlot<'de, C, E, A>,
   name: &'static str,
   at: usize,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<C, DecodeError>
 where
-  M: Wire<Brina>,
-  C: Decode<'de, Brina, M, A> + Grow<'de, Brina, E, A>,
+  M: Wire<Sheer>,
+  C: Decode<'de, Sheer, M, A> + Grow<'de, Sheer, E, A>,
 {
   match came {
     Filling::Whole(whole) => Ok(whole),
@@ -2039,10 +2039,10 @@ where
 pub fn close_container<'de, C, E, A>(
   came: ContainerSlot<'de, C, E, A>,
   at: usize,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<Option<C>, DecodeError>
 where
-  C: Grow<'de, Brina, E, A>,
+  C: Grow<'de, Sheer, E, A>,
 {
   match came {
     Filling::Empty => Ok(None),
@@ -2060,10 +2060,10 @@ where
 pub fn close_presence_container<'de, C, E, A>(
   came: Presence<ContainerSlot<'de, C, E, A>>,
   at: usize,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<Presence<C>, DecodeError>
 where
-  C: Grow<'de, Brina, E, A>,
+  C: Grow<'de, Sheer, E, A>,
 {
   match came {
     Presence::Absent => Ok(Presence::Absent),
@@ -2086,12 +2086,12 @@ pub fn finish_list_ref<'a, C, E, A>(
   came: ListRefSlot<'a, C, E, A>,
   name: &'static str,
   at: usize,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<C::Ref<'a>, DecodeError>
 where
-  C: Shape<Brina, A> + 'a,
-  E: Shape<Brina, A> + 'a,
-  C::Ref<'a>: Grow<'a, Brina, E::Ref<'a>, A>,
+  C: Shape<Sheer, A> + 'a,
+  E: Shape<Sheer, A> + 'a,
+  C::Ref<'a>: Grow<'a, Sheer, E::Ref<'a>, A>,
 {
   match came {
     Filling::Whole(whole) => Ok(whole),
@@ -2109,12 +2109,12 @@ where
 pub fn close_list_ref<'a, C, E, A>(
   came: ListRefSlot<'a, C, E, A>,
   at: usize,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<Option<C::Ref<'a>>, DecodeError>
 where
-  C: Shape<Brina, A> + 'a,
-  E: Shape<Brina, A> + 'a,
-  C::Ref<'a>: Grow<'a, Brina, E::Ref<'a>, A>,
+  C: Shape<Sheer, A> + 'a,
+  E: Shape<Sheer, A> + 'a,
+  C::Ref<'a>: Grow<'a, Sheer, E::Ref<'a>, A>,
 {
   close_container::<C::Ref<'a>, E::Ref<'a>, A>(came, at, cx)
 }
@@ -2129,12 +2129,12 @@ where
 pub fn close_list_partial_ref<'a, C, E, A>(
   came: ListPartialRefSlot<'a, C, E, A>,
   at: usize,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<Option<C::PartialRefValue<'a>>, DecodeError>
 where
-  C: Shape<Brina, A> + 'a,
-  E: Shape<Brina, A> + 'a,
-  C::PartialRefValue<'a>: Grow<'a, Brina, E::PartialRef<'a>, A>,
+  C: Shape<Sheer, A> + 'a,
+  E: Shape<Sheer, A> + 'a,
+  C::PartialRefValue<'a>: Grow<'a, Sheer, E::PartialRef<'a>, A>,
 {
   close_container::<C::PartialRefValue<'a>, E::PartialRef<'a>, A>(came, at, cx)
 }
@@ -2148,12 +2148,12 @@ where
 pub fn close_presence_list_ref<'a, C, E, A>(
   came: Presence<ListRefSlot<'a, C, E, A>>,
   at: usize,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<Presence<C::Ref<'a>>, DecodeError>
 where
-  C: Shape<Brina, A> + 'a,
-  E: Shape<Brina, A> + 'a,
-  C::Ref<'a>: Grow<'a, Brina, E::Ref<'a>, A>,
+  C: Shape<Sheer, A> + 'a,
+  E: Shape<Sheer, A> + 'a,
+  C::Ref<'a>: Grow<'a, Sheer, E::Ref<'a>, A>,
 {
   close_presence_container::<C::Ref<'a>, E::Ref<'a>, A>(came, at, cx)
 }
@@ -2168,12 +2168,12 @@ where
 pub fn close_presence_list_partial_ref<'a, C, E, A>(
   came: Presence<ListPartialRefSlot<'a, C, E, A>>,
   at: usize,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<Presence<C::PartialRefValue<'a>>, DecodeError>
 where
-  C: Shape<Brina, A> + 'a,
-  E: Shape<Brina, A> + 'a,
-  C::PartialRefValue<'a>: Grow<'a, Brina, E::PartialRef<'a>, A>,
+  C: Shape<Sheer, A> + 'a,
+  E: Shape<Sheer, A> + 'a,
+  C::PartialRefValue<'a>: Grow<'a, Sheer, E::PartialRef<'a>, A>,
 {
   close_presence_container::<C::PartialRefValue<'a>, E::PartialRef<'a>, A>(came, at, cx)
 }
@@ -2190,13 +2190,13 @@ pub fn finish_map_ref<'a, C, K, V, A>(
   came: MapRefSlot<'a, C, K, V, A>,
   name: &'static str,
   at: usize,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<C::Ref<'a>, DecodeError>
 where
-  C: Shape<Brina, A> + 'a,
-  K: Shape<Brina, A> + 'a,
-  V: Shape<Brina, A> + 'a,
-  C::Ref<'a>: Grow<'a, Brina, (K::Ref<'a>, V::Ref<'a>), A>,
+  C: Shape<Sheer, A> + 'a,
+  K: Shape<Sheer, A> + 'a,
+  V: Shape<Sheer, A> + 'a,
+  C::Ref<'a>: Grow<'a, Sheer, (K::Ref<'a>, V::Ref<'a>), A>,
 {
   match came {
     Filling::Whole(whole) => Ok(whole),
@@ -2214,13 +2214,13 @@ where
 pub fn close_map_ref<'a, C, K, V, A>(
   came: MapRefSlot<'a, C, K, V, A>,
   at: usize,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<Option<C::Ref<'a>>, DecodeError>
 where
-  C: Shape<Brina, A> + 'a,
-  K: Shape<Brina, A> + 'a,
-  V: Shape<Brina, A> + 'a,
-  C::Ref<'a>: Grow<'a, Brina, (K::Ref<'a>, V::Ref<'a>), A>,
+  C: Shape<Sheer, A> + 'a,
+  K: Shape<Sheer, A> + 'a,
+  V: Shape<Sheer, A> + 'a,
+  C::Ref<'a>: Grow<'a, Sheer, (K::Ref<'a>, V::Ref<'a>), A>,
 {
   close_container::<C::Ref<'a>, (K::Ref<'a>, V::Ref<'a>), A>(came, at, cx)
 }
@@ -2234,13 +2234,13 @@ where
 pub fn close_map_partial_ref<'a, C, K, V, A>(
   came: MapPartialRefSlot<'a, C, K, V, A>,
   at: usize,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<Option<C::PartialRefValue<'a>>, DecodeError>
 where
-  C: Shape<Brina, A> + 'a,
-  K: Shape<Brina, A> + 'a,
-  V: Shape<Brina, A> + 'a,
-  C::PartialRefValue<'a>: Grow<'a, Brina, (K::Ref<'a>, V::PartialRef<'a>), A>,
+  C: Shape<Sheer, A> + 'a,
+  K: Shape<Sheer, A> + 'a,
+  V: Shape<Sheer, A> + 'a,
+  C::PartialRefValue<'a>: Grow<'a, Sheer, (K::Ref<'a>, V::PartialRef<'a>), A>,
 {
   close_container::<C::PartialRefValue<'a>, (K::Ref<'a>, V::PartialRef<'a>), A>(came, at, cx)
 }
@@ -2254,13 +2254,13 @@ where
 pub fn close_presence_map_ref<'a, C, K, V, A>(
   came: Presence<MapRefSlot<'a, C, K, V, A>>,
   at: usize,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<Presence<C::Ref<'a>>, DecodeError>
 where
-  C: Shape<Brina, A> + 'a,
-  K: Shape<Brina, A> + 'a,
-  V: Shape<Brina, A> + 'a,
-  C::Ref<'a>: Grow<'a, Brina, (K::Ref<'a>, V::Ref<'a>), A>,
+  C: Shape<Sheer, A> + 'a,
+  K: Shape<Sheer, A> + 'a,
+  V: Shape<Sheer, A> + 'a,
+  C::Ref<'a>: Grow<'a, Sheer, (K::Ref<'a>, V::Ref<'a>), A>,
 {
   close_presence_container::<C::Ref<'a>, (K::Ref<'a>, V::Ref<'a>), A>(came, at, cx)
 }
@@ -2274,13 +2274,13 @@ where
 pub fn close_presence_map_partial_ref<'a, C, K, V, A>(
   came: Presence<MapPartialRefSlot<'a, C, K, V, A>>,
   at: usize,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<Presence<C::PartialRefValue<'a>>, DecodeError>
 where
-  C: Shape<Brina, A> + 'a,
-  K: Shape<Brina, A> + 'a,
-  V: Shape<Brina, A> + 'a,
-  C::PartialRefValue<'a>: Grow<'a, Brina, (K::Ref<'a>, V::PartialRef<'a>), A>,
+  C: Shape<Sheer, A> + 'a,
+  K: Shape<Sheer, A> + 'a,
+  V: Shape<Sheer, A> + 'a,
+  C::PartialRefValue<'a>: Grow<'a, Sheer, (K::Ref<'a>, V::PartialRef<'a>), A>,
 {
   close_presence_container::<C::PartialRefValue<'a>, (K::Ref<'a>, V::PartialRef<'a>), A>(
     came, at, cx,
@@ -2292,7 +2292,7 @@ const fn missing(name: &'static str, at: usize) -> DecodeError {
 }
 
 #[inline]
-fn policy<A>(cx: &DecodeCx<'_, Brina, A>) -> DuplicateFieldPolicy {
+fn policy<A>(cx: &DecodeCx<'_, Sheer, A>) -> DuplicateFieldPolicy {
   cx.context().common().duplicates()
 }
 

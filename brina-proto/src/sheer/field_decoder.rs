@@ -19,7 +19,7 @@
 use core::marker::PhantomData;
 
 use super::{
-  Brina,
+  Sheer,
   field::cursor::{ChildCursor, OpenHandle, PartialChild, View, into_slot},
   stream::StreamIds,
 };
@@ -52,13 +52,13 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A, M> Value<'f, 'de, 'c, I, WORD
   }
 }
 
-impl<'de, I: Place, const WORDS: usize, A, M: Wire<Brina>> Value<'_, 'de, '_, I, WORDS, A, M> {
+impl<'de, I: Place, const WORDS: usize, A, M: Wire<Sheer>> Value<'_, 'de, '_, I, WORDS, A, M> {
   /// Reads one field into an independent target.
   ///
   /// This never merges a repeated field across records; under `ProtobufMerge`, a second record of
   /// a mergeable field returns `DuplicateField` unless you retain it with `decode_into`.
   #[inline]
-  pub fn decode<T: Decode<'de, Brina, M, A>>(self) -> Result<T, DecodeError> {
+  pub fn decode<T: Decode<'de, Sheer, M, A>>(self) -> Result<T, DecodeError> {
     let mut slot = None;
     self.decode_into(&mut slot)?;
     Ok(slot.expect("a consumed field has a value"))
@@ -74,20 +74,20 @@ impl<'de, I: Place, const WORDS: usize, A, M: Wire<Brina>> Value<'_, 'de, '_, I,
   /// of the same field can leave `slot` empty, because the earlier value is taken out before
   /// reading or merging.
   #[inline]
-  pub fn decode_into<T: Decode<'de, Brina, M, A>>(
+  pub fn decode_into<T: Decode<'de, Sheer, M, A>>(
     mut self,
     slot: &mut Option<T>,
   ) -> Result<(), DecodeError> {
     self.cursor.consume_value::<M, T>(
       slot,
-      <T as Decode<'de, Brina, M, A>>::SINGLE_BODY,
+      <T as Decode<'de, Sheer, M, A>>::SINGLE_BODY,
       T::decode,
       T::merge,
     )
   }
 }
 
-impl<I: Place, const WORDS: usize, A, M: Wire<Brina>> Value<'_, '_, '_, I, WORDS, A, M> {
+impl<I: Place, const WORDS: usize, A, M: Wire<Sheer>> Value<'_, '_, '_, I, WORDS, A, M> {
   /// Opens this message field as a child field decoder borrowing its parent
   /// cursor, context, and budget.
   ///
@@ -120,13 +120,13 @@ where
 }
 
 /// A single field read through its stored selector.
-pub struct PartialValue<'f, 'de, 'c, 's, I: Place, const WORDS: usize, A, M: Wire<Brina>> {
+pub struct PartialValue<'f, 'de, 'c, 's, I: Place, const WORDS: usize, A, M: Wire<Sheer>> {
   cursor: View<'f, 'de, 'c, I, WORDS, A>,
   want: Want<'s, M::Selector>,
   marker: PhantomData<fn() -> M>,
 }
 
-impl<'f, 'de, 'c, 's, I: Place, const WORDS: usize, A, M: Wire<Brina>>
+impl<'f, 'de, 'c, 's, I: Place, const WORDS: usize, A, M: Wire<Sheer>>
   PartialValue<'f, 'de, 'c, 's, I, WORDS, A, M>
 {
   #[inline]
@@ -143,7 +143,7 @@ impl<'f, 'de, 'c, 's, I: Place, const WORDS: usize, A, M: Wire<Brina>>
   }
 }
 
-impl<'de, I: Place, const WORDS: usize, A, M: Wire<Brina>>
+impl<'de, I: Place, const WORDS: usize, A, M: Wire<Sheer>>
   PartialValue<'_, 'de, '_, '_, I, WORDS, A, M>
 {
   /// Reads one selected field into an independent target.
@@ -151,7 +151,7 @@ impl<'de, I: Place, const WORDS: usize, A, M: Wire<Brina>>
   /// This never merges a repeated field across records; under `ProtobufMerge`, a second record of
   /// a mergeable field returns `DuplicateField` unless you retain it with `decode_into`.
   #[inline]
-  pub fn decode<T: PartialDecode<'de, Brina, M, A>>(self) -> Result<T, DecodeError> {
+  pub fn decode<T: PartialDecode<'de, Sheer, M, A>>(self) -> Result<T, DecodeError> {
     let mut slot = None;
     self.decode_into(&mut slot)?;
     Ok(slot.expect("a selected field has a value"))
@@ -163,7 +163,7 @@ impl<'de, I: Place, const WORDS: usize, A, M: Wire<Brina>>
   /// of the same field can leave `slot` empty, because the earlier value is taken out before
   /// reading or merging.
   #[inline]
-  pub fn decode_into<T: PartialDecode<'de, Brina, M, A>>(
+  pub fn decode_into<T: PartialDecode<'de, Sheer, M, A>>(
     mut self,
     slot: &mut Option<T>,
   ) -> Result<(), DecodeError> {
@@ -172,7 +172,7 @@ impl<'de, I: Place, const WORDS: usize, A, M: Wire<Brina>>
       .through(|part| {
         self.cursor.consume_value::<M, T>(
           slot,
-          <T as PartialDecode<'de, Brina, M, A>>::SINGLE_BODY,
+          <T as PartialDecode<'de, Sheer, M, A>>::SINGLE_BODY,
           |r, cx| T::partial_decode(r, part, cx),
           |old, r, cx| T::partial_merge(old, r, part, cx),
         )
@@ -181,7 +181,7 @@ impl<'de, I: Place, const WORDS: usize, A, M: Wire<Brina>>
   }
 }
 
-impl<I: Place, const WORDS: usize, A, M: Wire<Brina>> PartialValue<'_, '_, '_, '_, I, WORDS, A, M> {
+impl<I: Place, const WORDS: usize, A, M: Wire<Sheer>> PartialValue<'_, '_, '_, '_, I, WORDS, A, M> {
   /// Opens this selected message field as a child field decoder borrowing its
   /// parent cursor, context, budget, and child selection.
   ///
@@ -232,7 +232,7 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A, MC, M> List<'f, 'de, 'c, I, W
   }
 }
 
-impl<'de, I: Place, const WORDS: usize, A, MC: Wire<Brina>, M: Wire<Brina>>
+impl<'de, I: Place, const WORDS: usize, A, MC: Wire<Sheer>, M: Wire<Sheer>>
   List<'_, 'de, '_, I, WORDS, A, MC, M>
 {
   /// Accumulates into a caller-retained list representation.
@@ -242,8 +242,8 @@ impl<'de, I: Place, const WORDS: usize, A, MC: Wire<Brina>, M: Wire<Brina>>
   #[inline]
   pub fn decode_into<C, E>(mut self, slot: &mut Option<C>) -> Result<(), DecodeError>
   where
-    C: Decode<'de, Brina, MC, A> + GrowInPlace<'de, Brina, E, A>,
-    E: Decode<'de, Brina, M, A>,
+    C: Decode<'de, Sheer, MC, A> + GrowInPlace<'de, Sheer, E, A>,
+    E: Decode<'de, Sheer, M, A>,
   {
     let has_slot = slot.is_some();
     self.cursor.consume(
@@ -258,14 +258,14 @@ impl<'de, I: Place, const WORDS: usize, A, MC: Wire<Brina>, M: Wire<Brina>>
 }
 
 /// One selected packed list or stream element.
-pub struct PartialList<'f, 'de, 'c, 's, I: Place, const WORDS: usize, A, MC, M: Wire<Brina>> {
+pub struct PartialList<'f, 'de, 'c, 's, I: Place, const WORDS: usize, A, MC, M: Wire<Sheer>> {
   cursor: View<'f, 'de, 'c, I, WORDS, A>,
   ids: StreamIds,
   want: Want<'s, M::Selector>,
   marker: PhantomData<fn() -> MC>,
 }
 
-impl<'f, 'de, 'c, 's, I: Place, const WORDS: usize, A, MC, M: Wire<Brina>>
+impl<'f, 'de, 'c, 's, I: Place, const WORDS: usize, A, MC, M: Wire<Sheer>>
   PartialList<'f, 'de, 'c, 's, I, WORDS, A, MC, M>
 {
   #[inline]
@@ -287,7 +287,7 @@ impl<'f, 'de, 'c, 's, I: Place, const WORDS: usize, A, MC, M: Wire<Brina>>
   }
 }
 
-impl<'de, I: Place, const WORDS: usize, A, MC: Wire<Brina, Selector = M::Selector>, M: Wire<Brina>>
+impl<'de, I: Place, const WORDS: usize, A, MC: Wire<Sheer, Selector = M::Selector>, M: Wire<Sheer>>
   PartialList<'_, 'de, '_, '_, I, WORDS, A, MC, M>
 {
   /// Accumulates selected elements into a caller-retained representation.
@@ -297,8 +297,8 @@ impl<'de, I: Place, const WORDS: usize, A, MC: Wire<Brina, Selector = M::Selecto
   #[inline]
   pub fn decode_into<C, E>(mut self, slot: &mut Option<C>) -> Result<(), DecodeError>
   where
-    C: PartialDecode<'de, Brina, MC, A> + GrowInPlace<'de, Brina, E, A>,
-    E: PartialDecode<'de, Brina, M, A>,
+    C: PartialDecode<'de, Sheer, MC, A> + GrowInPlace<'de, Sheer, E, A>,
+    E: PartialDecode<'de, Sheer, M, A>,
   {
     let has_slot = slot.is_some();
     self.cursor.consume(
@@ -334,7 +334,7 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A, MC, KM, VM>
   }
 }
 
-impl<'de, I: Place, const WORDS: usize, A, MC: Wire<Brina>, KM: Wire<Brina>, VM: Wire<Brina>>
+impl<'de, I: Place, const WORDS: usize, A, MC: Wire<Sheer>, KM: Wire<Sheer>, VM: Wire<Sheer>>
   Map<'_, 'de, '_, I, WORDS, A, MC, KM, VM>
 {
   /// Accumulates entries without projecting keys.
@@ -344,9 +344,9 @@ impl<'de, I: Place, const WORDS: usize, A, MC: Wire<Brina>, KM: Wire<Brina>, VM:
   #[inline]
   pub fn decode_into<C, K, V>(mut self, slot: &mut Option<C>) -> Result<(), DecodeError>
   where
-    C: Decode<'de, Brina, MC, A> + GrowInPlace<'de, Brina, (K, V), A>,
-    K: Decode<'de, Brina, KM, A>,
-    V: Decode<'de, Brina, VM, A>,
+    C: Decode<'de, Sheer, MC, A> + GrowInPlace<'de, Sheer, (K, V), A>,
+    K: Decode<'de, Sheer, KM, A>,
+    V: Decode<'de, Sheer, VM, A>,
   {
     let has_slot = slot.is_some();
     self.cursor.consume(
@@ -361,14 +361,14 @@ impl<'de, I: Place, const WORDS: usize, A, MC: Wire<Brina>, KM: Wire<Brina>, VM:
 }
 
 /// One selected packed map or stream entry.
-pub struct PartialMap<'f, 'de, 'c, 's, I: Place, const WORDS: usize, A, MC, KM, VM: Wire<Brina>> {
+pub struct PartialMap<'f, 'de, 'c, 's, I: Place, const WORDS: usize, A, MC, KM, VM: Wire<Sheer>> {
   cursor: View<'f, 'de, 'c, I, WORDS, A>,
   ids: StreamIds,
   want: Want<'s, VM::Selector>,
   marker: PhantomData<fn() -> (MC, KM)>,
 }
 
-impl<'f, 'de, 'c, 's, I: Place, const WORDS: usize, A, MC, KM, VM: Wire<Brina>>
+impl<'f, 'de, 'c, 's, I: Place, const WORDS: usize, A, MC, KM, VM: Wire<Sheer>>
   PartialMap<'f, 'de, 'c, 's, I, WORDS, A, MC, KM, VM>
 {
   #[inline]
@@ -395,9 +395,9 @@ impl<
   I: Place,
   const WORDS: usize,
   A,
-  MC: Wire<Brina, Selector = VM::Selector>,
-  KM: Wire<Brina>,
-  VM: Wire<Brina>,
+  MC: Wire<Sheer, Selector = VM::Selector>,
+  KM: Wire<Sheer>,
+  VM: Wire<Sheer>,
 > PartialMap<'_, 'de, '_, '_, I, WORDS, A, MC, KM, VM>
 {
   /// Accumulates entries with whole keys and selected values.
@@ -407,9 +407,9 @@ impl<
   #[inline]
   pub fn decode_into<C, K, V>(mut self, slot: &mut Option<C>) -> Result<(), DecodeError>
   where
-    C: PartialDecode<'de, Brina, MC, A> + GrowInPlace<'de, Brina, (K, V), A>,
-    K: Decode<'de, Brina, KM, A>,
-    V: PartialDecode<'de, Brina, VM, A>,
+    C: PartialDecode<'de, Sheer, MC, A> + GrowInPlace<'de, Sheer, (K, V), A>,
+    K: Decode<'de, Sheer, KM, A>,
+    V: PartialDecode<'de, Sheer, VM, A>,
   {
     let has_slot = slot.is_some();
     self.cursor.consume(

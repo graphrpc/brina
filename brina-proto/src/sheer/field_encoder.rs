@@ -1,7 +1,7 @@
 //! Shared machinery for generated field encoders.
 
 use super::{
-  Brina, Context,
+  Context, Sheer,
   field::{self, Head},
   stream::{self, StreamIds},
 };
@@ -30,7 +30,7 @@ mod sealed {
 #[doc(hidden)]
 pub trait LengthMemory: sealed::LengthMemory {
   /// The first pass over one field.
-  fn sizes<'x>(&'x self, context: &'x Context) -> SizeCx<'x, Brina>;
+  fn sizes<'x>(&'x self, context: &'x Context) -> SizeCx<'x, Sheer>;
 }
 
 /// The caller names no allocator. It is the default one where there is a heap. Without one no length
@@ -42,7 +42,7 @@ pub struct Unnamed;
 impl sealed::LengthMemory for Unnamed {}
 impl LengthMemory for Unnamed {
   #[inline]
-  fn sizes<'x>(&'x self, context: &'x Context) -> SizeCx<'x, Brina> {
+  fn sizes<'x>(&'x self, context: &'x Context) -> SizeCx<'x, Sheer> {
     SizeCx::new(context)
   }
 }
@@ -50,7 +50,7 @@ impl LengthMemory for Unnamed {
 impl<A: Allocator> sealed::LengthMemory for &A {}
 impl<A: Allocator> LengthMemory for &A {
   #[inline]
-  fn sizes<'x>(&'x self, context: &'x Context) -> SizeCx<'x, Brina> {
+  fn sizes<'x>(&'x self, context: &'x Context) -> SizeCx<'x, Sheer> {
     SizeCx::new_in(context, *self)
   }
 }
@@ -76,8 +76,8 @@ impl<'c, S: Space, L: LengthMemory> FieldWriter<'c, S, L> {
   /// Writes one field.
   pub fn field<M, V>(&mut self, head: &Head, value: &V) -> Result<(), EncodeError>
   where
-    M: Wire<Brina>,
-    V: Source<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    V: Source<Sheer, M> + ?Sized,
   {
     let mut sizes = self.lengths.sizes(self.context);
     let expected = field::len::<M, _, _>(head, Some(value), &Whole, &mut sizes);
@@ -94,8 +94,8 @@ impl<'c, S: Space, L: LengthMemory> FieldWriter<'c, S, L> {
   /// Writes a list delivered as a stream.
   pub fn list<M, E, V>(&mut self, ids: &StreamIds, list: &V) -> Result<(), EncodeError>
   where
-    M: Wire<Brina>,
-    E: Source<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    E: Source<Sheer, M> + ?Sized,
     V: EachRef<E> + ?Sized,
   {
     let mut sizes = self.lengths.sizes(self.context);
@@ -119,10 +119,10 @@ impl<'c, S: Space, L: LengthMemory> FieldWriter<'c, S, L> {
   /// Writes a map delivered as a stream.
   pub fn map<KM, VM, K, V, C>(&mut self, ids: &StreamIds, map: &C) -> Result<(), EncodeError>
   where
-    KM: Wire<Brina> + KeyMarker,
-    VM: Wire<Brina>,
-    K: Source<Brina, KM>,
-    V: Source<Brina, VM>,
+    KM: Wire<Sheer> + KeyMarker,
+    VM: Wire<Sheer>,
+    K: Source<Sheer, KM>,
+    V: Source<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized,
   {
     let mut sizes = self.lengths.sizes(self.context);
@@ -152,8 +152,8 @@ impl<'c, S: Space, L: LengthMemory> FieldWriter<'c, S, L> {
     value: Presence<&V>,
   ) -> Result<(), EncodeError>
   where
-    M: Wire<Brina>,
-    V: Source<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    V: Source<Sheer, M> + ?Sized,
   {
     const {
       assert!(
@@ -178,8 +178,8 @@ impl<'c, S: Space, L: LengthMemory> FieldWriter<'c, S, L> {
     list: Presence<&V>,
   ) -> Result<(), EncodeError>
   where
-    M: Wire<Brina>,
-    E: Source<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    E: Source<Sheer, M> + ?Sized,
     V: EachRef<E> + ?Sized,
   {
     match list {
@@ -199,10 +199,10 @@ impl<'c, S: Space, L: LengthMemory> FieldWriter<'c, S, L> {
     map: Presence<&C>,
   ) -> Result<(), EncodeError>
   where
-    KM: Wire<Brina> + KeyMarker,
-    VM: Wire<Brina>,
-    K: Source<Brina, KM>,
-    V: Source<Brina, VM>,
+    KM: Wire<Sheer> + KeyMarker,
+    VM: Wire<Sheer>,
+    K: Source<Sheer, KM>,
+    V: Source<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized,
   {
     match map {
@@ -222,8 +222,8 @@ impl<'c, S: Space, L: LengthMemory> FieldWriter<'c, S, L> {
     want: Want<'_, M::Selector>,
   ) -> Result<(), EncodeError>
   where
-    M: Wire<Brina>,
-    V: PartialEncode<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    V: PartialEncode<Sheer, M> + ?Sized,
   {
     if matches!(want, Want::None) {
       return Ok(());
@@ -249,8 +249,8 @@ impl<'c, S: Space, L: LengthMemory> FieldWriter<'c, S, L> {
     want: Want<'_, M::Selector>,
   ) -> Result<(), EncodeError>
   where
-    M: Wire<Brina>,
-    E: PartialEncode<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    E: PartialEncode<Sheer, M> + ?Sized,
     V: EachRef<E> + ?Sized,
   {
     if matches!(want, Want::None) {
@@ -285,10 +285,10 @@ impl<'c, S: Space, L: LengthMemory> FieldWriter<'c, S, L> {
     want: Want<'_, VM::Selector>,
   ) -> Result<(), EncodeError>
   where
-    KM: Wire<Brina> + KeyMarker,
-    VM: Wire<Brina>,
-    K: Source<Brina, KM>,
-    V: PartialEncode<Brina, VM>,
+    KM: Wire<Sheer> + KeyMarker,
+    VM: Wire<Sheer>,
+    K: Source<Sheer, KM>,
+    V: PartialEncode<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized,
   {
     if matches!(want, Want::None) {
@@ -326,8 +326,8 @@ impl<'c, S: Space, L: LengthMemory> FieldWriter<'c, S, L> {
     want: Want<'_, M::Selector>,
   ) -> Result<(), EncodeError>
   where
-    M: Wire<Brina>,
-    V: PartialEncode<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    V: PartialEncode<Sheer, M> + ?Sized,
   {
     const {
       assert!(
@@ -356,8 +356,8 @@ impl<'c, S: Space, L: LengthMemory> FieldWriter<'c, S, L> {
     want: Want<'_, M::Selector>,
   ) -> Result<(), EncodeError>
   where
-    M: Wire<Brina>,
-    E: PartialEncode<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    E: PartialEncode<Sheer, M> + ?Sized,
     V: EachRef<E> + ?Sized,
   {
     if matches!(want, Want::None) {
@@ -381,10 +381,10 @@ impl<'c, S: Space, L: LengthMemory> FieldWriter<'c, S, L> {
     want: Want<'_, VM::Selector>,
   ) -> Result<(), EncodeError>
   where
-    KM: Wire<Brina> + KeyMarker,
-    VM: Wire<Brina>,
-    K: Source<Brina, KM>,
-    V: PartialEncode<Brina, VM>,
+    KM: Wire<Sheer> + KeyMarker,
+    VM: Wire<Sheer>,
+    K: Source<Sheer, KM>,
+    V: PartialEncode<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized,
   {
     if matches!(want, Want::None) {
@@ -405,15 +405,15 @@ impl<'c, S: Space, L: LengthMemory> FieldWriter<'c, S, L> {
   }
 }
 
-impl<S: Space, L: LengthMemory> crate::brina::fetch::Writer for FieldWriter<'_, S, L> {
-  fn field<M: Wire<Brina>, V: Source<Brina, M> + ?Sized>(
+impl<S: Space, L: LengthMemory> crate::sheer::fetch::Writer for FieldWriter<'_, S, L> {
+  fn field<M: Wire<Sheer>, V: Source<Sheer, M> + ?Sized>(
     &mut self,
     head: &Head,
     value: &V,
   ) -> Result<(), EncodeError> {
     FieldWriter::field::<M, V>(self, head, value)
   }
-  fn list<M: Wire<Brina>, E: Source<Brina, M> + ?Sized, V: EachRef<E> + ?Sized>(
+  fn list<M: Wire<Sheer>, E: Source<Sheer, M> + ?Sized, V: EachRef<E> + ?Sized>(
     &mut self,
     ids: &StreamIds,
     value: &V,
@@ -421,10 +421,10 @@ impl<S: Space, L: LengthMemory> crate::brina::fetch::Writer for FieldWriter<'_, 
     FieldWriter::list::<M, E, V>(self, ids, value)
   }
   fn map<
-    KM: Wire<Brina> + KeyMarker,
-    VM: Wire<Brina>,
-    K: Source<Brina, KM>,
-    V: Source<Brina, VM>,
+    KM: Wire<Sheer> + KeyMarker,
+    VM: Wire<Sheer>,
+    K: Source<Sheer, KM>,
+    V: Source<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized,
   >(
     &mut self,
@@ -433,7 +433,7 @@ impl<S: Space, L: LengthMemory> crate::brina::fetch::Writer for FieldWriter<'_, 
   ) -> Result<(), EncodeError> {
     FieldWriter::map::<KM, VM, K, V, C>(self, ids, value)
   }
-  fn presence_field<M: Wire<Brina>, V: Source<Brina, M> + ?Sized>(
+  fn presence_field<M: Wire<Sheer>, V: Source<Sheer, M> + ?Sized>(
     &mut self,
     head: &Head,
     null: &Head,
@@ -441,7 +441,7 @@ impl<S: Space, L: LengthMemory> crate::brina::fetch::Writer for FieldWriter<'_, 
   ) -> Result<(), EncodeError> {
     FieldWriter::presence_field::<M, V>(self, head, null, value)
   }
-  fn presence_list<M: Wire<Brina>, E: Source<Brina, M> + ?Sized, V: EachRef<E> + ?Sized>(
+  fn presence_list<M: Wire<Sheer>, E: Source<Sheer, M> + ?Sized, V: EachRef<E> + ?Sized>(
     &mut self,
     ids: &StreamIds,
     null: &Head,
@@ -450,10 +450,10 @@ impl<S: Space, L: LengthMemory> crate::brina::fetch::Writer for FieldWriter<'_, 
     FieldWriter::presence_list::<M, E, V>(self, ids, null, value)
   }
   fn presence_map<
-    KM: Wire<Brina> + KeyMarker,
-    VM: Wire<Brina>,
-    K: Source<Brina, KM>,
-    V: Source<Brina, VM>,
+    KM: Wire<Sheer> + KeyMarker,
+    VM: Wire<Sheer>,
+    K: Source<Sheer, KM>,
+    V: Source<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized,
   >(
     &mut self,
@@ -463,7 +463,7 @@ impl<S: Space, L: LengthMemory> crate::brina::fetch::Writer for FieldWriter<'_, 
   ) -> Result<(), EncodeError> {
     FieldWriter::presence_map::<KM, VM, K, V, C>(self, ids, null, value)
   }
-  fn selected_field<M: Wire<Brina>, V: PartialEncode<Brina, M> + ?Sized>(
+  fn selected_field<M: Wire<Sheer>, V: PartialEncode<Sheer, M> + ?Sized>(
     &mut self,
     head: &Head,
     value: &V,
@@ -471,7 +471,7 @@ impl<S: Space, L: LengthMemory> crate::brina::fetch::Writer for FieldWriter<'_, 
   ) -> Result<(), EncodeError> {
     FieldWriter::selected_field::<M, V>(self, head, value, want)
   }
-  fn selected_list<M: Wire<Brina>, E: PartialEncode<Brina, M> + ?Sized, V: EachRef<E> + ?Sized>(
+  fn selected_list<M: Wire<Sheer>, E: PartialEncode<Sheer, M> + ?Sized, V: EachRef<E> + ?Sized>(
     &mut self,
     ids: &StreamIds,
     value: &V,
@@ -480,10 +480,10 @@ impl<S: Space, L: LengthMemory> crate::brina::fetch::Writer for FieldWriter<'_, 
     FieldWriter::selected_list::<M, E, V>(self, ids, value, want)
   }
   fn selected_map<
-    KM: Wire<Brina> + KeyMarker,
-    VM: Wire<Brina>,
-    K: Source<Brina, KM>,
-    V: PartialEncode<Brina, VM>,
+    KM: Wire<Sheer> + KeyMarker,
+    VM: Wire<Sheer>,
+    K: Source<Sheer, KM>,
+    V: PartialEncode<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized,
   >(
     &mut self,
@@ -493,7 +493,7 @@ impl<S: Space, L: LengthMemory> crate::brina::fetch::Writer for FieldWriter<'_, 
   ) -> Result<(), EncodeError> {
     FieldWriter::selected_map::<KM, VM, K, V, C>(self, ids, value, want)
   }
-  fn selected_presence_field<M: Wire<Brina>, V: PartialEncode<Brina, M> + ?Sized>(
+  fn selected_presence_field<M: Wire<Sheer>, V: PartialEncode<Sheer, M> + ?Sized>(
     &mut self,
     head: &Head,
     null: &Head,
@@ -503,8 +503,8 @@ impl<S: Space, L: LengthMemory> crate::brina::fetch::Writer for FieldWriter<'_, 
     FieldWriter::selected_presence_field::<M, V>(self, head, null, value, want)
   }
   fn selected_presence_list<
-    M: Wire<Brina>,
-    E: PartialEncode<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    E: PartialEncode<Sheer, M> + ?Sized,
     V: EachRef<E> + ?Sized,
   >(
     &mut self,
@@ -516,10 +516,10 @@ impl<S: Space, L: LengthMemory> crate::brina::fetch::Writer for FieldWriter<'_, 
     FieldWriter::selected_presence_list::<M, E, V>(self, ids, null, value, want)
   }
   fn selected_presence_map<
-    KM: Wire<Brina> + KeyMarker,
-    VM: Wire<Brina>,
-    K: Source<Brina, KM>,
-    V: PartialEncode<Brina, VM>,
+    KM: Wire<Sheer> + KeyMarker,
+    VM: Wire<Sheer>,
+    K: Source<Sheer, KM>,
+    V: PartialEncode<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized,
   >(
     &mut self,
@@ -562,9 +562,9 @@ impl<K, V, C: EachEntry<K, V> + ?Sized> EachEntry<K, V> for CountedEntries<'_, C
 mod tests {
   use super::*;
   use crate::{
-    brina::{Out, SingleOf},
     codec::Encode,
     marker::{NullMarker, StringMarker},
+    sheer::{Out, SingleOf},
   };
 
   type U32Marker = SingleOf<u32>;
@@ -620,14 +620,14 @@ mod tests {
     type Selector = ();
     type Null = crate::shape::Never;
   }
-  impl Encode<Brina, U32Marker> for AbsentVal {
+  impl Encode<Sheer, U32Marker> for AbsentVal {
     fn present(&self) -> bool {
       false
     }
-    fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+    fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
       panic!("absent was measured")
     }
-    fn encode(&self, _: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+    fn encode(&self, _: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
       panic!("absent was written")
     }
   }
@@ -793,19 +793,19 @@ mod tests {
       type Null = crate::shape::Never;
     }
 
-    impl crate::codec::Encode<Brina, U32Marker> for RecordingKey<'_> {
-      fn encoded_len(&self, cx: &mut crate::context::SizeCx<'_, Brina>) -> usize {
+    impl crate::codec::Encode<Sheer, U32Marker> for RecordingKey<'_> {
+      fn encoded_len(&self, cx: &mut crate::context::SizeCx<'_, Sheer>) -> usize {
         self.sized.set(Some(cx.projects()));
-        <u32 as crate::codec::Encode<Brina, U32Marker>>::encoded_len(&self.value, cx)
+        <u32 as crate::codec::Encode<Sheer, U32Marker>>::encoded_len(&self.value, cx)
       }
 
       fn encode(
         &self,
-        out: &mut crate::brina::Out<'_>,
-        cx: &mut crate::context::WriteCx<'_, Brina>,
+        out: &mut crate::sheer::Out<'_>,
+        cx: &mut crate::context::WriteCx<'_, Sheer>,
       ) -> Result<(), EncodeError> {
         self.written.set(Some(cx.projects()));
-        <u32 as crate::codec::Encode<Brina, U32Marker>>::encode(&self.value, out, cx)
+        <u32 as crate::codec::Encode<Sheer, U32Marker>>::encode(&self.value, out, cx)
       }
     }
 

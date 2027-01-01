@@ -6,8 +6,8 @@
 
 use crate::{
   alloc::Allocator,
-  brina::Out,
   error::{EncodeError, NoRoom},
+  sheer::Out,
   window::{Origin, Tail},
 };
 use core::mem::MaybeUninit;
