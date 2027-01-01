@@ -253,7 +253,7 @@ fn a_substituted_value_is_read() {
     }
   ))
   .expect("an item");
-  let ItemModel::Message(message) = brina_grammar::parse(&input).expect("accepted") else {
+  let ItemModel::Message(message) = brina_grammar::words(&input).expect("accepted") else {
     panic!("not a message");
   };
   assert_eq!(field(message.fields()[0].model()), "3 _");
@@ -452,7 +452,13 @@ fn the_names_that_an_item_takes() {
       "LazyPartialUserJsonRef",
       "UserSelector",
       "UserIndex",
+      "UserRetain",
       "UserEncoder",
+      "UserDecoder",
+      "UserField",
+      "PartialUserEncoder",
+      "PartialUserDecoder",
+      "PartialUserField",
     ]
   );
   assert_eq!(
@@ -460,9 +466,15 @@ fn the_names_that_an_item_takes() {
     generated_names(Named::new(ItemKind::Message, "User"))
   );
   let interface = generated_names(Named::new(ItemKind::Interface, "Node"));
-  assert_eq!(interface.len(), 28);
+  assert_eq!(interface.len(), 40);
   for name in [
     "Node",
+    "NodeRetain",
+    "NodeDecoder",
+    "NodeField",
+    "PartialNodeEncoder",
+    "PartialNodeDecoder",
+    "PartialNodeField",
     "NodeDispatch",
     "PartialNodeDispatch",
     "NodeDispatchRef",
@@ -478,16 +490,25 @@ fn the_names_that_an_item_takes() {
 }
 
 #[test]
-fn a_type_that_borrows_takes_four_names() {
+fn a_type_that_borrows_takes_its_companion_names() {
   let event = Named::new(ItemKind::Message, "Event").borrowing();
   assert_eq!(
     generated_names(event),
-    ["Event", "EventSelector", "EventIndex", "EventEncoder"]
+    [
+      "Event",
+      "EventSelector",
+      "EventIndex",
+      "EventRetain",
+      "EventEncoder",
+      "EventDecoder",
+      "EventField",
+    ]
   );
   assert_eq!(
     name_clash([event, Named::new(ItemKind::Message, "EventRef")]),
     None
   );
+  assert!(name_clash([event, Named::new(ItemKind::Message, "EventRetain")]).is_some());
 }
 
 /// The `borrows`, `unreadable` and `lent` of the message or union that `src` is, the two spans as
@@ -533,6 +554,8 @@ fn read_as(words: &str, ty: &str, lent: &[&str]) {
 fn what_an_input_can_lend() {
   read_as("", "&'a str", &["a"]);
   read_as(", bytes", "&'a [u8]", &["a"]);
+  read_as(", bytes", "Option<&'a [u8]>", &["a"]);
+  read_as(", list(bytes)", "Option<Vec<&'a [u8]>>", &["a"]);
   read_as("", "Address<'a>", &["a"]);
   read_as("", "Box<&'a str>", &["a"]);
   read_as("", "Cow<'a, str>", &[]);
@@ -861,6 +884,28 @@ fn a_tag_with_a_suffix_is_read() {
     first_field("struct S { #[brina(tag = 5u8)] a: u32 }"),
     "5 _"
   );
+  assert_eq!(
+    first_field("struct S { #[brina(tag = 5_usize)] a: u32 }"),
+    "5 _"
+  );
+  let ItemModel::Message(msg) =
+    model("#[brina(reserved(3u32, 7_u16, 9isize))] struct S { #[brina(tag = 1u64)] a: u32 }")
+  else {
+    panic!("not a message");
+  };
+  let reserved: Vec<u32> = msg
+    .options()
+    .reserved()
+    .iter()
+    .map(|n| *n.value())
+    .collect();
+  assert_eq!(reserved, [3, 7, 9]);
+  let ItemModel::Enum(en) = model(
+    "#[brina(repr = i32)] enum E { #[brina(number = -3i32)] Neg, #[brina(number = 4_i128)] Pos }",
+  ) else {
+    panic!("not an enum");
+  };
+  assert_eq!(en.values().len(), 2);
 }
 
 #[test]

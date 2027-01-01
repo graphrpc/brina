@@ -3,7 +3,7 @@
 // Each file is a crate of its own, and uses a part of this.
 #![allow(dead_code)]
 
-use brina_grammar::{FieldModel, Inside, ItemModel, KeptField, Layer, parse};
+use brina_grammar::{FieldModel, Inside, ItemModel, KeptField, Layer, words};
 use proc_macro2::{Group, TokenStream, TokenTree};
 use quote::ToTokens;
 use syn::DeriveInput;
@@ -33,7 +33,7 @@ fn never_panics(src: &str) {
   let tokens: TokenStream = syn::parse_str(src).expect("tokens");
   for variant in omissions(&tokens) {
     if let Ok(input) = syn::parse2::<DeriveInput>(variant) {
-      let _ = parse(&input);
+      let _ = words(&input);
     }
   }
 }
@@ -41,7 +41,7 @@ fn never_panics(src: &str) {
 pub fn parse_src(src: &str) -> syn::Result<ItemModel> {
   never_panics(src);
   let input: DeriveInput = syn::parse_str(src).unwrap_or_else(|error| panic!("{src}: {error}"));
-  parse(&input)
+  words(&input)
 }
 
 pub fn model(src: &str) -> ItemModel {
