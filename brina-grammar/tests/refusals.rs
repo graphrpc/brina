@@ -31,7 +31,7 @@ fn row_01_unknown_word() {
 fn row_02_bare_name() {
   check(
     &one("tag = 1, «name» = \"a\"", "u32"),
-    &["brina has no `name`. A name in JSON is `json(name = \"..\")`"],
+    &["sheer has no `name`. A name in JSON is `json(name = \"..\")`"],
   );
 }
 
@@ -448,7 +448,7 @@ fn row_26_an_element_that_is_a_type_parameter() {
 fn row_27_json_without_the_flavor() {
   check(
     &one("tag = 1, «json»(name = \"x\")", "u32"),
-    &["this type has no json flavor. Write `flavors(brina, json)`"],
+    &["this type has no json flavor. Write `flavors(sheer, json)`"],
   );
 }
 
@@ -530,7 +530,7 @@ fn row_29_a_word_with_the_wrong_value() {
   );
   for words in ["«json»()", "«json»(3)"] {
     check(
-      &format!("#[brina(flavors(brina, json))] struct S {{ #[brina(tag = 1, {words})] a: u32 }}"),
+      &format!("#[brina(flavors(sheer, json))] struct S {{ #[brina(tag = 1, {words})] a: u32 }}"),
       &["`json` takes words in parentheses: `json(..)`"],
     );
   }
@@ -797,10 +797,10 @@ fn row_42_a_word_that_the_form_does_not_take() {
 
 #[test]
 fn row_43_flavors() {
-  let text = "the flavors are `brina` and `json`";
+  let text = "the flavors are `sheer` and `json`";
   check("#[brina(flavors(«xml»))] struct S {}", &[text]);
   check("#[brina(«flavors»())] struct S {}", &[text]);
-  check("#[brina(flavors(brina, «brina»))] struct S {}", &[text]);
+  check("#[brina(flavors(sheer, «sheer»))] struct S {}", &[text]);
 }
 
 #[test]
@@ -911,7 +911,7 @@ fn asked(options: &TypeOptions<usize>, items: &[Numbered<usize>]) -> Vec<(usize,
 #[test]
 fn rows_34_and_35_from_a_schema() {
   let repr = word("repr", 9, Value::Text(Spanned::new("u8".to_owned(), 10)));
-  let options = options(ItemKind::Enum, Flavors::BRINA, &[repr]);
+  let options = options(ItemKind::Enum, Flavors::SHEER, &[repr]);
   let items = [
     filed("Low", 1, 1),
     filed("High", 1, 2),
@@ -1007,7 +1007,7 @@ fn row_58_some_with_a_number_and_some_without() {
 
 #[test]
 fn row_69_a_number_that_a_compiler_adds_out_of_range() {
-  let message = options(ItemKind::Message, Flavors::BRINA, &[]);
+  let message = options(ItemKind::Message, Flavors::SHEER, &[]);
   let fields = [filed("a", 0, 1), filed("b", 536_870_912, 2)];
   assert_eq!(
     asked(&message, &fields),
@@ -1016,7 +1016,7 @@ fn row_69_a_number_that_a_compiler_adds_out_of_range() {
       (2, "a tag runs from 1 to 536870911".to_owned()),
     ]
   );
-  let union = options(ItemKind::Union, Flavors::BRINA, &[]);
+  let union = options(ItemKind::Union, Flavors::SHEER, &[]);
   let members = [filed("A", 0, 3), filed("B", 4_294_967_296, 4)];
   assert_eq!(
     asked(&union, &members),
@@ -1101,7 +1101,7 @@ fn row_59_in_a_schema() {
 
 #[test]
 fn row_69_the_tags_of_arguments() {
-  let plain = options(ItemKind::Message, Flavors::BRINA, &[]);
+  let plain = options(ItemKind::Message, Flavors::SHEER, &[]);
   assert_eq!(
     asked(&plain, &[filed("first", 1, 1), filed("after", 1, 2)]),
     [(2, "tag 1 belongs to the field `first`".to_owned())]
@@ -1109,7 +1109,7 @@ fn row_69_the_tags_of_arguments() {
   let listed = Value::Integers(vec![Spanned::new(3, 4)]);
   let reserving = options(
     ItemKind::Message,
-    Flavors::BRINA,
+    Flavors::SHEER,
     &[word("reserved", 9, listed)],
   );
   assert_eq!(
@@ -1120,13 +1120,13 @@ fn row_69_the_tags_of_arguments() {
 
 #[test]
 fn row_43_nothing_else_after_refused_flavors() {
-  let text = "the flavors are `brina` and `json`";
+  let text = "the flavors are `sheer` and `json`";
   check(
     "#[brina(flavors(«xml»))] struct S { a: u32, b: u32 }",
     &[text],
   );
   check(
-    "#[brina(flavors(brina, «xml»))] struct S { #[brina(json(name = \"a\"))] a: u32 }",
+    "#[brina(flavors(sheer, «xml»))] struct S { #[brina(json(name = \"a\"))] a: u32 }",
     &[text],
   );
 }

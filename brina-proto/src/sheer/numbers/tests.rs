@@ -6,14 +6,14 @@ extern crate std;
 
 use super::*;
 use crate::{
-  brina::{
-    Context,
-    encoding::{Fixed32, Varint},
-  },
   error::DecodeErrorKind::{
     LengthMismatch, NonZeroNullSlot, OverlongVarint, UnexpectedNullElement,
   },
   marker::{NullMarker, ScalarMarker},
+  sheer::{
+    Context,
+    encoding::{Fixed32, Varint},
+  },
   testing::{Refusal, read, read_within, written, written_part},
 };
 
@@ -108,18 +108,18 @@ impl<const EVERY: bool> Number for Counted<EVERY> {
   }
 }
 
-impl<'de, const EVERY: bool> Decode<'de, Brina, Fixed> for Counted<EVERY> {
-  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+impl<'de, const EVERY: bool> Decode<'de, Sheer, Fixed> for Counted<EVERY> {
+  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     DECODED.set(DECODED.get() + 1);
-    <u32 as Decode<'de, Brina, Fixed>>::decode(r, cx).map(Self)
+    <u32 as Decode<'de, Sheer, Fixed>>::decode(r, cx).map(Self)
   }
 }
 
 /// What a view of the list says, and how many numbers were decoded for it.
 fn decoded<'a, M, E>(bytes: &'a [u8]) -> (Result<Numbers<'a, E>, Refusal>, usize)
 where
-  M: Wire<Brina>,
-  E: Decode<'a, Brina, M> + NumberItem,
+  M: Wire<Sheer>,
+  E: Decode<'a, Sheer, M> + NumberItem,
 {
   DECODED.set(0);
   let view = read::<ListMarker<M>, Numbers<'a, E>>(bytes);
@@ -187,10 +187,10 @@ fn a_view_that_looks_at_the_nulls_alone() {
 fn a_view_of_a_type_that_has_no_null() {
   let context = Context::default();
   let bytes = [0x0a, 0x05, 0x01, 7, 0, 0, 0, 0, 0, 0, 0];
-  let view = <Numbers<'_, u32> as ReadList<'_, Brina, NullMarker<Fixed>, u32>>::read(
+  let view = <Numbers<'_, u32> as ReadList<'_, Sheer, NullMarker<Fixed>, u32>>::read(
     &mut Reader::new(&bytes),
     |_, _| Ok(None),
-    <u32 as Decode<'_, Brina, Fixed>>::decode,
+    <u32 as Decode<'_, Sheer, Fixed>>::decode,
     &mut DecodeCx::new(&context),
   );
   let refused = view.err().map(|error| (error.kind(), error.offset()));
@@ -202,10 +202,10 @@ fn a_view_of_a_type_that_has_no_null() {
 #[test]
 fn joining_collected_views_credits_second_views_storage() {
   use crate::{
-    brina::{Record, encoding::Fixed8},
     context::Common,
     error::DecodeErrorKind::MemoryLimit,
     limits::Limits,
+    sheer::{Record, encoding::Fixed8},
   };
 
   let record = Record::new(&[], 0, 0, false);
@@ -214,18 +214,18 @@ fn joining_collected_views_credits_second_views_storage() {
   let mut cx = DecodeCx::new(&context);
 
   let mut first =
-    <Numbers<'_, u8> as Grow<'_, Brina, u8>>::begin(1_u8, 0, record, &mut cx).unwrap();
+    <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::begin(1_u8, 0, record, &mut cx).unwrap();
   for item in [2_u8, 3, 4] {
-    <Numbers<'_, u8> as Grow<'_, Brina, u8>>::grow(&mut first, item, 0, record, &mut cx).unwrap();
+    <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::grow(&mut first, item, 0, record, &mut cx).unwrap();
   }
   let mut second =
-    <Numbers<'_, u8> as Grow<'_, Brina, u8>>::begin(5_u8, 0, record, &mut cx).unwrap();
+    <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::begin(5_u8, 0, record, &mut cx).unwrap();
   for item in [6_u8, 7, 8] {
-    <Numbers<'_, u8> as Grow<'_, Brina, u8>>::grow(&mut second, item, 0, record, &mut cx).unwrap();
+    <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::grow(&mut second, item, 0, record, &mut cx).unwrap();
   }
-  let second = <Numbers<'_, u8> as Grow<'_, Brina, u8>>::close(second, 0, &mut cx).unwrap();
-  <Numbers<'_, u8> as Grow<'_, Brina, u8>>::join(&mut first, second, 0, record, &mut cx).unwrap();
-  let combined = <Numbers<'_, u8> as Grow<'_, Brina, u8>>::close(first, 0, &mut cx).unwrap();
+  let second = <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::close(second, 0, &mut cx).unwrap();
+  <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::join(&mut first, second, 0, record, &mut cx).unwrap();
+  let combined = <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::close(first, 0, &mut cx).unwrap();
   assert_eq!(combined.to_vec().unwrap(), [1, 2, 3, 4, 5, 6, 7, 8]);
 
   // Packed view of 2 bytes (unpaid) joined with collected view of 4 bytes (4 bytes already paid).
@@ -237,15 +237,15 @@ fn joining_collected_views_credits_second_views_storage() {
     .with_common(Common::default().with_limits(Limits::DEFAULT.with_element_memory(6)));
   let mut cx = DecodeCx::new(&exact);
   let mut collected =
-    <Numbers<'_, u8> as Grow<'_, Brina, u8>>::begin(3_u8, 0, record, &mut cx).unwrap();
+    <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::begin(3_u8, 0, record, &mut cx).unwrap();
   for item in [4_u8, 5, 6] {
-    <Numbers<'_, u8> as Grow<'_, Brina, u8>>::grow(&mut collected, item, 0, record, &mut cx)
+    <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::grow(&mut collected, item, 0, record, &mut cx)
       .unwrap();
   }
-  let collected = <Numbers<'_, u8> as Grow<'_, Brina, u8>>::close(collected, 0, &mut cx).unwrap();
+  let collected = <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::close(collected, 0, &mut cx).unwrap();
   let mut packed_growing =
-    <Numbers<'_, u8> as Grow<'_, Brina, u8>>::resume(packed.clone(), 0, &mut cx).unwrap();
-  <Numbers<'_, u8> as Grow<'_, Brina, u8>>::join(
+    <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::resume(packed.clone(), 0, &mut cx).unwrap();
+  <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::join(
     &mut packed_growing,
     collected,
     0,
@@ -254,22 +254,22 @@ fn joining_collected_views_credits_second_views_storage() {
   )
   .unwrap();
   let combined =
-    <Numbers<'_, u8> as Grow<'_, Brina, u8>>::close(packed_growing, 0, &mut cx).unwrap();
+    <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::close(packed_growing, 0, &mut cx).unwrap();
   assert_eq!(combined.to_vec().unwrap(), [1, 2, 3, 4, 5, 6]);
 
   let short = Context::default()
     .with_common(Common::default().with_limits(Limits::DEFAULT.with_element_memory(5)));
   let mut cx = DecodeCx::new(&short);
   let mut collected =
-    <Numbers<'_, u8> as Grow<'_, Brina, u8>>::begin(3_u8, 0, record, &mut cx).unwrap();
+    <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::begin(3_u8, 0, record, &mut cx).unwrap();
   for item in [4_u8, 5, 6] {
-    <Numbers<'_, u8> as Grow<'_, Brina, u8>>::grow(&mut collected, item, 0, record, &mut cx)
+    <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::grow(&mut collected, item, 0, record, &mut cx)
       .unwrap();
   }
-  let collected = <Numbers<'_, u8> as Grow<'_, Brina, u8>>::close(collected, 0, &mut cx).unwrap();
+  let collected = <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::close(collected, 0, &mut cx).unwrap();
   let mut packed_growing =
-    <Numbers<'_, u8> as Grow<'_, Brina, u8>>::resume(packed, 11, &mut cx).unwrap();
-  let refused = <Numbers<'_, u8> as Grow<'_, Brina, u8>>::join(
+    <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::resume(packed, 11, &mut cx).unwrap();
+  let refused = <Numbers<'_, u8> as Grow<'_, Sheer, u8>>::join(
     &mut packed_growing,
     collected,
     11,

@@ -13,7 +13,7 @@ use core::fmt::Debug;
 use brina_family::{
   comment::CommentSelector, node_selector::NodeSelector, thread::ThreadSelector, user::UserSelector,
 };
-use brina_proto::brina::{
+use brina_proto::sheer::{
   Context,
   selector::{self, ReadSelector},
 };

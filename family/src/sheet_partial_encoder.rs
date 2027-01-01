@@ -3,15 +3,15 @@ use super::{Sheet, SheetSelector};
 use crate::{NonNull, Scope};
 use brina_proto::{
   alloc::{Allocator, Global},
-  brina::{
-    Brina, Context, SingleOf,
-    fetch::{self, Join, More, Nil, Runs, SelectedField, SelectedStream, Writes},
-    field_encoder::{FieldWriter, LengthMemory, Place, Space, Unnamed},
-  },
   codec::{EachRef, PartialEncode},
   error::EncodeError,
   selector::Want,
   shape::EncodeParam,
+  sheer::{
+    Context, Sheer, SingleOf,
+    fetch::{self, Join, More, Nil, Runs, SelectedField, SelectedStream, Writes},
+    field_encoder::{FieldWriter, LengthMemory, Place, Space, Unnamed},
+  },
 };
 use core::{future::Future, marker::PhantomData};
 
@@ -33,7 +33,7 @@ type FirstMarker<T> = SingleOf<NonNull<T>>;
 pub struct PartialSheetEncoder<
   's,
   'c,
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   S: Space,
   L: LengthMemory = Unnamed,
   B: Allocator + Clone = Global,
@@ -48,7 +48,7 @@ pub struct PartialSheetEncoder<
   pending: P,
   marker: PhantomData<fn() -> T>,
 }
-impl<T: EncodeParam<Scope, Brina>> Sheet<T> {
+impl<T: EncodeParam<Scope, Sheer>> Sheet<T> {
   /// Opens a place for selected fields, using the default length-cache allocator.
   pub fn partial_encoder<'s, 'c, P: Place, B: Allocator + Clone>(
     place: P,
@@ -63,7 +63,7 @@ impl<T: EncodeParam<Scope, Brina>> Sheet<T> {
     }
   }
 }
-impl<T: EncodeParam<Scope, Brina>, C: Allocator> Sheet<T, C> {
+impl<T: EncodeParam<Scope, Sheer>, C: Allocator> Sheet<T, C> {
   /// Opens a place for selected fields, using the caller's length-cache allocator.
   pub fn partial_encoder_in<'s, 'c, P: Place, A: Allocator, B: Allocator + Clone>(
     place: P,
@@ -82,7 +82,7 @@ impl<T: EncodeParam<Scope, Brina>, C: Allocator> Sheet<T, C> {
 impl<
   's,
   'c,
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   S: Space,
   L: LengthMemory,
   B: Allocator + Clone,
@@ -93,7 +93,7 @@ impl<
 > PartialSheetEncoder<'s, 'c, T, S, L, B, false, M, F, D, P>
 {
   /// Writes the selected packed items.
-  pub fn encode_items<V: PartialEncode<Brina, SingleOf<Vec<T>>>>(
+  pub fn encode_items<V: PartialEncode<Sheer, SingleOf<Vec<T>>>>(
     mut self,
     value: V,
   ) -> Result<PartialSheetEncoder<'s, 'c, T, S, L, B, true, M, F, D, P>, EncodeError> {
@@ -112,7 +112,7 @@ impl<
   /// Queues the selected packed items, or drops an unselected future.
   #[allow(clippy::type_complexity)]
   pub fn fetch_items<
-    V: PartialEncode<Brina, ItemsMarker<T>>,
+    V: PartialEncode<Sheer, ItemsMarker<T>>,
     E,
     Fut: Future<Output = Result<V, E>>,
   >(
@@ -149,7 +149,7 @@ impl<
 impl<
   's,
   'c,
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   S: Space,
   L: LengthMemory,
   B: Allocator + Clone,
@@ -160,7 +160,7 @@ impl<
 > PartialSheetEncoder<'s, 'c, T, S, L, B, I, false, F, D, P>
 {
   /// Writes the selected `maybe`, including its nullable form when present.
-  pub fn encode_maybe<V: PartialEncode<Brina, SingleOf<T>>>(
+  pub fn encode_maybe<V: PartialEncode<Sheer, SingleOf<T>>>(
     mut self,
     value: V,
   ) -> Result<PartialSheetEncoder<'s, 'c, T, S, L, B, I, true, F, D, P>, EncodeError> {
@@ -179,7 +179,7 @@ impl<
   /// Queues the selected `maybe`, or drops an unselected future.
   #[allow(clippy::type_complexity)]
   pub fn fetch_maybe<
-    V: PartialEncode<Brina, SingleOf<T>>,
+    V: PartialEncode<Sheer, SingleOf<T>>,
     E,
     Fut: Future<Output = Result<V, E>>,
   >(
@@ -216,7 +216,7 @@ impl<
 impl<
   's,
   'c,
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   S: Space,
   L: LengthMemory,
   B: Allocator + Clone,
@@ -227,7 +227,7 @@ impl<
 > PartialSheetEncoder<'s, 'c, T, S, L, B, I, M, false, D, P>
 {
   /// Writes the selected non-null first value.
-  pub fn encode_first<V: PartialEncode<Brina, SingleOf<NonNull<T>>>>(
+  pub fn encode_first<V: PartialEncode<Sheer, SingleOf<NonNull<T>>>>(
     mut self,
     value: V,
   ) -> Result<PartialSheetEncoder<'s, 'c, T, S, L, B, I, M, true, D, P>, EncodeError> {
@@ -246,7 +246,7 @@ impl<
   /// Queues the selected first value, or drops an unselected future.
   #[allow(clippy::type_complexity)]
   pub fn fetch_first<
-    V: PartialEncode<Brina, FirstMarker<T>>,
+    V: PartialEncode<Sheer, FirstMarker<T>>,
     E,
     Fut: Future<Output = Result<V, E>>,
   >(
@@ -283,7 +283,7 @@ impl<
 impl<
   's,
   'c,
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   S: Space,
   L: LengthMemory,
   B: Allocator + Clone,
@@ -294,7 +294,7 @@ impl<
 > PartialSheetEncoder<'s, 'c, T, S, L, B, I, M, F, false, P>
 {
   /// Writes the selected feed as a stream.
-  pub fn encode_feed<E: PartialEncode<Brina, SingleOf<T>> + ?Sized, V: EachRef<E>>(
+  pub fn encode_feed<E: PartialEncode<Sheer, SingleOf<T>> + ?Sized, V: EachRef<E>>(
     mut self,
     value: V,
   ) -> Result<PartialSheetEncoder<'s, 'c, T, S, L, B, I, M, F, true, P>, EncodeError> {
@@ -313,7 +313,7 @@ impl<
   /// Queues the selected feed, or drops an unselected future.
   #[allow(clippy::type_complexity)]
   pub fn fetch_feed<
-    E: PartialEncode<Brina, SingleOf<T>> + ?Sized,
+    E: PartialEncode<Sheer, SingleOf<T>> + ?Sized,
     V: EachRef<E>,
     Error,
     Fut: Future<Output = Result<V, Error>>,
@@ -339,7 +339,7 @@ impl<
 impl<
   's,
   'c,
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   S: Space,
   L: LengthMemory,
   B: Allocator + Clone,
@@ -374,7 +374,7 @@ impl<
   }
 }
 impl<
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   S: Space,
   L: LengthMemory,
   B: Allocator + Clone,

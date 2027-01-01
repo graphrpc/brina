@@ -4,11 +4,11 @@ use brina_family::{
 };
 use brina_proto::{
   alloc::Allocator,
-  brina::{self, Brina, Context, Out, Reader, selector},
   context::{Common, DecodeCx},
   error::{DecodeError, DecodeErrorKind},
   limits::{Budget, Limits},
   selector::{Merge, Selector},
+  sheer::{self, Context, Out, Reader, Sheer, selector},
 };
 
 #[path = "../../brina-proto/tests/allocators/heap.rs"]
@@ -48,7 +48,7 @@ impl<A: Allocator + Clone> CategoryReader<A> {
     id: u32,
     row: Option<CategoryFieldsSelector<A>>,
     at: usize,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<&mut CategoryEntry<A>, DecodeError> {
     if self.entry.is_some() {
       return Err(DecodeError::new(DecodeErrorKind::InvalidSelector, at));
@@ -66,7 +66,7 @@ impl<A: Allocator + Clone> CategoryReader<A> {
     Ok(self.entry.as_deref_mut().unwrap())
   }
 }
-impl<A: Allocator + Clone> brina_proto::brina::selector::by_type::ReadInterface<A>
+impl<A: Allocator + Clone> brina_proto::sheer::selector::by_type::ReadInterface<A>
   for CategoryReader<A>
 {
   type Common = CategoryFieldsSelector<A>;
@@ -84,7 +84,7 @@ impl<A: Allocator + Clone> brina_proto::brina::selector::by_type::ReadInterface<
     id: u32,
     r: &mut Reader<'_>,
     report: &mut selector::UnknownPart<A>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     let entry = self.entry(
       id,
@@ -100,7 +100,7 @@ impl<A: Allocator + Clone> brina_proto::brina::selector::by_type::ReadInterface<
     id: u32,
     all: bool,
     at: usize,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     self.entry(
       id,
@@ -149,7 +149,7 @@ fn read_category<A: Allocator + Clone>(
   Ok((state, report))
 }
 fn write_category<A: Allocator + Clone>(state: &CategoryReader<A>) -> Vec<u8> {
-  use brina_proto::brina::selector::WireSelector;
+  use brina_proto::sheer::selector::WireSelector;
   let common = selector::to_vec(&state.common).unwrap();
   let Some(entry) = state.entry.as_ref() else {
     return common;
@@ -226,7 +226,7 @@ fn category_recursive_registry_and_invisible_rows() {
   let (invisible, report) =
     read_category(&[7, 105, 5, 1, 8, 0], &cx, brina_proto::alloc::Global).unwrap();
   assert!(!invisible.common.is_none());
-  assert!(brina_proto::brina::selector::WireSelector::says_nothing(
+  assert!(brina_proto::sheer::selector::WireSelector::says_nothing(
     &invisible.common
   ));
   assert_eq!(write_category(&invisible), [0]);
@@ -580,21 +580,21 @@ fn interface_projects_common_fields_by_tag_not_rank() {
 #[test]
 fn partial_numeric_strict_distinguishes_known_unselected() {
   use brina_family::numeric::AlphaSelector;
-  let strict = Context::default().with_flag(brina::Flags::ERR_ON_UNKNOWN);
+  let strict = Context::default().with_flag(sheer::Flags::ERR_ON_UNKNOWN);
   let select = AlphaSelector::of(&[AlphaIndex::Id]);
   let known = [8, 1, 16, 2, 24, 3];
-  let partial = brina::partial_decode::<PartialAlpha, _>(&known, &select, &strict).unwrap();
+  let partial = sheer::partial_decode::<PartialAlpha, _>(&known, &select, &strict).unwrap();
   assert_eq!(partial.id, Some(1));
   assert_eq!((partial.extra, partial.code), (None, None));
-  let loan = brina::partial_decode::<PartialAlphaRef<'_>, _>(&known, &select, &strict).unwrap();
+  let loan = sheer::partial_decode::<PartialAlphaRef<'_>, _>(&known, &select, &strict).unwrap();
   assert_eq!(loan.id(), Some(1));
   let unknown = [8, 1, 16, 2, 24, 3, 32, 4];
   assert_eq!(
-    brina::partial_decode::<PartialAlpha, _>(&unknown, &select, &strict).err(),
+    sheer::partial_decode::<PartialAlpha, _>(&unknown, &select, &strict).err(),
     Some(DecodeError::new(DecodeErrorKind::UnknownField, 6))
   );
   assert_eq!(
-    brina::partial_decode::<PartialAlphaRef<'_>, _>(&unknown, &select, &strict).err(),
+    sheer::partial_decode::<PartialAlphaRef<'_>, _>(&unknown, &select, &strict).err(),
     Some(DecodeError::new(DecodeErrorKind::UnknownField, 6))
   );
 }

@@ -3,7 +3,7 @@
 
 use std::{fmt::Write, process::Command};
 
-use brina_proto::brina::{
+use brina_proto::sheer::{
   Context,
   selector::{decode, to_vec},
 };

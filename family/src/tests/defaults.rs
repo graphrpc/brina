@@ -3,10 +3,6 @@
 
 use brina_proto::{
   alloc::Global,
-  brina::{
-    Brina, Context, DecodeBody, Projection, Reader, decode, decode_in, partial_decode,
-    partial_decode_in, to_vec,
-  },
   context::{
     Common, DecodeCx,
     DuplicateFieldPolicy::{LastWins, ProtobufMerge, Refuse},
@@ -15,6 +11,10 @@ use brina_proto::{
   limits::{Budget, Limits},
   narrow::narrow,
   shape::IntoOwnedShape,
+  sheer::{
+    Context, DecodeBody, Projection, Reader, Sheer, decode, decode_in, partial_decode,
+    partial_decode_in, to_vec,
+  },
 };
 use vitrina::Presence;
 
@@ -30,7 +30,7 @@ use crate::{
 #[test]
 fn defaults_hand_derived_vectors_and_four_shapes() {
   let ctx = Context::default();
-  let cx = &mut DecodeCx::<Brina>::new(&ctx);
+  let cx = &mut DecodeCx::<Sheer>::new(&ctx);
 
   // Explicit default for `first` (10 -> zigzag 20 = 0x14 -> `08 14`) and explicit null for `size`
   // (`17 01 00`). The default is written as any value is, and so is the null.
@@ -260,7 +260,7 @@ fn defaults_refusals_and_policies() {
   // `merge_body` under `ProtobufMerge`: body 1 omits both (taking defaults 10, Some(20)); body 2
   // sends `size = Null` (`17 01 00`), clearing `size` while keeping `first = 10`.
   let merge_ctx = under(ProtobufMerge);
-  let mut cx = DecodeCx::<Brina>::new(&merge_ctx);
+  let mut cx = DecodeCx::<Sheer>::new(&merge_ctx);
   let first_body = OrdersArgs::decode_body(&mut Reader::new(&[]), &mut cx).unwrap();
   assert_eq!(
     first_body,
@@ -366,7 +366,7 @@ fn defaults_projection_narrow_generic_and_allocators() {
   );
   assert_eq!(bytes(&page_ref, &ctx), page_wire);
   let owned_from_ref: Page<OrdersArgs> = page_ref
-    .to_owned_shape(&mut DecodeCx::<Brina>::new(&ctx))
+    .to_owned_shape(&mut DecodeCx::<Sheer>::new(&ctx))
     .unwrap();
   assert_eq!(owned_from_ref, page);
 
@@ -388,7 +388,7 @@ fn defaults_projection_narrow_generic_and_allocators() {
   assert_eq!(bytes(&part_page_ref, &ctx), page_wire);
   assert_eq!(
     part_page_ref
-      .to_owned_shape(&mut DecodeCx::<Brina>::new(&ctx))
+      .to_owned_shape(&mut DecodeCx::<Sheer>::new(&ctx))
       .unwrap(),
     part_page
   );
@@ -402,7 +402,7 @@ fn defaults_projection_narrow_generic_and_allocators() {
   let ref_in_arena = decode_in::<OrdersArgsRef<'_>, _>(&[], &zero, &arena).unwrap();
   assert_eq!(
     ref_in_arena
-      .to_owned_shape(&mut DecodeCx::<Brina, _>::new_in(&zero, &arena))
+      .to_owned_shape(&mut DecodeCx::<Sheer, _>::new_in(&zero, &arena))
       .unwrap(),
     expected_default
   );

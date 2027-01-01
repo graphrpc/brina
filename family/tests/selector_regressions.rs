@@ -7,12 +7,12 @@ use brina_family::{
   numeric::Alpha,
 };
 use brina_proto::{
-  brina::{Context, selector},
   context::Common,
   error::DecodeErrorKind,
   limits::{Budget, Limits},
   marker::InterfaceMarker,
   selector::{Merge, Selector},
+  sheer::{Context, selector},
 };
 use numbered_common::*;
 
@@ -181,8 +181,8 @@ fn merging_interface_parts_canonicalizes_whole() {
 #[test]
 fn failed_selector_read_leaves_writable_selector() {
   use brina_proto::{
-    brina::{Reader, selector::ReadSelector},
     context::DecodeCx,
+    sheer::{Reader, selector::ReadSelector},
   };
   let cx = Context::default();
   let input = [0x0f_u8, 5, 1, 1, 2, 0, 0];
@@ -212,9 +212,9 @@ mod nested {
     node_selector::NodeSelector,
   };
   use brina_proto::{
-    brina::{Pass, Whole, WriteFields, field::Head},
     marker::{InterfaceMarker, ObjectMarker, UnionMarker},
     shape::{Message, Never, Selectable, ascending},
+    sheer::{Pass, Whole, WriteFields, field::Head},
   };
   pub type MediaMarker = UnionMarker<Media>;
   pub type NodeMarker = InterfaceMarker<NodeDispatch>;
@@ -266,7 +266,7 @@ mod nested {
       )
     }
   }
-  brina_proto::brina_codec! { message [] Inner; }
+  brina_proto::sheer_codec! { message [] Inner; }
   impl Whole for Outer {
     type Selector = OuterSelector;
   }
@@ -283,7 +283,7 @@ mod nested {
 
 #[test]
 fn nested_projection_omits_opaque_bodies() {
-  use brina_proto::brina::{Projection, to_vec};
+  use brina_proto::sheer::{Projection, to_vec};
   use nested::*;
   let cx = Context::default();
   let media =
@@ -524,9 +524,9 @@ fn borrowed_selector_merge_keeps_source_and_uses_only_needed_memory() {
 fn projection_flag_restores_after_success_and_error() {
   use brina_family::media::Media;
   use brina_proto::{
-    brina::{Body, Out, Projection, encode},
     context::{SizeCx, WriteCx},
     error::EncodeError,
+    sheer::{Body, Out, Projection, encode},
   };
   use core::mem::MaybeUninit;
   use nested::*;
@@ -626,14 +626,14 @@ fn node_selector_superfluous_known_row_round_trips_canonically() {
 mod recursive_interface {
   use brina_proto::{
     alloc::{Allocator, Global},
-    brina::{
-      Brina, Out, Reader,
-      selector::{ReadSelector, UnknownPart, WireSelector},
-    },
     context::DecodeCx,
     error::{DecodeError, EncodeError, MergeError},
     limits::Budget,
     selector::{Merge, MergeRef, Part, Selector, TryCloneIn, Want},
+    sheer::{
+      Out, Reader, Sheer,
+      selector::{ReadSelector, UnknownPart, WireSelector},
+    },
   };
 
   const A_ID: u32 = 300;
@@ -949,7 +949,7 @@ mod recursive_interface {
       &mut self,
       r: &mut Reader<'_>,
       unknown: &mut UnknownPart<Global>,
-      cx: &mut DecodeCx<'_, Brina, Global>,
+      cx: &mut DecodeCx<'_, Sheer, Global>,
     ) -> Result<(), DecodeError> {
       self.own = 0;
       self.entries = None;
@@ -960,7 +960,7 @@ mod recursive_interface {
 
 #[test]
 fn recursive_interface_selector_60_levels_deep_is_linear() {
-  use brina_proto::brina::selector::WireSelector;
+  use brina_proto::sheer::selector::WireSelector;
   use recursive_interface::*;
 
   let build = |depth: usize, leaf: CommonSel| {
@@ -1013,8 +1013,8 @@ fn recursive_interface_selector_60_levels_deep_is_linear() {
 fn failed_by_type_read_clears_common_on_every_error_exit() {
   use brina_proto::{
     alloc::Global,
-    brina::{Reader, selector::ReadSelector},
     context::DecodeCx,
+    sheer::{Reader, selector::ReadSelector},
   };
 
   let none_sel = || {

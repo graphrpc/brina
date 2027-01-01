@@ -17,16 +17,16 @@ use brina_family::{
 };
 use brina_proto::{
   alloc::Allocator,
-  brina::{Brina, Context, Out, Reader, SingleOf},
   codec::{Decode, Encode},
   context::{Common, DecodeCx, SizeCx, WriteCx},
   error::{DecodeError, DecodeErrorKind},
   limits::Limits,
   marker::Wire,
+  sheer::{Context, Out, Reader, Sheer, SingleOf},
 };
 use packvec::{Bytes, Utf8Bytes};
 
-fn bytes<M: Wire<Brina>, V: Encode<Brina, M> + ?Sized>(value: &V, context: &Context) -> Vec<u8> {
+fn bytes<M: Wire<Sheer>, V: Encode<Sheer, M> + ?Sized>(value: &V, context: &Context) -> Vec<u8> {
   let mut size = SizeCx::new(context);
   let len = value.encoded_len(&mut size);
   let mut memory = vec![0; len];
@@ -38,7 +38,7 @@ fn bytes<M: Wire<Brina>, V: Encode<Brina, M> + ?Sized>(value: &V, context: &Cont
   .unwrap();
   memory
 }
-fn read<'de, M: Wire<Brina>, T: Decode<'de, Brina, M, A>, A: Allocator>(
+fn read<'de, M: Wire<Sheer>, T: Decode<'de, Sheer, M, A>, A: Allocator>(
   input: &'de [u8],
   context: &Context,
   alloc: A,

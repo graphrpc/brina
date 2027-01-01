@@ -35,16 +35,16 @@ mod standard_shadows {
   #[test]
   fn standard_names_are_hygienic() {
     use brina_proto::{
-      brina::{self, Context},
       enumeration::Enum,
       shape::Message,
+      sheer::{self, Context},
     };
     assert_eq!(<S as Message>::NAME, "S");
     assert_eq!(<E as Enum>::NAME, "E");
-    let value = brina::decode::<S>(&[], &Context::default()).unwrap();
+    let value = sheer::decode::<S>(&[], &Context::default()).unwrap();
     assert_eq!(value.value, 3);
     let body = [8, 7];
-    let loan = brina::decode::<SRef<'_>>(&body, &Context::default()).unwrap();
+    let loan = sheer::decode::<SRef<'_>>(&body, &Context::default()).unwrap();
     assert_eq!(format!("{loan:?}"), "SRef { value: Some(7) }");
   }
 }
@@ -104,26 +104,26 @@ mod param_consts_and_u8_shadow {
 
   #[test]
   fn shadowed_u8_and_generated_param_consts_do_not_break_derive() {
-    use brina_proto::brina::{self, Context};
+    use brina_proto::sheer::{self, Context};
 
     let ctx = Context::default();
     let msg = Owned {
       id: 9,
       name: "ok".into(),
     };
-    let bytes = brina::to_vec(&msg, &ctx).unwrap();
-    assert_eq!(brina::decode::<Owned>(&bytes, &ctx).unwrap(), msg);
-    let view: View<'_> = brina::decode(&bytes, &ctx).unwrap();
+    let bytes = sheer::to_vec(&msg, &ctx).unwrap();
+    assert_eq!(sheer::decode::<Owned>(&bytes, &ctx).unwrap(), msg);
+    let view: View<'_> = sheer::decode(&bytes, &ctx).unwrap();
     assert_eq!((view.id, view.name), (9, "ok"));
 
     let mut dec = Owned::decoder(&bytes, &ctx);
     assert!(matches!(dec.next().unwrap(), Some(OwnedField::Id(_))));
 
-    let alloc_bytes = brina::to_vec(&AllocMsg { count: 4 }, &ctx).unwrap();
+    let alloc_bytes = sheer::to_vec(&AllocMsg { count: 4 }, &ctx).unwrap();
     assert_eq!(AllocMsg::decode(&alloc_bytes, &ctx).unwrap().count, 4);
 
     let b = Borrowed { text: "hi" };
-    let b_bytes = brina::to_vec(&b, &ctx).unwrap();
-    assert_eq!(brina::decode::<Borrowed<'_>>(&b_bytes, &ctx).unwrap(), b);
+    let b_bytes = sheer::to_vec(&b, &ctx).unwrap();
+    assert_eq!(sheer::decode::<Borrowed<'_>>(&b_bytes, &ctx).unwrap(), b);
   }
 }

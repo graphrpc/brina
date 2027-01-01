@@ -13,11 +13,11 @@ use std::{
 
 use super::*;
 use crate::{
-  brina::{Brina, Context},
   context::Common,
   error::{DecodeErrorKind, Rejected},
   limits::Limits,
   marker::{Marker, StringMarker},
+  sheer::{Context, Sheer},
   testing::{Single, borrow, read, read_within, refusals, same, written, written_part},
 };
 
@@ -25,7 +25,7 @@ use crate::{
 type Counters = [usize; 2];
 
 /// The bytes of a value of which nothing is known but how it is written.
-fn bytes<T: Encodable<Brina> + ?Sized>(value: &T) -> Vec<u8> {
+fn bytes<T: Encodable<Sheer> + ?Sized>(value: &T) -> Vec<u8> {
   let bytes = written::<Single<T>, T>(value);
   assert_eq!(written_part::<Single<T>, T>(value), bytes);
   bytes
@@ -93,11 +93,11 @@ fn a_null_inside_a_box() {
 /// Only `Option` has a null, and what points to one.
 #[test]
 fn a_null() {
-  fn nulls<T: Shape<Brina>>() -> (bool, bool, bool) {
+  fn nulls<T: Shape<Sheer>>() -> (bool, bool, bool) {
     let context = Context::default();
     let mut cx = DecodeCx::new(&context);
     (
-      <T as Decode<'_, Brina, Single<T>>>::null(0, &mut cx)
+      <T as Decode<'_, Sheer, Single<T>>>::null(0, &mut cx)
         .unwrap()
         .is_some(),
       T::null_ref(0, &mut cx).unwrap().is_some(),
@@ -193,7 +193,7 @@ fn what_the_input_lends() {
 
 /// `cost` bytes are enough to read `value` and to copy a borrowed one, and one less is not.
 #[track_caller]
-fn costs<T: Shape<Brina> + PartialEq + Debug + 'static>(value: T, borrowed: usize, cost: usize) {
+fn costs<T: Shape<Sheer> + PartialEq + Debug + 'static>(value: T, borrowed: usize, cost: usize) {
   let input = bytes(&value);
   let read = |memory| read_within::<Single<T>, T>(&input, memory);
   assert_eq!(read(cost).as_ref(), Ok(&value));
@@ -215,7 +215,7 @@ fn costs<T: Shape<Brina> + PartialEq + Debug + 'static>(value: T, borrowed: usiz
   let copy = |memory| {
     let limits = Limits::DEFAULT.with_element_memory(memory);
     let context = Context::default().with_common(Common::default().with_limits(limits));
-    IntoOwnedShape::<Brina, T>::to_owned_shape(&lent, &mut DecodeCx::new(&context))
+    IntoOwnedShape::<Sheer, T>::to_owned_shape(&lent, &mut DecodeCx::new(&context))
   };
   assert_eq!(copy(cost).as_ref(), Ok(&value));
   assert_eq!(
@@ -255,7 +255,7 @@ fn what_is_charged() {
 /// A thousand nulls need `cost` bytes in both shapes that own, and `borrowed` in both that borrow.
 /// With one less the last of them is refused, at its slot of `slot` bytes.
 #[track_caller]
-fn nulls_cost<T: Shape<Brina> + 'static>(
+fn nulls_cost<T: Shape<Sheer> + 'static>(
   null: impl Fn() -> T,
   slot: usize,
   cost: usize,
@@ -306,22 +306,22 @@ fn what_a_null_is_charged() {
 /// `second` read into `first`, whole and in part.
 fn merged<T>(first: T, second: &T, memory: usize) -> Result<T, (DecodeErrorKind, usize)>
 where
-  T: Shape<Brina> + Clone + PartialEq + Debug,
+  T: Shape<Sheer> + Clone + PartialEq + Debug,
 {
   let limits = Limits::DEFAULT.with_element_memory(memory);
   let context = Context::default().with_common(Common::default().with_limits(limits));
   let bytes = written::<Single<T>, T>(second);
   let refusal = |error: DecodeError| (error.kind(), error.offset());
 
-  let whole = <T as Decode<'_, Brina, Single<T>>>::merge(
+  let whole = <T as Decode<'_, Sheer, Single<T>>>::merge(
     first.clone(),
-    &mut Brina::reader(&bytes),
+    &mut Sheer::reader(&bytes),
     &mut DecodeCx::new(&context),
   )
   .map_err(refusal);
-  let part = <T::Partial as PartialDecode<'_, Brina, Single<T>>>::partial_merge(
+  let part = <T::Partial as PartialDecode<'_, Sheer, Single<T>>>::partial_merge(
     first.into_partial(&mut Budget::default()).unwrap(),
-    &mut Brina::reader(&bytes),
+    &mut Sheer::reader(&bytes),
     &<T as Selectable>::Selector::ALL,
     &mut DecodeCx::new(&context),
   )
@@ -335,7 +335,7 @@ where
 /// the record inward.
 #[test]
 fn a_second_record() {
-  fn adds_up<T: Shape<Brina> + Clone + PartialEq + Debug>(first: T, second: T, both: T) {
+  fn adds_up<T: Shape<Sheer> + Clone + PartialEq + Debug>(first: T, second: T, both: T) {
     assert_eq!(merged(first, &second, 1 << 20), Ok(both));
   }
   fn list(items: &[u32]) -> Vec<u32> {
@@ -399,10 +399,10 @@ fn what_a_second_record_is_charged() {
 
 #[test]
 fn what_adds_up() {
-  fn adds<T: Shape<Brina>>() -> bool {
+  fn adds<T: Shape<Sheer>>() -> bool {
     assert_eq!(
       <Single<T>>::MERGES,
-      <<T as Encodable<Brina>>::Value>::MERGES
+      <<T as Encodable<Sheer>>::Value>::MERGES
     );
     <Single<T>>::MERGES
   }
@@ -470,14 +470,14 @@ fn arrays_and_vecdeque_and_slices() {
   use std::collections::VecDeque;
 
   use crate::{
-    brina::{
+    codec::EachRef,
+    marker::{BytesMarker, ScalarMarker},
+    sheer::{
       Reader,
       encoding::Fixed8,
       field::{list_form, read_fields},
       stream::{StreamIds, list_len, write_list},
     },
-    codec::EachRef,
-    marker::{BytesMarker, ScalarMarker},
     testing::both_ways,
   };
 
@@ -542,7 +542,7 @@ fn arrays_and_vecdeque_and_slices() {
   let empty_list = [0x01, 0x00];
   let context = Context::default();
   assert_eq!(
-    <[u32; 2] as Decode<'_, Brina, Single<[u32; 2]>>>::merge(
+    <[u32; 2] as Decode<'_, Sheer, Single<[u32; 2]>>>::merge(
       [1, 2],
       &mut Reader::new(&empty_list),
       &mut DecodeCx::new(&context),
@@ -550,7 +550,7 @@ fn arrays_and_vecdeque_and_slices() {
     Ok([1, 2])
   );
   assert_eq!(
-    <[u32; 2] as Decode<'_, Brina, Single<[u32; 2]>>>::merge(
+    <[u32; 2] as Decode<'_, Sheer, Single<[u32; 2]>>>::merge(
       [1, 2],
       &mut Reader::new(&one),
       &mut DecodeCx::new(&context),
@@ -561,7 +561,7 @@ fn arrays_and_vecdeque_and_slices() {
   // `IntoOwnedShape` checks length.
   let borrowed_three = borrow::<[u32; 2]>(&three, 0).unwrap();
   assert_eq!(
-    IntoOwnedShape::<Brina, [u32; 2]>::to_owned_shape(
+    IntoOwnedShape::<Sheer, [u32; 2]>::to_owned_shape(
       &borrowed_three,
       &mut DecodeCx::new(&context)
     )
@@ -570,7 +570,7 @@ fn arrays_and_vecdeque_and_slices() {
   );
   let borrowed_one = borrow::<[u32; 2]>(&one, 0).unwrap();
   assert_eq!(
-    IntoOwnedShape::<Brina, [u32; 2]>::to_owned_shape(&borrowed_one, &mut DecodeCx::new(&context))
+    IntoOwnedShape::<Sheer, [u32; 2]>::to_owned_shape(&borrowed_one, &mut DecodeCx::new(&context))
       .map_err(|e| (e.kind(), e.offset())),
     Err((
       DecodeErrorKind::Rejected(Rejected::new("fewer elements than the array holds")),
@@ -684,7 +684,7 @@ fn arrays_and_vecdeque_and_slices() {
     },
   );
   let mut cx = DecodeCx::new(&context);
-  let mut box_slot = crate::brina::field::Filling::Empty;
+  let mut box_slot = crate::sheer::field::Filling::Empty;
   read_fields::<1, _, _>(
     &mut Reader::new(&streamed),
     &mut cx,
@@ -696,13 +696,13 @@ fn arrays_and_vecdeque_and_slices() {
     |_, record| record.list::<Single<Box<[u32]>>, Single<u32>, _, _>(&ids, &mut box_slot),
   )
   .unwrap();
-  let box_val = crate::brina::field::close_container::<Box<[u32]>, u32, _>(box_slot, 0, &mut cx)
+  let box_val = crate::sheer::field::close_container::<Box<[u32]>, u32, _>(box_slot, 0, &mut cx)
     .unwrap()
     .unwrap();
   assert_eq!(box_val.as_ref(), &[10, 20, 30]);
 
   let mut cx = DecodeCx::new(&context);
-  let mut rc_slot = crate::brina::field::Filling::Empty;
+  let mut rc_slot = crate::sheer::field::Filling::Empty;
   read_fields::<1, _, _>(
     &mut Reader::new(&streamed),
     &mut cx,
@@ -714,7 +714,7 @@ fn arrays_and_vecdeque_and_slices() {
     |_, record| record.list::<Single<Rc<[u32]>>, Single<u32>, _, _>(&ids, &mut rc_slot),
   )
   .unwrap();
-  let rc_val = crate::brina::field::close_container::<Rc<[u32]>, u32, _>(rc_slot, 0, &mut cx)
+  let rc_val = crate::sheer::field::close_container::<Rc<[u32]>, u32, _>(rc_slot, 0, &mut cx)
     .unwrap()
     .unwrap();
   assert_eq!(rc_val.as_ref(), &[10, 20, 30]);
@@ -746,12 +746,12 @@ fn hash_maps_and_hash_sets() {
   use std::collections::{HashMap, HashSet};
 
   use crate::{
-    brina::{
+    context::{DuplicateFieldPolicy, Flags},
+    sheer::{
       Reader,
       field::{list_form, map_form, read_fields},
       stream::{StreamIds, list_len, map_len, write_list, write_map},
     },
-    context::{DuplicateFieldPolicy, Flags},
     testing::both_ways,
   };
 
@@ -829,13 +829,13 @@ fn hash_maps_and_hash_sets() {
     Common::default()
       .without_flag(Flags::ERR_ON_DUPLICATED_MAP_KEYS | Flags::ERR_ON_DUPLICATED_KEYS),
   );
-  let map_dup = <HashMap<String, u32> as Decode<'_, Brina, Single<HashMap<String, u32>>>>::decode(
+  let map_dup = <HashMap<String, u32> as Decode<'_, Sheer, Single<HashMap<String, u32>>>>::decode(
     &mut Reader::new(&dup_map),
     &mut DecodeCx::new(&allow_dups),
   )
   .unwrap();
   assert_eq!(map_dup, HashMap::from([(String::from("a"), 2)]));
-  let set_dup = <HashSet<u32> as Decode<'_, Brina, Single<HashSet<u32>>>>::decode(
+  let set_dup = <HashSet<u32> as Decode<'_, Sheer, Single<HashSet<u32>>>>::decode(
     &mut Reader::new(&dup_set),
     &mut DecodeCx::new(&allow_dups),
   )
@@ -891,7 +891,7 @@ fn hash_maps_and_hash_sets() {
   let merging_ctx = Context::default()
     .with_common(Common::default().with_duplicates(DuplicateFieldPolicy::ProtobufMerge));
   let mut cx = DecodeCx::new(&merging_ctx);
-  let mut hmap_slot = crate::brina::field::Filling::Empty;
+  let mut hmap_slot = crate::sheer::field::Filling::Empty;
   read_fields::<1, _, _>(
     &mut Reader::new(&streamed_map),
     &mut cx,
@@ -909,7 +909,7 @@ fn hash_maps_and_hash_sets() {
   )
   .unwrap();
   let hmap =
-    crate::brina::field::close_container::<HashMap<u32, u32>, (u32, u32), _>(hmap_slot, 0, &mut cx)
+    crate::sheer::field::close_container::<HashMap<u32, u32>, (u32, u32), _>(hmap_slot, 0, &mut cx)
       .unwrap()
       .unwrap();
   assert_eq!(hmap, HashMap::from([(1, 10), (2, 20)]));
@@ -922,7 +922,7 @@ fn hash_maps_and_hash_sets() {
     },
   );
   let mut cx = DecodeCx::new(&merging_ctx);
-  let mut hset_slot = crate::brina::field::Filling::Empty;
+  let mut hset_slot = crate::sheer::field::Filling::Empty;
   read_fields::<1, _, _>(
     &mut Reader::new(&streamed_set),
     &mut cx,
@@ -934,7 +934,7 @@ fn hash_maps_and_hash_sets() {
     |_, record| record.list::<Single<HashSet<u32>>, Single<u32>, _, _>(&set_ids, &mut hset_slot),
   )
   .unwrap();
-  let hset = crate::brina::field::close_container::<HashSet<u32>, u32, _>(hset_slot, 0, &mut cx)
+  let hset = crate::sheer::field::close_container::<HashSet<u32>, u32, _>(hset_slot, 0, &mut cx)
     .unwrap()
     .unwrap();
   assert_eq!(hset, HashSet::from([4, 5]));
@@ -946,12 +946,12 @@ fn arrayvec_containers() {
   use arrayvec_0_7::ArrayVec;
 
   use crate::{
-    brina::{
+    marker::BytesMarker,
+    sheer::{
       Reader,
       field::{list_form, read_fields},
       stream::{StreamIds, list_len, write_list},
     },
-    marker::BytesMarker,
     testing::both_ways,
   };
 
@@ -1009,7 +1009,7 @@ fn arrayvec_containers() {
     },
   );
   let context = Context::default();
-  let mut slot = crate::brina::field::Filling::<ArrayVec<u32, 3>, ArrayVec<u32, 3>>::Empty;
+  let mut slot = crate::sheer::field::Filling::<ArrayVec<u32, 3>, ArrayVec<u32, 3>>::Empty;
   let err = read_fields::<1, _, _>(
     &mut Reader::new(&streamed4),
     &mut DecodeCx::new(&context),
@@ -1030,12 +1030,12 @@ fn smallvec_containers() {
   use smallvec_1::SmallVec;
 
   use crate::{
-    brina::{
+    marker::BytesMarker,
+    sheer::{
       Reader,
       field::{list_form, read_fields},
       stream::{StreamIds, list_len, write_list},
     },
-    marker::BytesMarker,
     testing::both_ways,
   };
 
@@ -1105,7 +1105,7 @@ fn smallvec_containers() {
   );
   let context = Context::default();
   let mut cx = DecodeCx::new(&context);
-  let mut slot = crate::brina::field::Filling::Empty;
+  let mut slot = crate::sheer::field::Filling::Empty;
   read_fields::<1, _, _>(
     &mut Reader::new(&streamed),
     &mut cx,
@@ -1117,7 +1117,7 @@ fn smallvec_containers() {
     |_, record| record.list::<Single<SmallVec<[u32; 2]>>, Single<u32>, _, _>(&ids, &mut slot),
   )
   .unwrap();
-  let sv = crate::brina::field::close_container::<SmallVec<[u32; 2]>, u32, _>(slot, 0, &mut cx)
+  let sv = crate::sheer::field::close_container::<SmallVec<[u32; 2]>, u32, _>(slot, 0, &mut cx)
     .unwrap()
     .unwrap();
   assert_eq!(sv.as_slice(), &[1, 2, 3, 4, 5]);
@@ -1231,13 +1231,13 @@ fn triomphe_arcs() {
 #[test]
 fn slice_stream_and_joins_charge_whole_room() {
   use crate::{
-    brina::{
+    codec::{Grow, Whole},
+    context::DuplicateFieldPolicy,
+    sheer::{
       Reader,
       field::{Head, list_form, read_fields},
       stream::{StreamIds, list_len, write_list},
     },
-    codec::{Grow, Whole},
-    context::DuplicateFieldPolicy,
     testing::both_ways,
   };
 
@@ -1283,7 +1283,7 @@ fn slice_stream_and_joins_charge_whole_room() {
     wires: &CountedWires<'_>,
     with_limit: &impl Fn(usize) -> Context,
   ) where
-    C: for<'de> Decode<'de, Brina, U32List> + for<'a> Grow<'a, Brina, u32> + AsRef<[u32]> + Debug,
+    C: for<'de> Decode<'de, Sheer, U32List> + for<'a> Grow<'a, Sheer, u32> + AsRef<[u32]> + Debug,
   {
     let CountedWires {
       ids,
@@ -1313,7 +1313,7 @@ fn slice_stream_and_joins_charge_whole_room() {
     let run_stream = |limit: usize| -> Result<Option<C>, DecodeErrorKind> {
       let context = with_limit(limit);
       let mut cx = DecodeCx::new(&context);
-      let mut slot = crate::brina::field::Filling::Empty;
+      let mut slot = crate::sheer::field::Filling::Empty;
       read_fields::<1, _, _>(
         &mut Reader::new(stream_4),
         &mut cx,
@@ -1325,7 +1325,7 @@ fn slice_stream_and_joins_charge_whole_room() {
         |_, record| record.list::<U32List, Single<u32>, _, _>(ids, &mut slot),
       )
       .map_err(|e| e.kind())?;
-      crate::brina::field::close_container::<C, u32, _>(slot, 0, &mut cx).map_err(|e| e.kind())
+      crate::sheer::field::close_container::<C, u32, _>(slot, 0, &mut cx).map_err(|e| e.kind())
     };
     assert_eq!(
       run_stream(stream_cost).unwrap().unwrap().as_ref(),
@@ -1344,7 +1344,7 @@ fn slice_stream_and_joins_charge_whole_room() {
     let run_join = |limit: usize| -> Result<Option<C>, DecodeErrorKind> {
       let context = with_limit(limit);
       let mut cx = DecodeCx::new(&context);
-      let mut slot = crate::brina::field::Filling::Empty;
+      let mut slot = crate::sheer::field::Filling::Empty;
       read_fields::<1, _, _>(
         &mut Reader::new(joined_3),
         &mut cx,
@@ -1356,7 +1356,7 @@ fn slice_stream_and_joins_charge_whole_room() {
         |_, record| record.list::<U32List, Single<u32>, _, _>(ids, &mut slot),
       )
       .map_err(|e| e.kind())?;
-      crate::brina::field::close_container::<C, u32, _>(slot, 0, &mut cx).map_err(|e| e.kind())
+      crate::sheer::field::close_container::<C, u32, _>(slot, 0, &mut cx).map_err(|e| e.kind())
     };
     assert_eq!(
       run_join(join_cost).unwrap().unwrap().as_ref(),
@@ -1415,18 +1415,18 @@ fn bytes_crate_stream_and_joins_charge_whole_room() {
   use bytes_1::Bytes;
 
   use crate::{
-    brina::{
+    codec::Whole,
+    context::DuplicateFieldPolicy,
+    marker::ListMarker,
+    sheer::{
       Reader,
       field::{Head, list_form, read_fields},
       stream::{StreamIds, list_len, write_list},
     },
-    codec::Whole,
-    context::DuplicateFieldPolicy,
-    marker::ListMarker,
     testing::both_ways,
   };
 
-  type U8List = ListMarker<<u8 as Encodable<Brina>>::Element>;
+  type U8List = ListMarker<<u8 as Encodable<Sheer>>::Element>;
   let ids = StreamIds::list::<Single<u8>>(2);
   let head = Head::field::<U8List>(2);
   let with_limit = |limit: usize| -> Context {
@@ -1459,7 +1459,7 @@ fn bytes_crate_stream_and_joins_charge_whole_room() {
   let run_stream = |limit: usize| -> Result<Option<Bytes>, DecodeErrorKind> {
     let context = with_limit(limit);
     let mut cx = DecodeCx::new(&context);
-    let mut slot = crate::brina::field::Filling::Empty;
+    let mut slot = crate::sheer::field::Filling::Empty;
     read_fields::<1, _, _>(
       &mut Reader::new(&stream_5),
       &mut cx,
@@ -1471,7 +1471,7 @@ fn bytes_crate_stream_and_joins_charge_whole_room() {
       |_, record| record.list::<U8List, Single<u8>, _, _>(&ids, &mut slot),
     )
     .map_err(|e| e.kind())?;
-    crate::brina::field::close_container::<Bytes, u8, _>(slot, 0, &mut cx).map_err(|e| e.kind())
+    crate::sheer::field::close_container::<Bytes, u8, _>(slot, 0, &mut cx).map_err(|e| e.kind())
   };
   assert_eq!(
     run_stream(5).unwrap().unwrap().as_ref(),
@@ -1490,7 +1490,7 @@ fn bytes_crate_stream_and_joins_charge_whole_room() {
   let run_join = |limit: usize| -> Result<Option<Bytes>, DecodeErrorKind> {
     let context = with_limit(limit);
     let mut cx = DecodeCx::new(&context);
-    let mut slot = crate::brina::field::Filling::Empty;
+    let mut slot = crate::sheer::field::Filling::Empty;
     read_fields::<1, _, _>(
       &mut Reader::new(&joined_3),
       &mut cx,
@@ -1502,7 +1502,7 @@ fn bytes_crate_stream_and_joins_charge_whole_room() {
       |_, record| record.list::<U8List, Single<u8>, _, _>(&ids, &mut slot),
     )
     .map_err(|e| e.kind())?;
-    crate::brina::field::close_container::<Bytes, u8, _>(slot, 0, &mut cx).map_err(|e| e.kind())
+    crate::sheer::field::close_container::<Bytes, u8, _>(slot, 0, &mut cx).map_err(|e| e.kind())
   };
   assert_eq!(run_join(12).unwrap().unwrap().as_ref(), &[1, 2, 3, 4, 5, 6]);
   assert_eq!(run_join(11).unwrap_err(), DecodeErrorKind::MemoryLimit);
@@ -1513,9 +1513,9 @@ fn bytes_crate_stream_and_joins_charge_whole_room() {
   let run_merge = |limit: usize| -> Result<Bytes, DecodeErrorKind> {
     let context = with_limit(limit);
     let mut cx = DecodeCx::new(&context);
-    let first = <Bytes as Decode<'_, Brina, U8List>>::decode(&mut Reader::new(&c1), &mut cx)
+    let first = <Bytes as Decode<'_, Sheer, U8List>>::decode(&mut Reader::new(&c1), &mut cx)
       .map_err(|e| e.kind())?;
-    <Bytes as Decode<'_, Brina, U8List>>::merge(first, &mut Reader::new(&c2), &mut cx)
+    <Bytes as Decode<'_, Sheer, U8List>>::merge(first, &mut Reader::new(&c2), &mut cx)
       .map_err(|e| e.kind())
   };
   assert_eq!(run_merge(8).unwrap().as_ref(), &[1, 2, 3, 4]);
@@ -1529,7 +1529,7 @@ fn indexmap_repeated_merges_grow_geometrically() {
 
   use indexmap_2::{IndexMap, IndexSet};
 
-  use crate::brina::Reader;
+  use crate::sheer::Reader;
 
   #[derive(Default)]
   struct CustomHasher(u64);
@@ -1552,7 +1552,7 @@ fn indexmap_repeated_merges_grow_geometrically() {
   first_map.insert(0, 0);
   let mut map = <IndexMap<u32, u32, CustomBuild> as Decode<
     '_,
-    Brina,
+    Sheer,
     Single<IndexMap<u32, u32, CustomBuild>>,
   >>::decode(&mut Reader::new(&bytes(&first_map)), &mut cx)
   .unwrap();
@@ -1561,7 +1561,7 @@ fn indexmap_repeated_merges_grow_geometrically() {
     next.insert(k, k * 10);
     map = <IndexMap<u32, u32, CustomBuild> as Decode<
       '_,
-      Brina,
+      Sheer,
       Single<IndexMap<u32, u32, CustomBuild>>,
     >>::merge(map, &mut Reader::new(&bytes(&next)), &mut cx)
     .unwrap();
@@ -1573,7 +1573,7 @@ fn indexmap_repeated_merges_grow_geometrically() {
   first_set.insert(0);
   let mut set = <IndexSet<u32, CustomBuild> as Decode<
     '_,
-    Brina,
+    Sheer,
     Single<IndexSet<u32, CustomBuild>>,
   >>::decode(&mut Reader::new(&bytes(&first_set)), &mut cx)
   .unwrap();
@@ -1581,7 +1581,7 @@ fn indexmap_repeated_merges_grow_geometrically() {
     let mut next: IndexSet<u32, CustomBuild> = IndexSet::with_hasher(Default::default());
     next.insert(k);
     set =
-      <IndexSet<u32, CustomBuild> as Decode<'_, Brina, Single<IndexSet<u32, CustomBuild>>>>::merge(
+      <IndexSet<u32, CustomBuild> as Decode<'_, Sheer, Single<IndexSet<u32, CustomBuild>>>>::merge(
         set,
         &mut Reader::new(&bytes(&next)),
         &mut cx,
@@ -1616,13 +1616,13 @@ impl crate::selector::Place for TestField {
 #[test]
 fn streamed_array_exact_length_interleaved_and_policies() {
   use crate::{
-    brina::{
+    codec::Whole,
+    context::DuplicateFieldPolicy::{self, LastWins, ProtobufMerge, Refuse},
+    sheer::{
       Reader,
       field::{At, Filling, Head, close_container, leaf_form, list_form, read_fields},
       stream::{StreamIds, list_len, write_list},
     },
-    codec::Whole,
-    context::DuplicateFieldPolicy::{self, LastWins, ProtobufMerge, Refuse},
     testing::both_ways,
   };
 
@@ -1852,20 +1852,20 @@ fn streamed_array_exact_length_interleaved_and_policies() {
 #[test]
 fn whole_and_stream_policies_match_vec_for_every_container() {
   use crate::{
-    brina::{
+    codec::{Grow, Whole},
+    context::DuplicateFieldPolicy::{self, LastWins, ProtobufMerge, Refuse},
+    marker::{MapMarker, SetMarker},
+    sheer::{
       Reader,
       field::{At, Filling, Head, close_container, list_form, map_form, read_fields},
       stream::{StreamIds, list_len, map_len, write_list, write_map},
     },
-    codec::{Grow, Whole},
-    context::DuplicateFieldPolicy::{self, LastWins, ProtobufMerge, Refuse},
-    marker::{MapMarker, SetMarker},
     testing::both_ways,
   };
 
   type U32Single = Single<u32>;
   type U32List = Single<Vec<u32>>;
-  type U32Set = SetMarker<<u32 as Encodable<Brina>>::Element>;
+  type U32Set = SetMarker<<u32 as Encodable<Sheer>>::Element>;
 
   let list_ids = StreamIds::list::<U32Single>(2);
   let list_head = Head::field::<U32List>(2);
@@ -1893,8 +1893,8 @@ fn whole_and_stream_policies_match_vec_for_every_container() {
     policy: DuplicateFieldPolicy,
   ) -> Result<Vec<u32>, (DecodeErrorKind, usize)>
   where
-    M: Wire<Brina>,
-    C: for<'de> Decode<'de, Brina, M> + for<'a> Grow<'a, Brina, u32> + IntoIterator<Item = u32>,
+    M: Wire<Sheer>,
+    C: for<'de> Decode<'de, Sheer, M> + for<'a> Grow<'a, Sheer, u32> + IntoIterator<Item = u32>,
   {
     let ctx = Context::default().with_common(Common::default().with_duplicates(policy));
     let mut cx = DecodeCx::new(&ctx);
@@ -1924,7 +1924,7 @@ fn whole_and_stream_policies_match_vec_for_every_container() {
     policy: DuplicateFieldPolicy,
   ) -> Result<Vec<u32>, (DecodeErrorKind, usize)>
   where
-    C: for<'de> Decode<'de, Brina, U32List> + for<'a> Grow<'a, Brina, u32> + AsRef<[u32]>,
+    C: for<'de> Decode<'de, Sheer, U32List> + for<'a> Grow<'a, Sheer, u32> + AsRef<[u32]>,
   {
     let ctx = Context::default().with_common(Common::default().with_duplicates(policy));
     let mut cx = DecodeCx::new(&ctx);
@@ -2002,7 +2002,7 @@ fn whole_and_stream_policies_match_vec_for_every_container() {
   #[cfg(feature = "bytes_1")]
   {
     type U8Single = Single<u8>;
-    type U8List = ListMarker<<u8 as Encodable<Brina>>::Element>;
+    type U8List = ListMarker<<u8 as Encodable<Sheer>>::Element>;
     let u8_ids = StreamIds::list::<U8Single>(2);
     let u8_head = Head::field::<U8List>(2);
     let encode_stream_u8 = |items: &[u8]| -> Vec<u8> {
@@ -2072,7 +2072,7 @@ fn whole_and_stream_policies_match_vec_for_every_container() {
   }
 
   // Maps: whole map + streamed entry, and streamed entry + whole map, under all 3 policies.
-  type U32Map = MapMarker<<u32 as Encodable<Brina>>::Element, <u32 as Encodable<Brina>>::Element>;
+  type U32Map = MapMarker<<u32 as Encodable<Sheer>>::Element, <u32 as Encodable<Sheer>>::Element>;
   let map_ids = StreamIds::map(2);
   let map_head = Head::field::<U32Map>(2);
   let encode_map_stream = |entries: &[(u32, u32)]| -> Vec<u8> {
@@ -2099,8 +2099,8 @@ fn whole_and_stream_policies_match_vec_for_every_container() {
     policy: DuplicateFieldPolicy,
   ) -> Result<Vec<(u32, u32)>, (DecodeErrorKind, usize)>
   where
-    C: for<'de> Decode<'de, Brina, U32Map>
-      + for<'a> Grow<'a, Brina, (u32, u32)>
+    C: for<'de> Decode<'de, Sheer, U32Map>
+      + for<'a> Grow<'a, Sheer, (u32, u32)>
       + IntoIterator<Item = (u32, u32)>,
   {
     let ctx = Context::default().with_common(Common::default().with_duplicates(policy));
@@ -2163,7 +2163,9 @@ fn untouched_arc_close_ordering_presence_and_selectors() {
   use vitrina::Presence;
 
   use crate::{
-    brina::{
+    codec::Whole,
+    context::DuplicateFieldPolicy::{LastWins, ProtobufMerge, Refuse},
+    sheer::{
       Reader,
       field::{
         At, Filling, Head, close_container, close_list_partial_ref, close_presence_container,
@@ -2172,8 +2174,6 @@ fn untouched_arc_close_ordering_presence_and_selectors() {
       },
       stream::{StreamIds, list_len, write_list},
     },
-    codec::Whole,
-    context::DuplicateFieldPolicy::{LastWins, ProtobufMerge, Refuse},
     testing::both_ways,
   };
 
@@ -2324,7 +2324,7 @@ fn untouched_arc_close_ordering_presence_and_selectors() {
       policy: crate::context::DuplicateFieldPolicy,
     ) -> Result<Presence<Vec<u32>>, DecodeError>
     where
-      C: for<'de> Decode<'de, Brina, U32List> + for<'a> Grow<'a, Brina, u32> + AsRef<[u32]>,
+      C: for<'de> Decode<'de, Sheer, U32List> + for<'a> Grow<'a, Sheer, u32> + AsRef<[u32]>,
     {
       let ctx = Context::default().with_common(Common::default().with_duplicates(policy));
       let mut cx = DecodeCx::new(&ctx);
@@ -2495,19 +2495,19 @@ fn packvec_join_and_stream_keep_header_room() {
   use packvec::DefaultSize;
 
   use crate::{
-    brina::{
+    codec::Whole,
+    context::DuplicateFieldPolicy,
+    marker::ListMarker,
+    sheer::{
       Reader,
       field::{At, Filling, Head, close_container, list_form, read_fields},
       stream::{StreamIds, list_len, write_list},
     },
-    codec::Whole,
-    context::DuplicateFieldPolicy,
-    marker::ListMarker,
     testing::both_ways,
   };
 
   type U8Single = Single<u8>;
-  type U8List = ListMarker<<u8 as Encodable<Brina>>::Element>;
+  type U8List = ListMarker<<u8 as Encodable<Sheer>>::Element>;
   type Pv = packvec::Vec<u8, DefaultSize>;
 
   let ids = StreamIds::list::<U8Single>(2);
@@ -2583,13 +2583,13 @@ fn packvec_join_and_stream_keep_header_room() {
 #[test]
 fn close_error_offset_array() {
   use crate::{
-    brina::{
+    codec::Whole,
+    context::DuplicateFieldPolicy::{self, LastWins, Refuse},
+    sheer::{
       Reader,
       field::{Filling, Head, close_container, leaf_form, list_form, read_fields},
       stream::{StreamIds, list_len, write_list},
     },
-    codec::Whole,
-    context::DuplicateFieldPolicy::{self, LastWins, Refuse},
     testing::both_ways,
   };
 
@@ -2660,13 +2660,13 @@ fn close_error_offset_array() {
 #[test]
 fn close_error_offset_boxed_slice() {
   use crate::{
-    brina::{
+    codec::Whole,
+    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
+    sheer::{
       Reader,
       field::{Filling, Head, close_container, leaf_form, list_form, read_fields},
       stream::{StreamIds, list_len, write_list},
     },
-    codec::Whole,
-    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
     testing::both_ways,
   };
 
@@ -2741,13 +2741,13 @@ fn close_error_offset_boxed_slice() {
 #[test]
 fn close_error_offset_rc_slice() {
   use crate::{
-    brina::{
+    codec::Whole,
+    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
+    sheer::{
       Reader,
       field::{Filling, Head, close_container, leaf_form, list_form, read_fields},
       stream::{StreamIds, list_len, write_list},
     },
-    codec::Whole,
-    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
     testing::both_ways,
   };
 
@@ -2826,13 +2826,13 @@ fn close_error_offset_rc_slice() {
 #[test]
 fn close_error_offset_arc_slice() {
   use crate::{
-    brina::{
+    codec::Whole,
+    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
+    sheer::{
       Reader,
       field::{Filling, Head, close_container, leaf_form, list_form, read_fields},
       stream::{StreamIds, list_len, write_list},
     },
-    codec::Whole,
-    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
     testing::both_ways,
   };
 
@@ -2912,13 +2912,13 @@ fn close_error_offset_triomphe_arc_slice() {
   use triomphe_0_1::Arc as TriArc;
 
   use crate::{
-    brina::{
+    codec::Whole,
+    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
+    sheer::{
       Reader,
       field::{Filling, Head, close_container, leaf_form, list_form, read_fields},
       stream::{StreamIds, list_len, write_list},
     },
-    codec::Whole,
-    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
     testing::both_ways,
   };
 
@@ -3001,20 +3001,20 @@ fn close_error_offset_bytes() {
   use bytes_1::Bytes;
 
   use crate::{
-    brina::{
+    codec::Whole,
+    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
+    marker::ListMarker,
+    sheer::{
       Reader,
       field::{Filling, Head, close_container, leaf_form, list_form, read_fields},
       stream::{StreamIds, list_len, write_list},
     },
-    codec::Whole,
-    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
-    marker::ListMarker,
     testing::both_ways,
   };
 
   type U32Single = Single<u32>;
   type U8Single = Single<u8>;
-  type U8List = ListMarker<<u8 as Encodable<Brina>>::Element>;
+  type U8List = ListMarker<<u8 as Encodable<Sheer>>::Element>;
 
   let id_head = Head::field::<U32Single>(1);
   let ids = StreamIds::list::<U8Single>(2);
@@ -3090,14 +3090,14 @@ fn close_error_offset_packvec() {
   use packvec::DefaultSize;
 
   use crate::{
-    brina::{
+    codec::{Decode, Whole},
+    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
+    marker::ListMarker,
+    sheer::{
       Reader,
       field::{Filling, Head, close_container, leaf_form, list_form, read_fields},
       stream::{StreamIds, list_len, write_list},
     },
-    codec::{Decode, Whole},
-    context::DuplicateFieldPolicy::{self, ProtobufMerge, Refuse},
-    marker::ListMarker,
     testing::both_ways,
   };
 
@@ -3108,9 +3108,9 @@ fn close_error_offset_packvec() {
   #[derive(Debug, Clone, Copy, PartialEq, Eq)]
   struct Unit;
 
-  impl<'de, A> Decode<'de, Brina, U8Single, A> for Unit {
-    fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
-      let _ = <u8 as Decode<'de, Brina, U8Single, A>>::decode(r, cx)?;
+  impl<'de, A> Decode<'de, Sheer, U8Single, A> for Unit {
+    fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
+      let _ = <u8 as Decode<'de, Sheer, U8Single, A>>::decode(r, cx)?;
       Ok(Self)
     }
   }

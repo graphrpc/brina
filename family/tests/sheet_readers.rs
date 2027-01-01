@@ -7,7 +7,6 @@ use brina_family::{
 };
 use brina_proto::{
   alloc::Global,
-  brina::{Brina, Context, Out, Reader, SingleOf, ValueOf, selector},
   codec::{Decode, Encode, PartialDecode},
   context::{
     Common, DecodeCx,
@@ -17,9 +16,10 @@ use brina_proto::{
   error::{DecodeError, DecodeErrorKind},
   marker::Wire,
   numbers::Numbers,
+  sheer::{Context, Out, Reader, Sheer, SingleOf, ValueOf, selector},
 };
 
-fn write_value<M: Wire<Brina>, T: Encode<Brina, M>>(value: &T, cx: &Context) -> Vec<u8> {
+fn write_value<M: Wire<Sheer>, T: Encode<Sheer, M>>(value: &T, cx: &Context) -> Vec<u8> {
   let mut sizes = SizeCx::new(cx);
   let len = value.encoded_len(&mut sizes);
   let mut bytes = vec![0; len];
@@ -418,7 +418,7 @@ fn sheet_marked_allocator_is_shared_and_refuses() {
     first: fill.clone(),
     feed: vec![fill],
   };
-  let bytes = brina_proto::brina::to_vec(&value, &cx).unwrap();
+  let bytes = brina_proto::sheer::to_vec(&value, &cx).unwrap();
   let arena = heap::Arena::new();
   heap::without_heap(|| {
     let mut reader = Sheet::<Fill<&heap::Arena>, &heap::Arena>::decoder_in(&bytes, &cx, &arena);
@@ -559,7 +559,7 @@ fn marked_sheet_direct_whole_and_partial_loans() {
     first: fill.clone(),
     feed: vec![fill],
   };
-  let body = brina_proto::brina::to_vec(&value, &cx).unwrap();
+  let body = brina_proto::sheer::to_vec(&value, &cx).unwrap();
   assert!(body.len() < 128);
   let mut wire = vec![body.len() as u8];
   wire.extend_from_slice(&body);
@@ -570,7 +570,7 @@ fn marked_sheet_direct_whole_and_partial_loans() {
     let mut reader = Reader::new(&wire);
     let mut dcx = DecodeCx::new_in(&cx, &arena);
     let owned =
-      <Target<'_> as Decode<'_, Brina, Marker<'_>, _>>::decode(&mut reader, &mut dcx).unwrap();
+      <Target<'_> as Decode<'_, Sheer, Marker<'_>, _>>::decode(&mut reader, &mut dcx).unwrap();
     assert_eq!(write_value::<Marker<'_>, _>(&owned, &cx), wire);
   }
   assert!(arena.is_even());
@@ -580,7 +580,7 @@ fn marked_sheet_direct_whole_and_partial_loans() {
     let mut reader = Reader::new(&wire);
     let mut dcx = DecodeCx::new_in(&cx, &arena);
     let loan =
-      <Target<'_, '_> as Decode<'_, Brina, Marker<'_>, _>>::decode(&mut reader, &mut dcx).unwrap();
+      <Target<'_, '_> as Decode<'_, Sheer, Marker<'_>, _>>::decode(&mut reader, &mut dcx).unwrap();
     assert!(reader.is_empty());
     assert_eq!(loan.items().len(), 1);
     assert_eq!(loan.first().note(), "note");
@@ -594,7 +594,7 @@ fn marked_sheet_direct_whole_and_partial_loans() {
     let wanted = SheetSelector::<FillSelector>::ALL;
     let mut reader = Reader::new(&wire);
     let mut dcx = DecodeCx::new_in(&cx, &arena);
-    let partial = <Target<'_> as PartialDecode<'_, Brina, Marker<'_>, _>>::partial_decode(
+    let partial = <Target<'_> as PartialDecode<'_, Sheer, Marker<'_>, _>>::partial_decode(
       &mut reader,
       &wanted,
       &mut dcx,
@@ -609,7 +609,7 @@ fn marked_sheet_direct_whole_and_partial_loans() {
     let wanted = SheetSelector::<FillSelector>::ALL;
     let mut reader = Reader::new(&wire);
     let mut dcx = DecodeCx::new_in(&cx, &arena);
-    let loan = <Target<'_, '_> as PartialDecode<'_, Brina, Marker<'_>, _>>::partial_decode(
+    let loan = <Target<'_, '_> as PartialDecode<'_, Sheer, Marker<'_>, _>>::partial_decode(
       &mut reader,
       &wanted,
       &mut dcx,
@@ -630,8 +630,8 @@ fn marked_sheet_four_shapes_reproject_identically() {
     fill::{Fill, FillIndex, FillSelector, PartialFill},
     price::Price,
   };
-  use brina_proto::{brina::ValueOf, codec::PartialEncode};
-  fn projected<M: Wire<Brina>, T: PartialEncode<Brina, M>>(
+  use brina_proto::{codec::PartialEncode, sheer::ValueOf};
+  fn projected<M: Wire<Sheer>, T: PartialEncode<Sheer, M>>(
     value: &T,
     selector: &M::Selector,
     cx: &Context,
@@ -662,7 +662,7 @@ fn marked_sheet_four_shapes_reproject_identically() {
     first: fill.clone(),
     feed: vec![fill],
   };
-  let body = brina_proto::brina::to_vec(&source, &cx).unwrap();
+  let body = brina_proto::sheer::to_vec(&source, &cx).unwrap();
   assert!(body.len() < 128);
   let mut wire = vec![body.len() as u8];
   wire.extend_from_slice(&body);
@@ -675,19 +675,19 @@ fn marked_sheet_four_shapes_reproject_identically() {
     type Marker<'a> = ValueOf<Sheet<Fill<&'a heap::Arena>, Global>>;
     let all = SheetSelector::<FillSelector>::ALL;
     let mut reader = Reader::new(&wire);
-    let owned = <Full<'_> as Decode<'_, Brina, SingleOf<Full<'_>>, _>>::decode(
+    let owned = <Full<'_> as Decode<'_, Sheer, SingleOf<Full<'_>>, _>>::decode(
       &mut reader,
       &mut DecodeCx::new_in(&cx, &arena),
     )
     .unwrap();
     let mut reader = Reader::new(&wire);
-    let borrowed = <Loan<'_, '_> as Decode<'_, Brina, Marker<'_>, _>>::decode(
+    let borrowed = <Loan<'_, '_> as Decode<'_, Sheer, Marker<'_>, _>>::decode(
       &mut reader,
       &mut DecodeCx::new_in(&cx, &arena),
     )
     .unwrap();
     let mut reader = Reader::new(&wire);
-    let partial = <Part<'_> as PartialDecode<'_, Brina, Marker<'_>, _>>::partial_decode(
+    let partial = <Part<'_> as PartialDecode<'_, Sheer, Marker<'_>, _>>::partial_decode(
       &mut reader,
       &all,
       &mut DecodeCx::new_in(&cx, &arena),
@@ -695,7 +695,7 @@ fn marked_sheet_four_shapes_reproject_identically() {
     .unwrap();
     let mut reader = Reader::new(&wire);
     let partial_borrowed =
-      <PartLoan<'_, '_> as PartialDecode<'_, Brina, Marker<'_>, _>>::partial_decode(
+      <PartLoan<'_, '_> as PartialDecode<'_, Sheer, Marker<'_>, _>>::partial_decode(
         &mut reader,
         &all,
         &mut DecodeCx::new_in(&cx, &arena),

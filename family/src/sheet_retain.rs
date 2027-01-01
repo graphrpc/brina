@@ -2,8 +2,8 @@
 use super::{SheetIndex, SheetSelector};
 use brina_proto::{
   alloc::Allocator,
-  brina::fetch::{self, More, Nil, RetainJoin, Retains, Runs},
   selector::Selector,
+  sheer::fetch::{self, More, Nil, RetainJoin, Retains, Runs},
 };
 use core::future::Future;
 

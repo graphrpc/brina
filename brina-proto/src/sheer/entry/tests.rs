@@ -5,20 +5,20 @@ use DecodeErrorKind::{InvalidEntry, InvalidTag, UnexpectedEnd};
 
 use super::*;
 use crate::{
-  brina::{
+  codec::{Decode, Encode, Whole},
+  shape::Encodable,
+  sheer::{
     Context,
     stream::{StreamIds, map_len, write_map},
   },
-  codec::{Decode, Encode, Whole},
-  shape::Encodable,
   testing::{Refusal, Single, both_ways},
 };
 
 /// Reads all of `bytes` as one entry.
 fn read<'de, K, V>(bytes: &'de [u8]) -> Result<(K, V), Refusal>
 where
-  K: Encodable<Brina> + Decode<'de, Brina, Single<K>>,
-  V: Encodable<Brina> + Decode<'de, Brina, Single<V>>,
+  K: Encodable<Sheer> + Decode<'de, Sheer, Single<K>>,
+  V: Encodable<Sheer> + Decode<'de, Sheer, Single<V>>,
 {
   let context = Context::default();
   let mut r = Reader::new(bytes);
@@ -36,8 +36,8 @@ where
 
 fn written<K, V>(entry: &[(K, V)]) -> Vec<u8>
 where
-  K: Encodable<Brina> + Encode<Brina, Single<K>>,
-  V: Encodable<Brina> + Encode<Brina, Single<V>>,
+  K: Encodable<Sheer> + Encode<Sheer, Single<K>>,
+  V: Encodable<Sheer> + Encode<Sheer, Single<V>>,
 {
   let ids = StreamIds::map(1);
   let bytes = both_ways(
@@ -51,8 +51,8 @@ where
 #[track_caller]
 fn same<K, V>(key: K, value: V, bytes: &[u8])
 where
-  K: Encodable<Brina> + for<'de> Decode<'de, Brina, Single<K>> + PartialEq + Debug,
-  V: Encodable<Brina> + for<'de> Decode<'de, Brina, Single<V>> + PartialEq + Debug,
+  K: Encodable<Sheer> + for<'de> Decode<'de, Sheer, Single<K>> + PartialEq + Debug,
+  V: Encodable<Sheer> + for<'de> Decode<'de, Sheer, Single<V>> + PartialEq + Debug,
 {
   let entry = (key, value);
   assert_eq!(written(from_ref(&entry)), bytes);

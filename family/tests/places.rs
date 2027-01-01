@@ -1,10 +1,10 @@
 //! Output places for field encoders.
 use brina_family::user::User;
 use brina_proto::{
-  brina::{self, Brina, Context, Out, SingleOf},
   codec::Encode,
   context::{SizeCx, WriteCx},
   error::EncodeError,
+  sheer::{self, Context, Out, Sheer, SingleOf},
 };
 use core::mem::MaybeUninit;
 use packvec::{BytesMut, Utf8Bytes};
@@ -24,7 +24,7 @@ macro_rules! write_user {
   };
 }
 fn expected(context: &Context) -> Vec<u8> {
-  brina::to_vec(
+  sheer::to_vec(
     &User {
       id: 300,
       name: "Ada".into(),
@@ -173,11 +173,11 @@ macro_rules! a_text {
 a_text!(Replace, ReplaceFixed, Understates);
 
 struct Replace;
-impl Encode<Brina, SingleOf<Utf8Bytes>> for Replace {
-  fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+impl Encode<Sheer, SingleOf<Utf8Bytes>> for Replace {
+  fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
     2
   }
-  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     out.put(&[0; 16])?;
     let old = core::mem::replace(out, Out::new(&mut []));
     let initialized = old.finish();
@@ -188,11 +188,11 @@ impl Encode<Brina, SingleOf<Utf8Bytes>> for Replace {
   }
 }
 struct ReplaceFixed;
-impl Encode<Brina, SingleOf<Utf8Bytes>> for ReplaceFixed {
-  fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+impl Encode<Sheer, SingleOf<Utf8Bytes>> for ReplaceFixed {
+  fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
     2
   }
-  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     out.put(&[0; 16])?;
     let old = core::mem::replace(out, Out::new(&mut []));
     let initialized = old.finish();
@@ -318,11 +318,11 @@ fn borrowed_load_is_send_and_local_rc_runs() -> Result<(), EncodeError> {
 }
 
 struct Understates;
-impl Encode<Brina, SingleOf<Utf8Bytes>> for Understates {
-  fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+impl Encode<Sheer, SingleOf<Utf8Bytes>> for Understates {
+  fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
     1
   }
-  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     out.put(&[0; 4])
   }
 }

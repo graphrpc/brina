@@ -9,11 +9,6 @@ use brina_family::{
 };
 use brina_proto::{
   alloc::Global,
-  brina::{
-    self, Brina, Context, Flags, Reader, SingleOf, ValueOf,
-    field::{cursor::Cursor, map_form},
-    stream::StreamIds,
-  },
   codec::Decode,
   context::{
     Common, DecodeCx,
@@ -23,6 +18,11 @@ use brina_proto::{
   limits::Limits,
   marker::StringMarker,
   selector::{Place, Want},
+  sheer::{
+    self, Context, Flags, Reader, Sheer, SingleOf, ValueOf,
+    field::{cursor::Cursor, map_form},
+    stream::StreamIds,
+  },
 };
 use core::{
   future::{Future, poll_fn},
@@ -185,11 +185,11 @@ fn child_context_allocator_and_loan_are_shared() {
 }
 
 struct Deeper(u32);
-impl<'de, A> Decode<'de, Brina, SingleOf<u32>, A> for Deeper {
-  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+impl<'de, A> Decode<'de, Sheer, SingleOf<u32>, A> for Deeper {
+  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
     let at = r.offset();
     cx.deeper::<(), _>(at, |cx| {
-      <u32 as Decode<'de, Brina, SingleOf<u32>, A>>::decode(r, cx)
+      <u32 as Decode<'de, Sheer, SingleOf<u32>, A>>::decode(r, cx)
     })
     .map(Self)
   }
@@ -476,7 +476,7 @@ fn sheet_child_decoder_reads_lists_and_nested_user_whole_and_selected() {
     first: inner,
     feed: vec![],
   };
-  let body = brina::to_vec(&outer, &cx).unwrap();
+  let body = sheer::to_vec(&outer, &cx).unwrap();
 
   // Whole child walk over Sheet<User>: packed items, streamed feed, and nested User child.
   let mut parent = Sheet::<Sheet<User>>::decoder(&body, &cx);
@@ -588,16 +588,16 @@ fn child_cursor_reads_whole_and_selected_maps() {
   outer.extend_from_slice(&inner_body);
   let cx = Context::default();
 
-  let classify_map = |key: brina_proto::brina::Key| {
+  let classify_map = |key: brina_proto::sheer::Key| {
     if key.tag() == 5 {
       map_form(key).map(|form| (MapField::Entries, form))
     } else {
       None
     }
   };
-  let classify_parent = |key: brina_proto::brina::Key| {
+  let classify_parent = |key: brina_proto::sheer::Key| {
     if key.tag() == 3 {
-      Some((SheetIndex::First, brina_proto::brina::field::Form::Value))
+      Some((SheetIndex::First, brina_proto::sheer::field::Form::Value))
     } else {
       None
     }
@@ -708,8 +708,8 @@ fn nullable_message_whole_and_selected_handles_open_child_decoder() {
 }
 
 struct PanickingName;
-impl<'de, A> Decode<'de, Brina, StringMarker, A> for PanickingName {
-  fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+impl<'de, A> Decode<'de, Sheer, StringMarker, A> for PanickingName {
+  fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
     // Advance past the length byte so the reader sits inside the string payload before panicking.
     let _ = r.varint32()?;
     panic!("caller codec panicked mid-payload");
@@ -769,9 +769,9 @@ impl Drop for PanickingDropU32 {
     }
   }
 }
-impl<'de, A> Decode<'de, Brina, SingleOf<u32>, A> for PanickingDropU32 {
-  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
-    let value = <u32 as Decode<'de, Brina, SingleOf<u32>, A>>::decode(r, cx)?;
+impl<'de, A> Decode<'de, Sheer, SingleOf<u32>, A> for PanickingDropU32 {
+  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
+    let value = <u32 as Decode<'de, Sheer, SingleOf<u32>, A>>::decode(r, cx)?;
     Ok(Self { value, armed: true })
   }
 }

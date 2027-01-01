@@ -22,13 +22,13 @@ mod shadowed_prelude {
   pub trait Hash {}
 
   use brina_proto::{
-    brina::{Body, Brina, DecodeBody, Meta, Out, PartialBody, PartialDecodeBody, Reader},
     context::{DecodeCx, SizeCx, WriteCx},
     enumeration::Enum,
     error::{CompleteError, DecodeError, EncodeError, Incomplete, KeepError},
     limits::Budget,
     proxy::Proxy,
     shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
+    sheer::{Body, DecodeBody, Meta, Out, PartialBody, PartialDecodeBody, Reader, Sheer},
   };
 
   brina_proto::message_selector! {
@@ -150,13 +150,13 @@ mod shadowed_prelude {
   }
 
   impl Body for Item {
-    fn body_len(&self, _: &mut SizeCx<'_, Brina>) -> ::core::primitive::usize {
+    fn body_len(&self, _: &mut SizeCx<'_, Sheer>) -> ::core::primitive::usize {
       0
     }
     fn encode_body(
       &self,
       _: &mut Out<'_>,
-      _: &mut WriteCx<'_, Brina>,
+      _: &mut WriteCx<'_, Sheer>,
     ) -> ::core::result::Result<(), EncodeError> {
       ::core::result::Result::Ok(())
     }
@@ -166,7 +166,7 @@ mod shadowed_prelude {
     fn partial_body_len(
       &self,
       _: &ItemSelector,
-      _: &mut SizeCx<'_, Brina>,
+      _: &mut SizeCx<'_, Sheer>,
     ) -> ::core::primitive::usize {
       0
     }
@@ -174,20 +174,20 @@ mod shadowed_prelude {
       &self,
       _: &ItemSelector,
       _: &mut Out<'_>,
-      _: &mut WriteCx<'_, Brina>,
+      _: &mut WriteCx<'_, Sheer>,
     ) -> ::core::result::Result<(), EncodeError> {
       ::core::result::Result::Ok(())
     }
   }
 
   impl Body for PartialItem {
-    fn body_len(&self, _: &mut SizeCx<'_, Brina>) -> ::core::primitive::usize {
+    fn body_len(&self, _: &mut SizeCx<'_, Sheer>) -> ::core::primitive::usize {
       0
     }
     fn encode_body(
       &self,
       _: &mut Out<'_>,
-      _: &mut WriteCx<'_, Brina>,
+      _: &mut WriteCx<'_, Sheer>,
     ) -> ::core::result::Result<(), EncodeError> {
       ::core::result::Result::Ok(())
     }
@@ -197,7 +197,7 @@ mod shadowed_prelude {
     fn partial_body_len(
       &self,
       _: &ItemSelector,
-      _: &mut SizeCx<'_, Brina>,
+      _: &mut SizeCx<'_, Sheer>,
     ) -> ::core::primitive::usize {
       0
     }
@@ -205,20 +205,20 @@ mod shadowed_prelude {
       &self,
       _: &ItemSelector,
       _: &mut Out<'_>,
-      _: &mut WriteCx<'_, Brina>,
+      _: &mut WriteCx<'_, Sheer>,
     ) -> ::core::result::Result<(), EncodeError> {
       ::core::result::Result::Ok(())
     }
   }
 
   impl Body for ItemRef<'_> {
-    fn body_len(&self, _: &mut SizeCx<'_, Brina>) -> ::core::primitive::usize {
+    fn body_len(&self, _: &mut SizeCx<'_, Sheer>) -> ::core::primitive::usize {
       0
     }
     fn encode_body(
       &self,
       _: &mut Out<'_>,
-      _: &mut WriteCx<'_, Brina>,
+      _: &mut WriteCx<'_, Sheer>,
     ) -> ::core::result::Result<(), EncodeError> {
       ::core::result::Result::Ok(())
     }
@@ -228,7 +228,7 @@ mod shadowed_prelude {
     fn partial_body_len(
       &self,
       _: &ItemSelector,
-      _: &mut SizeCx<'_, Brina>,
+      _: &mut SizeCx<'_, Sheer>,
     ) -> ::core::primitive::usize {
       0
     }
@@ -236,20 +236,20 @@ mod shadowed_prelude {
       &self,
       _: &ItemSelector,
       _: &mut Out<'_>,
-      _: &mut WriteCx<'_, Brina>,
+      _: &mut WriteCx<'_, Sheer>,
     ) -> ::core::result::Result<(), EncodeError> {
       ::core::result::Result::Ok(())
     }
   }
 
   impl Body for PartialItemRef<'_> {
-    fn body_len(&self, _: &mut SizeCx<'_, Brina>) -> ::core::primitive::usize {
+    fn body_len(&self, _: &mut SizeCx<'_, Sheer>) -> ::core::primitive::usize {
       0
     }
     fn encode_body(
       &self,
       _: &mut Out<'_>,
-      _: &mut WriteCx<'_, Brina>,
+      _: &mut WriteCx<'_, Sheer>,
     ) -> ::core::result::Result<(), EncodeError> {
       ::core::result::Result::Ok(())
     }
@@ -259,7 +259,7 @@ mod shadowed_prelude {
     fn partial_body_len(
       &self,
       _: &ItemSelector,
-      _: &mut SizeCx<'_, Brina>,
+      _: &mut SizeCx<'_, Sheer>,
     ) -> ::core::primitive::usize {
       0
     }
@@ -267,7 +267,7 @@ mod shadowed_prelude {
       &self,
       _: &ItemSelector,
       _: &mut Out<'_>,
-      _: &mut WriteCx<'_, Brina>,
+      _: &mut WriteCx<'_, Sheer>,
     ) -> ::core::result::Result<(), EncodeError> {
       ::core::result::Result::Ok(())
     }
@@ -276,7 +276,7 @@ mod shadowed_prelude {
   impl<'de, A> DecodeBody<'de, A> for Item {
     fn decode_body(
       _: &mut Reader<'de>,
-      _: &mut DecodeCx<'_, Brina, A>,
+      _: &mut DecodeCx<'_, Sheer, A>,
     ) -> ::core::result::Result<Self, DecodeError> {
       ::core::result::Result::Ok(Self { id: 0 })
     }
@@ -286,7 +286,7 @@ mod shadowed_prelude {
     fn partial_decode_body(
       _: &mut Reader<'de>,
       _: &ItemSelector,
-      _: &mut DecodeCx<'_, Brina, A>,
+      _: &mut DecodeCx<'_, Sheer, A>,
     ) -> ::core::result::Result<Self, DecodeError> {
       ::core::result::Result::Ok(Self {
         id: ::core::option::Option::None,
@@ -297,7 +297,7 @@ mod shadowed_prelude {
   impl<'de, A> DecodeBody<'de, A> for ItemRef<'de> {
     fn decode_body(
       _: &mut Reader<'de>,
-      _: &mut DecodeCx<'_, Brina, A>,
+      _: &mut DecodeCx<'_, Sheer, A>,
     ) -> ::core::result::Result<Self, DecodeError> {
       ::core::result::Result::Ok(Self {
         id: 0,
@@ -310,7 +310,7 @@ mod shadowed_prelude {
     fn partial_decode_body(
       _: &mut Reader<'de>,
       _: &ItemSelector,
-      _: &mut DecodeCx<'_, Brina, A>,
+      _: &mut DecodeCx<'_, Sheer, A>,
     ) -> ::core::result::Result<Self, DecodeError> {
       ::core::result::Result::Ok(Self {
         id: ::core::option::Option::None,
@@ -319,25 +319,25 @@ mod shadowed_prelude {
     }
   }
 
-  impl<A> IntoOwnedShape<Brina, Item, A> for ItemRef<'_> {
+  impl<A> IntoOwnedShape<Sheer, Item, A> for ItemRef<'_> {
     fn to_owned_shape(
       &self,
-      _: &mut DecodeCx<'_, Brina, A>,
+      _: &mut DecodeCx<'_, Sheer, A>,
     ) -> ::core::result::Result<Item, DecodeError> {
       ::core::result::Result::Ok(Item { id: self.id })
     }
   }
 
-  impl<A> IntoOwnedShape<Brina, PartialItem, A> for PartialItemRef<'_> {
+  impl<A> IntoOwnedShape<Sheer, PartialItem, A> for PartialItemRef<'_> {
     fn to_owned_shape(
       &self,
-      _: &mut DecodeCx<'_, Brina, A>,
+      _: &mut DecodeCx<'_, Sheer, A>,
     ) -> ::core::result::Result<PartialItem, DecodeError> {
       ::core::result::Result::Ok(PartialItem { id: self.id })
     }
   }
 
-  brina_proto::brina_codec! {
+  brina_proto::sheer_codec! {
     message [] Item;
     shapes [] 'a Item = PartialItem, ItemRef<'a>, PartialItemRef<'a>;
   }
@@ -418,13 +418,13 @@ mod shadowed_prelude {
   macro_rules! trivial_body {
     ($shape:ty) => {
       impl Body for $shape {
-        fn body_len(&self, _: &mut SizeCx<'_, Brina>) -> ::core::primitive::usize {
+        fn body_len(&self, _: &mut SizeCx<'_, Sheer>) -> ::core::primitive::usize {
           0
         }
         fn encode_body(
           &self,
           _: &mut Out<'_>,
-          _: &mut WriteCx<'_, Brina>,
+          _: &mut WriteCx<'_, Sheer>,
         ) -> ::core::result::Result<(), EncodeError> {
           ::core::result::Result::Ok(())
         }
@@ -433,7 +433,7 @@ mod shadowed_prelude {
         fn partial_body_len(
           &self,
           _: &ItemSelector,
-          _: &mut SizeCx<'_, Brina>,
+          _: &mut SizeCx<'_, Sheer>,
         ) -> ::core::primitive::usize {
           0
         }
@@ -441,7 +441,7 @@ mod shadowed_prelude {
           &self,
           _: &ItemSelector,
           _: &mut Out<'_>,
-          _: &mut WriteCx<'_, Brina>,
+          _: &mut WriteCx<'_, Sheer>,
         ) -> ::core::result::Result<(), EncodeError> {
           ::core::result::Result::Ok(())
         }
@@ -456,7 +456,7 @@ mod shadowed_prelude {
   impl<'de, A> DecodeBody<'de, A> for Choice {
     fn decode_body(
       _: &mut Reader<'de>,
-      _: &mut DecodeCx<'_, Brina, A>,
+      _: &mut DecodeCx<'_, Sheer, A>,
     ) -> ::core::result::Result<Self, DecodeError> {
       ::core::result::Result::Ok(Self)
     }
@@ -466,7 +466,7 @@ mod shadowed_prelude {
     fn partial_decode_body(
       _: &mut Reader<'de>,
       _: &ItemSelector,
-      _: &mut DecodeCx<'_, Brina, A>,
+      _: &mut DecodeCx<'_, Sheer, A>,
     ) -> ::core::result::Result<Self, DecodeError> {
       ::core::result::Result::Ok(Self)
     }
@@ -475,7 +475,7 @@ mod shadowed_prelude {
   impl<'de, A> DecodeBody<'de, A> for ChoiceRef<'de> {
     fn decode_body(
       _: &mut Reader<'de>,
-      _: &mut DecodeCx<'_, Brina, A>,
+      _: &mut DecodeCx<'_, Sheer, A>,
     ) -> ::core::result::Result<Self, DecodeError> {
       ::core::result::Result::Ok(Self(::core::marker::PhantomData))
     }
@@ -485,31 +485,31 @@ mod shadowed_prelude {
     fn partial_decode_body(
       _: &mut Reader<'de>,
       _: &ItemSelector,
-      _: &mut DecodeCx<'_, Brina, A>,
+      _: &mut DecodeCx<'_, Sheer, A>,
     ) -> ::core::result::Result<Self, DecodeError> {
       ::core::result::Result::Ok(Self(::core::marker::PhantomData))
     }
   }
 
-  impl<A> IntoOwnedShape<Brina, Choice, A> for ChoiceRef<'_> {
+  impl<A> IntoOwnedShape<Sheer, Choice, A> for ChoiceRef<'_> {
     fn to_owned_shape(
       &self,
-      _: &mut DecodeCx<'_, Brina, A>,
+      _: &mut DecodeCx<'_, Sheer, A>,
     ) -> ::core::result::Result<Choice, DecodeError> {
       ::core::result::Result::Ok(Choice)
     }
   }
 
-  impl<A> IntoOwnedShape<Brina, PartialChoice, A> for PartialChoiceRef<'_> {
+  impl<A> IntoOwnedShape<Sheer, PartialChoice, A> for PartialChoiceRef<'_> {
     fn to_owned_shape(
       &self,
-      _: &mut DecodeCx<'_, Brina, A>,
+      _: &mut DecodeCx<'_, Sheer, A>,
     ) -> ::core::result::Result<PartialChoice, DecodeError> {
       ::core::result::Result::Ok(PartialChoice)
     }
   }
 
-  brina_proto::brina_codec! {
+  brina_proto::sheer_codec! {
     numbered message [] Choice as [] Choice, UnionMarker;
     numbered shapes [] for [A: brina_proto::alloc::Allocator,] where [A: ::core::clone::Clone] in A: 'a
       Choice = PartialChoice, ChoiceRef<'a>, PartialChoiceRef<'a>
@@ -522,13 +522,13 @@ mod shadowed_prelude {
     type Null = Never;
   }
   impl Body for OneShape<'_> {
-    fn body_len(&self, _: &mut SizeCx<'_, Brina>) -> ::core::primitive::usize {
+    fn body_len(&self, _: &mut SizeCx<'_, Sheer>) -> ::core::primitive::usize {
       0
     }
     fn encode_body(
       &self,
       _: &mut Out<'_>,
-      _: &mut WriteCx<'_, Brina>,
+      _: &mut WriteCx<'_, Sheer>,
     ) -> ::core::result::Result<(), EncodeError> {
       ::core::result::Result::Ok(())
     }
@@ -537,7 +537,7 @@ mod shadowed_prelude {
     fn partial_body_len(
       &self,
       _: &ItemSelector,
-      _: &mut SizeCx<'_, Brina>,
+      _: &mut SizeCx<'_, Sheer>,
     ) -> ::core::primitive::usize {
       0
     }
@@ -545,7 +545,7 @@ mod shadowed_prelude {
       &self,
       _: &ItemSelector,
       _: &mut Out<'_>,
-      _: &mut WriteCx<'_, Brina>,
+      _: &mut WriteCx<'_, Sheer>,
     ) -> ::core::result::Result<(), EncodeError> {
       ::core::result::Result::Ok(())
     }
@@ -553,7 +553,7 @@ mod shadowed_prelude {
   impl<'de: 'a, 'a, A> DecodeBody<'de, A> for OneShape<'a> {
     fn decode_body(
       _: &mut Reader<'de>,
-      _: &mut DecodeCx<'_, Brina, A>,
+      _: &mut DecodeCx<'_, Sheer, A>,
     ) -> ::core::result::Result<Self, DecodeError> {
       ::core::result::Result::Ok(Self(::core::marker::PhantomData))
     }
@@ -562,7 +562,7 @@ mod shadowed_prelude {
     fn partial_decode_body(
       _: &mut Reader<'de>,
       _: &ItemSelector,
-      _: &mut DecodeCx<'_, Brina, A>,
+      _: &mut DecodeCx<'_, Sheer, A>,
     ) -> ::core::result::Result<Self, DecodeError> {
       ::core::result::Result::Ok(Self(::core::marker::PhantomData))
     }
@@ -582,13 +582,13 @@ mod shadowed_prelude {
     }
   }
   impl Body for TrailingWrap {
-    fn body_len(&self, _: &mut SizeCx<'_, Brina>) -> ::core::primitive::usize {
+    fn body_len(&self, _: &mut SizeCx<'_, Sheer>) -> ::core::primitive::usize {
       0
     }
     fn encode_body(
       &self,
       _: &mut Out<'_>,
-      _: &mut WriteCx<'_, Brina>,
+      _: &mut WriteCx<'_, Sheer>,
     ) -> ::core::result::Result<(), EncodeError> {
       ::core::result::Result::Ok(())
     }
@@ -597,7 +597,7 @@ mod shadowed_prelude {
     fn partial_body_len(
       &self,
       _: &ItemSelector,
-      _: &mut SizeCx<'_, Brina>,
+      _: &mut SizeCx<'_, Sheer>,
     ) -> ::core::primitive::usize {
       0
     }
@@ -605,13 +605,13 @@ mod shadowed_prelude {
       &self,
       _: &ItemSelector,
       _: &mut Out<'_>,
-      _: &mut WriteCx<'_, Brina>,
+      _: &mut WriteCx<'_, Sheer>,
     ) -> ::core::result::Result<(), EncodeError> {
       ::core::result::Result::Ok(())
     }
   }
 
-  brina_proto::brina_codec! {
+  brina_proto::sheer_codec! {
     numbered message ['a] OneShape<'a> as [] OneShape<'a>, UnionMarker;
     numbered read ['de: 'a, 'a] 'de OneShape<'a> as OneShape<'a>, UnionMarker;
     numbered read_part ['de: 'a, 'a] 'de OneShape<'a> as OneShape<'a>, UnionMarker;
@@ -644,7 +644,7 @@ mod shadowed_prelude {
     }
   }
 
-  brina_proto::enum_leaf!(Code: Brina);
+  brina_proto::enum_leaf!(Code: Sheer);
 
   #[derive(
     ::core::fmt::Debug,
@@ -669,7 +669,7 @@ mod shadowed_prelude {
     }
   }
 
-  brina_proto::leaf!(UserId: Brina);
+  brina_proto::leaf!(UserId: Sheer);
 }
 
 #[test]

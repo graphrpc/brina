@@ -1,16 +1,16 @@
 //! Equivalent sources, including projections and both container deliveries.
 use brina_family::user::{User, UserIndex, UserSelector};
 use brina_proto::{
-  brina::{
-    Body, Brina, Context, Out, Reader, SingleOf, ValueOf,
-    field::{self, Head},
-    stream::{self, StreamIds},
-    to_vec,
-  },
   codec::{Decode, EachEntry, EachRef, Encode, PartialEncode, Select, Whole},
   context::{DecodeCx, SizeCx, WriteCx},
   error::{DecodeErrorKind, EncodeError},
   marker::Wire,
+  sheer::{
+    Body, Context, Out, Reader, Sheer, SingleOf, ValueOf,
+    field::{self, Head},
+    stream::{self, StreamIds},
+    to_vec,
+  },
   source::{distinct, each, entries, joined, shown},
 };
 use std::{
@@ -25,7 +25,7 @@ use std::{
 type List<T> = SingleOf<Vec<T>>;
 type Text = SingleOf<String>;
 type Bytes = SingleOf<packvec::Bytes>;
-fn bytes<M: Wire<Brina>>(value: impl Encode<Brina, M>) -> Vec<u8> {
+fn bytes<M: Wire<Sheer>>(value: impl Encode<Sheer, M>) -> Vec<u8> {
   let context = Context::default();
   let mut sizes = SizeCx::new(&context);
   let len = value.encoded_len(&mut sizes);
@@ -40,7 +40,7 @@ fn bytes<M: Wire<Brina>>(value: impl Encode<Brina, M>) -> Vec<u8> {
   assert_eq!(actual, len);
   memory
 }
-fn projected<M: Wire<Brina>>(value: impl PartialEncode<Brina, M>, sel: &M::Selector) -> Vec<u8> {
+fn projected<M: Wire<Sheer>>(value: impl PartialEncode<Sheer, M>, sel: &M::Selector) -> Vec<u8> {
   let context = Context::default();
   let mut sizes = SizeCx::new(&context);
   let len = value.partial_encoded_len(sel, &mut sizes);
@@ -57,8 +57,8 @@ fn projected<M: Wire<Brina>>(value: impl PartialEncode<Brina, M>, sel: &M::Selec
 }
 fn stream_list<M, E, L>(list: &L, sel: Option<&M::Selector>) -> Vec<u8>
 where
-  M: Wire<Brina>,
-  E: PartialEncode<Brina, M>,
+  M: Wire<Sheer>,
+  E: PartialEncode<Sheer, M>,
   L: EachRef<E>,
 {
   let ids = StreamIds::list::<M>(7);
@@ -84,10 +84,10 @@ where
 }
 fn stream_map<KM, VM, K, V, C>(map: &C, sel: Option<&VM::Selector>) -> Vec<u8>
 where
-  KM: Wire<Brina>,
-  VM: Wire<Brina>,
-  K: Encode<Brina, KM>,
-  V: PartialEncode<Brina, VM>,
+  KM: Wire<Sheer>,
+  VM: Wire<Sheer>,
+  K: Encode<Sheer, KM>,
+  V: PartialEncode<Sheer, VM>,
   C: EachEntry<K, V>,
 {
   let ids = StreamIds::map(7);
@@ -117,15 +117,15 @@ struct Field<M, V> {
   value: V,
   marker: core::marker::PhantomData<M>,
 }
-impl<M: Wire<Brina>, V: Encode<Brina, M>> Body for Field<M, V> {
-  fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+impl<M: Wire<Sheer>, V: Encode<Sheer, M>> Body for Field<M, V> {
+  fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
     field::len::<M, V, _>(&Head::field::<M>(1), Some(&self.value), &Whole, cx)
   }
-  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     field::put::<M, V, _>(&Head::field::<M>(1), Some(&self.value), &Whole, out, cx)
   }
 }
-fn message<M: Wire<Brina>, V: Encode<Brina, M>>(value: V) -> Vec<u8> {
+fn message<M: Wire<Sheer>, V: Encode<Sheer, M>>(value: V) -> Vec<u8> {
   to_vec(
     &Field::<M, V> {
       value,
@@ -181,7 +181,7 @@ fn source_equivalences() {
   same!(SingleOf<BTreeMap<u32,Option<u32>>>; BTreeMap::from([(x,Some(y)),(y,None)]), entries([(x,Some(y)),(y,None)]));
   let list_wire = bytes::<List<u32>>([x, y]);
   let mut reader = Reader::new(&list_wire);
-  let decoded: Vec<u32> = <Vec<u32> as Decode<Brina, List<u32>>>::decode(
+  let decoded: Vec<u32> = <Vec<u32> as Decode<Sheer, List<u32>>>::decode(
     &mut reader,
     &mut DecodeCx::new(&Context::default()),
   )
@@ -189,7 +189,7 @@ fn source_equivalences() {
   assert_eq!(decoded, [x, y]);
   let duplicated_set = bytes::<SingleOf<BTreeSet<u32>>>(distinct([x, x]));
   let mut reader = Reader::new(&duplicated_set);
-  let error = <BTreeSet<u32> as Decode<Brina, SingleOf<BTreeSet<u32>>>>::decode(
+  let error = <BTreeSet<u32> as Decode<Sheer, SingleOf<BTreeSet<u32>>>>::decode(
     &mut reader,
     &mut DecodeCx::new(&Context::default()),
   )
@@ -197,7 +197,7 @@ fn source_equivalences() {
   assert_eq!(error.kind(), DecodeErrorKind::DuplicateElement);
   let duplicated_map = bytes::<SingleOf<BTreeMap<u32, String>>>(entries([(x, "a"), (x, "b")]));
   let mut reader = Reader::new(&duplicated_map);
-  let error = <BTreeMap<u32, String> as Decode<Brina, SingleOf<BTreeMap<u32, String>>>>::decode(
+  let error = <BTreeMap<u32, String> as Decode<Sheer, SingleOf<BTreeMap<u32, String>>>>::decode(
     &mut reader,
     &mut DecodeCx::new(&Context::default()),
   )
@@ -205,7 +205,7 @@ fn source_equivalences() {
   assert_eq!(error.kind(), DecodeErrorKind::DuplicateKey);
   let set_wire = bytes::<SingleOf<BTreeSet<u32>>>(BTreeSet::from([x, y]));
   let mut reader = Reader::new(&set_wire);
-  let decoded: Vec<u32> = <Vec<u32> as Decode<Brina, SingleOf<BTreeSet<u32>>>>::decode(
+  let decoded: Vec<u32> = <Vec<u32> as Decode<Sheer, SingleOf<BTreeSet<u32>>>>::decode(
     &mut reader,
     &mut DecodeCx::new(&Context::default()),
   )
@@ -306,11 +306,11 @@ fn changing(same_width: bool, change_count: bool) -> Result<Vec<u8>, EncodeError
   });
   let context = Context::default();
   let mut sizes = SizeCx::new(&context);
-  <_ as Encode<Brina, List<String>>>::encoded_len(&source, &mut sizes);
+  <_ as Encode<Sheer, List<String>>>::encoded_len(&source, &mut sizes);
   let mut write = WriteCx::after(sizes)?;
   let mut memory = [0_u8; 256];
   Out::fill(&mut memory[..], |out| {
-    <_ as Encode<Brina, List<String>>>::encode(&source, out, &mut write)?;
+    <_ as Encode<Sheer, List<String>>>::encode(&source, out, &mut write)?;
     write.finish()
   })
   .map(|written| written.to_vec())
@@ -331,7 +331,7 @@ fn changed_lengths_counts_and_display_errors_are_reported() {
   let context = Context::default();
   let mut memory = [0_u8; 1];
   let error = Out::fill(&mut memory[..], |out| {
-    <_ as Encode<Brina, Text>>::encode(
+    <_ as Encode<Sheer, Text>>::encode(
       &shown(IgnoresFormatterError),
       out,
       &mut WriteCx::new(&context),
@@ -384,11 +384,11 @@ fn equal_aggregate(count_mismatch: bool) -> Result<Vec<u8>, EncodeError> {
   });
   let context = Context::default();
   let mut sizes = SizeCx::new(&context);
-  <_ as Encode<Brina, List<String>>>::encoded_len(&source, &mut sizes);
+  <_ as Encode<Sheer, List<String>>>::encoded_len(&source, &mut sizes);
   let mut write = WriteCx::after(sizes)?;
   let mut memory = [0_u8; 32];
   Out::fill(&mut memory[..], |out| {
-    <_ as Encode<Brina, List<String>>>::encode(&source, out, &mut write)?;
+    <_ as Encode<Sheer, List<String>>>::encode(&source, out, &mut write)?;
     write.finish()
   })
   .map(|written| written.to_vec())

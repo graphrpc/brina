@@ -2,8 +2,8 @@
 
 use brina_derive::Brina;
 use brina_proto::{
-  brina::{self, Context},
   enumeration::Enum,
+  sheer::{self, Context},
 };
 use packvec::Utf8Bytes;
 
@@ -170,9 +170,9 @@ fn macro_and_parenthesized_forms_round_trip() {
       label: "child".into(),
     },
   };
-  let bytes = brina::to_vec(&full, &cx).unwrap();
-  assert_eq!(brina::decode::<MacroFull>(&bytes, &cx).unwrap(), full);
-  let loan: MacroFullRef<'_> = brina::decode(&bytes, &cx).unwrap();
+  let bytes = sheer::to_vec(&full, &cx).unwrap();
+  assert_eq!(sheer::decode::<MacroFull>(&bytes, &cx).unwrap(), full);
+  let loan: MacroFullRef<'_> = sheer::decode(&bytes, &cx).unwrap();
   assert_eq!(
     (loan.id(), loan.code(), loan.nick()),
     (10, Some(20), Some("hi"))
@@ -180,9 +180,9 @@ fn macro_and_parenthesized_forms_round_trip() {
   assert_eq!((loan.child().id(), loan.child().label()), (3, "child"));
 
   let owned_only = MacroOwnedOnly { value: 99 };
-  let owned_bytes = brina::to_vec(&owned_only, &cx).unwrap();
+  let owned_bytes = sheer::to_vec(&owned_only, &cx).unwrap();
   assert_eq!(
-    brina::decode::<MacroOwnedOnly>(&owned_bytes, &cx).unwrap(),
+    sheer::decode::<MacroOwnedOnly>(&owned_bytes, &cx).unwrap(),
     owned_only
   );
 
@@ -190,30 +190,30 @@ fn macro_and_parenthesized_forms_round_trip() {
     a: 5,
     b: "loan".into(),
   };
-  let wl_bytes = brina::to_vec(&whole_loan, &cx).unwrap();
-  let wl_ref: MacroWholeLoanRef<'_> = brina::decode(&wl_bytes, &cx).unwrap();
+  let wl_bytes = sheer::to_vec(&whole_loan, &cx).unwrap();
+  let wl_ref: MacroWholeLoanRef<'_> = sheer::decode(&wl_bytes, &cx).unwrap();
   assert_eq!((wl_ref.a(), wl_ref.b()), (5, "loan"));
 
   let owned_partial = MacroOwnedPartial { flag: true };
-  let op_bytes = brina::to_vec(&owned_partial, &cx).unwrap();
+  let op_bytes = sheer::to_vec(&owned_partial, &cx).unwrap();
   let op_part: PartialMacroOwnedPartial =
-    brina::partial_decode(&op_bytes, &MacroOwnedPartialSelector::ALL, &cx).unwrap();
+    sheer::partial_decode(&op_bytes, &MacroOwnedPartialSelector::ALL, &cx).unwrap();
   assert_eq!(op_part.flag, Some(true));
 
   let alloc_msg = MacroAlloc {
     count: 11,
     signed: Some(12),
   };
-  let alloc_bytes = brina::to_vec(&alloc_msg, &cx).unwrap();
+  let alloc_bytes = sheer::to_vec(&alloc_msg, &cx).unwrap();
   assert_eq!(MacroAlloc::decode(&alloc_bytes, &cx).unwrap(), alloc_msg);
 
   let borrowed = MacroBorrowed {
     text: "borrowed",
     data: Some(b"raw"),
   };
-  let borrowed_bytes = brina::to_vec(&borrowed, &cx).unwrap();
+  let borrowed_bytes = sheer::to_vec(&borrowed, &cx).unwrap();
   assert_eq!(
-    brina::decode::<MacroBorrowed<'_>>(&borrowed_bytes, &cx).unwrap(),
+    sheer::decode::<MacroBorrowed<'_>>(&borrowed_bytes, &cx).unwrap(),
     borrowed
   );
 
@@ -225,9 +225,9 @@ fn macro_and_parenthesized_forms_round_trip() {
     id: 7,
     name: "equiv".into(),
   };
-  let target_bytes = brina::to_vec(&target, &cx).unwrap();
+  let target_bytes = sheer::to_vec(&target, &cx).unwrap();
   assert_eq!(
-    brina::decode::<MacroView<'_>>(&target_bytes, &cx).unwrap(),
+    sheer::decode::<MacroView<'_>>(&target_bytes, &cx).unwrap(),
     view
   );
 
@@ -274,9 +274,9 @@ fn partial_inherits_optional_traits_conditionally_from_nested_messages() {
     child: RichChild { id: 7 },
     flag: true,
   };
-  let bytes = brina::to_vec(&rich, &cx).unwrap();
+  let bytes = sheer::to_vec(&rich, &cx).unwrap();
   let partial: PartialRichParent =
-    brina::partial_decode(&bytes, &RichParentSelector::ALL, &cx).unwrap();
+    sheer::partial_decode(&bytes, &RichParentSelector::ALL, &cx).unwrap();
   let cloned = partial.clone();
   assert_eq!(partial, cloned);
   assert!(format!("{partial:?}").contains("PartialRichParent"));
@@ -285,12 +285,12 @@ fn partial_inherits_optional_traits_conditionally_from_nested_messages() {
     child: BareChild { id: 9 },
     flag: false,
   };
-  let bare_bytes = brina::to_vec(&bare, &cx).unwrap();
+  let bare_bytes = sheer::to_vec(&bare, &cx).unwrap();
   let bare_part: PartialBareParent =
-    brina::partial_decode(&bare_bytes, &BareParentSelector::ALL, &cx).unwrap();
+    sheer::partial_decode(&bare_bytes, &BareParentSelector::ALL, &cx).unwrap();
   assert_eq!(bare_part.child.unwrap().id, Some(9));
   assert_eq!(bare_part.flag, Some(false));
-  let bare_ref: BareParentRef<'_> = brina::decode(&bare_bytes, &cx).unwrap();
+  let bare_ref: BareParentRef<'_> = sheer::decode(&bare_bytes, &cx).unwrap();
   assert_eq!((bare_ref.child().id(), bare_ref.flag()), (9, false));
 }
 
@@ -299,7 +299,7 @@ mod private_nested {
   #![deny(private_bounds, private_interfaces)]
 
   use brina_derive::Brina;
-  use brina_proto::brina::{self, Context};
+  use brina_proto::sheer::{self, Context};
 
   #[derive(Debug, Clone, PartialEq, Brina)]
   struct PrivateInner {
@@ -321,8 +321,8 @@ mod private_nested {
       inner: PrivateInner { value: 42 },
       count: 3,
     };
-    let bytes = brina::to_vec(&outer, &cx).unwrap();
-    assert_eq!(brina::decode::<PublicOuter>(&bytes, &cx).unwrap(), outer);
+    let bytes = sheer::to_vec(&outer, &cx).unwrap();
+    assert_eq!(sheer::decode::<PublicOuter>(&bytes, &cx).unwrap(), outer);
   }
 }
 
@@ -346,18 +346,18 @@ fn borrowing_option_bytes_with_bare_bytes_word_round_trips() {
     label: "bin",
     data: Some(b"\x01\x02\x03"),
   };
-  let bytes = brina::to_vec(&some, &cx).unwrap();
+  let bytes = sheer::to_vec(&some, &cx).unwrap();
   assert_eq!(
-    brina::decode::<BorrowedBytesPastNull<'_>>(&bytes, &cx).unwrap(),
+    sheer::decode::<BorrowedBytesPastNull<'_>>(&bytes, &cx).unwrap(),
     some
   );
   let none = BorrowedBytesPastNull {
     label: "empty",
     data: None,
   };
-  let none_bytes = brina::to_vec(&none, &cx).unwrap();
+  let none_bytes = sheer::to_vec(&none, &cx).unwrap();
   assert_eq!(
-    brina::decode::<BorrowedBytesPastNull<'_>>(&none_bytes, &cx).unwrap(),
+    sheer::decode::<BorrowedBytesPastNull<'_>>(&none_bytes, &cx).unwrap(),
     none
   );
 }

@@ -14,8 +14,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use brina_proto::alloc::{AllocError, Global};
 use brina_proto::{
   alloc::Allocator,
-  brina::Out,
   error::{EncodeError, NoRoom},
+  sheer::Out,
   window::{Tail, Window},
 };
 use packvec::{BytesMut, BytesMutN};

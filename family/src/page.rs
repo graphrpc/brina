@@ -6,16 +6,6 @@
 //! ```
 
 use brina_proto::{
-  brina::{
-    Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, Whole,
-    WriteFields,
-    field::{
-      Filling, Form, Head, close_container, close_list_partial_ref, finish_container, finish_field,
-      finish_field_ref, finish_list_ref, list_form, read_fields, require_container,
-      require_container_ref, require_field, require_field_ref, value_form,
-    },
-    stream::StreamIds,
-  },
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
@@ -23,6 +13,16 @@ use brina_proto::{
   shape::{
     Arg, Complete, CompleteArg, EncodeParam, IntoOwnedShape, Keep, Message, Never, OwnedArg,
     OwnedShape, Param, Selectable, Shape, ascending,
+  },
+  sheer::{
+    DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, Sheer, SingleOf, ValueOf, Whole,
+    WriteFields,
+    field::{
+      Filling, Form, Head, close_container, close_list_partial_ref, finish_container, finish_field,
+      finish_field_ref, finish_list_ref, list_form, read_fields, require_container,
+      require_container_ref, require_field, require_field_ref, value_form,
+    },
+    stream::StreamIds,
   },
 };
 use vitrina::Nullness;
@@ -57,17 +57,17 @@ pub struct PartialPage<T: OwnedShape> {
 
 /// A [`Page`] that borrows from its input.
 #[allow(explicit_outlives_requirements)]
-pub struct PageRef<'a, T: Param<Scope, Brina> + 'a> {
+pub struct PageRef<'a, T: Param<Scope, Sheer> + 'a> {
   items: T::ListRef<'a>,
   maybe: T::Ref<'a>,
-  first: <NonNull<T> as Shape<Brina>>::Ref<'a>,
+  first: <NonNull<T> as Shape<Sheer>>::Ref<'a>,
   feed: T::ListRef<'a>,
   __meta: Meta<'a>,
 }
 
 /// A part of a [`Page`] that borrows from its input.
 #[allow(explicit_outlives_requirements)]
-pub struct PartialPageRef<'a, T: Param<Scope, Brina> + 'a> {
+pub struct PartialPageRef<'a, T: Param<Scope, Sheer> + 'a> {
   items: Option<T::PartialListRef<'a>>,
   maybe: Option<T::PartialRefValue<'a>>,
   first: Option<T::PartialRefValue<'a>>,
@@ -76,20 +76,20 @@ pub struct PartialPageRef<'a, T: Param<Scope, Brina> + 'a> {
 }
 
 brina_proto::borrowed_shape! {
-  ['a, T: Param<Scope, Brina> + 'a] PageRef<'a, T> as "PageRef" {
+  ['a, T: Param<Scope, Sheer> + 'a] PageRef<'a, T> as "PageRef" {
     /// What stands on the page.
     items -> &T::ListRef<'a> = lend,
     /// One more, which can be null where `T` can.
     maybe -> &T::Ref<'a> = lend,
     /// The first of all, which is never null.
-    first -> &<NonNull<T> as Shape<Brina>>::Ref<'a> = lend,
+    first -> &<NonNull<T> as Shape<Sheer>>::Ref<'a> = lend,
     /// What came since.
     feed -> &T::ListRef<'a> = lend,
   }
 }
 
 brina_proto::borrowed_shape! {
-  ['a, T: Param<Scope, Brina> + 'a] PartialPageRef<'a, T> as "PartialPageRef" {
+  ['a, T: Param<Scope, Sheer> + 'a] PartialPageRef<'a, T> as "PartialPageRef" {
     /// What stands on the page. `None` where it was not wanted, and where it was not there.
     items -> Option<&T::PartialListRef<'a>> = as_ref,
     /// One more, which can be null where `T` can. `None` where it was not wanted, and where it was not there.
@@ -192,7 +192,7 @@ impl<T: OwnedShape> Keep<PageSelector<T::Selector>> for PartialPage<T> {
   }
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> Keep<PageSelector<T::Selector>> for PartialPageRef<'a, T> {
+impl<'a, T: Param<Scope, Sheer> + 'a> Keep<PageSelector<T::Selector>> for PartialPageRef<'a, T> {
   #[deny(unused_variables)]
   fn keep(
     &mut self,
@@ -215,7 +215,7 @@ impl<'a, T: Param<Scope, Brina> + 'a> Keep<PageSelector<T::Selector>> for Partia
 }
 
 // They depend on `T`, so they are no constants of the module.
-impl<T: EncodeParam<Scope, Brina>> Page<T> {
+impl<T: EncodeParam<Scope, Sheer>> Page<T> {
   const __ITEMS: StreamIds = StreamIds::list::<SingleOf<T>>(1);
   const __MAYBE: Head = Head::field::<SingleOf<T>>(2);
   const __FIRST: Head = Head::field::<SingleOf<NonNull<T>>>(3);
@@ -227,7 +227,7 @@ impl<T: EncodeParam<Scope, Brina>> Page<T> {
 /// It matches the tag, and then compares the wire type: that of a type parameter is no constant that a
 /// pattern can hold.
 #[inline(always)]
-fn field_of<T: EncodeParam<Scope, Brina>>(key: Key) -> Option<(PageIndex, Form)> {
+fn field_of<T: EncodeParam<Scope, Sheer>>(key: Key) -> Option<(PageIndex, Form)> {
   let (field, form) = match key.tag() {
     1 => (PageIndex::Items, list_form::<SingleOf<T>>(key)),
     2 => (PageIndex::Maybe, value_form::<T>(key)),
@@ -238,11 +238,11 @@ fn field_of<T: EncodeParam<Scope, Brina>>(key: Key) -> Option<(PageIndex, Form)>
   form.map(|form| (field, form))
 }
 
-impl<T: EncodeParam<Scope, Brina>> Whole for Page<T> {
+impl<T: EncodeParam<Scope, Sheer>> Whole for Page<T> {
   type Selector = PageSelector<T::Selector>;
 }
 
-impl<T: EncodeParam<Scope, Brina>> WriteFields<PageSelector<T::Selector>> for Page<T> {
+impl<T: EncodeParam<Scope, Sheer>> WriteFields<PageSelector<T::Selector>> for Page<T> {
   #[deny(unused_variables)]
   fn write_fields<P: Pass>(
     &self,
@@ -263,11 +263,11 @@ impl<T: EncodeParam<Scope, Brina>> WriteFields<PageSelector<T::Selector>> for Pa
   }
 }
 
-impl<T: Param<Scope, Brina>> Whole for PartialPage<T> {
+impl<T: Param<Scope, Sheer>> Whole for PartialPage<T> {
   type Selector = PageSelector<T::Selector>;
 }
 
-impl<T: Param<Scope, Brina>> WriteFields<PageSelector<T::Selector>> for PartialPage<T> {
+impl<T: Param<Scope, Sheer>> WriteFields<PageSelector<T::Selector>> for PartialPage<T> {
   #[deny(unused_variables)]
   fn write_fields<P: Pass>(
     &self,
@@ -292,11 +292,11 @@ impl<T: Param<Scope, Brina>> WriteFields<PageSelector<T::Selector>> for PartialP
   }
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> Whole for PageRef<'a, T> {
+impl<'a, T: Param<Scope, Sheer> + 'a> Whole for PageRef<'a, T> {
   type Selector = PageSelector<T::Selector>;
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> WriteFields<PageSelector<T::Selector>> for PageRef<'a, T> {
+impl<'a, T: Param<Scope, Sheer> + 'a> WriteFields<PageSelector<T::Selector>> for PageRef<'a, T> {
   #[deny(unused_variables)]
   fn write_fields<P: Pass>(
     &self,
@@ -318,11 +318,11 @@ impl<'a, T: Param<Scope, Brina> + 'a> WriteFields<PageSelector<T::Selector>> for
   }
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> Whole for PartialPageRef<'a, T> {
+impl<'a, T: Param<Scope, Sheer> + 'a> Whole for PartialPageRef<'a, T> {
   type Selector = PageSelector<T::Selector>;
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> WriteFields<PageSelector<T::Selector>>
+impl<'a, T: Param<Scope, Sheer> + 'a> WriteFields<PageSelector<T::Selector>>
   for PartialPageRef<'a, T>
 {
   #[deny(unused_variables)]
@@ -350,13 +350,13 @@ impl<'a, T: Param<Scope, Brina> + 'a> WriteFields<PageSelector<T::Selector>>
   }
 }
 
-impl<T: Param<Scope, Brina>> Page<T> {
+impl<T: Param<Scope, Sheer>> Page<T> {
   /// `old` is what an earlier body of the message gave.
   #[deny(unused_variables)]
   fn __read(
     old: Option<Self>,
     r: &mut Reader<'_>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut items = Filling::Empty;
@@ -403,27 +403,27 @@ impl<T: Param<Scope, Brina>> Page<T> {
   }
 }
 
-impl<'de, T: Param<Scope, Brina>> DecodeBody<'de> for Page<T> {
-  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+impl<'de, T: Param<Scope, Sheer>> DecodeBody<'de> for Page<T> {
+  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     Self::__read(None, r, cx)
   }
 
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::__read(Some(self), r, cx)
   }
 }
 
-impl<'de, T: Param<Scope, Brina>> PartialDecodeBody<'de, PageSelector<T::Selector>>
+impl<'de, T: Param<Scope, Sheer>> PartialDecodeBody<'de, PageSelector<T::Selector>>
   for PartialPage<T>
 {
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &PageSelector<T::Selector>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::default().partial_merge_body(r, sel, cx)
   }
@@ -432,12 +432,12 @@ impl<'de, T: Param<Scope, Brina>> PartialDecodeBody<'de, PageSelector<T::Selecto
     mut self,
     r: &mut Reader<'de>,
     sel: &PageSelector<T::Selector>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut items = Filling::from_option(self.items.take());
     let mut feed = Filling::from_option(self.feed.take());
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of::<T>(key),
@@ -467,8 +467,8 @@ impl<'de, T: Param<Scope, Brina>> PartialDecodeBody<'de, PageSelector<T::Selecto
   }
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> DecodeBody<'a> for PageRef<'a, T> {
-  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+impl<'a, T: Param<Scope, Sheer> + 'a> DecodeBody<'a> for PageRef<'a, T> {
+  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut items = Filling::Empty;
     let mut maybe = None;
@@ -499,13 +499,13 @@ impl<'a, T: Param<Scope, Brina> + 'a> DecodeBody<'a> for PageRef<'a, T> {
   }
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> PartialDecodeBody<'a, PageSelector<T::Selector>>
+impl<'a, T: Param<Scope, Sheer> + 'a> PartialDecodeBody<'a, PageSelector<T::Selector>>
   for PartialPageRef<'a, T>
 {
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &PageSelector<T::Selector>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut part = Self {
@@ -517,7 +517,7 @@ impl<'a, T: Param<Scope, Brina> + 'a> PartialDecodeBody<'a, PageSelector<T::Sele
     };
     let mut items = Filling::Empty;
     let mut feed = Filling::Empty;
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of::<T>(key),
@@ -539,13 +539,13 @@ impl<'a, T: Param<Scope, Brina> + 'a> PartialDecodeBody<'a, PageSelector<T::Sele
   }
 }
 
-brina_proto::brina_codec! {
-  message [T: EncodeParam<Scope, Brina>] Page<T>;
-  shapes [T: Param<Scope, Brina>] 'a Page<T> = PartialPage<T>, PageRef<'a, T>, PartialPageRef<'a, T>;
+brina_proto::sheer_codec! {
+  message [T: EncodeParam<Scope, Sheer>] Page<T>;
+  shapes [T: Param<Scope, Sheer>] 'a Page<T> = PartialPage<T>, PageRef<'a, T>, PartialPageRef<'a, T>;
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> IntoOwnedShape<Brina, Page<T>> for PageRef<'a, T> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<Page<T>, DecodeError> {
+impl<'a, T: Param<Scope, Sheer> + 'a> IntoOwnedShape<Sheer, Page<T>> for PageRef<'a, T> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<Page<T>, DecodeError> {
     Ok(Page {
       items: IntoOwnedShape::to_owned_shape(&self.items, cx)?,
       maybe: IntoOwnedShape::to_owned_shape(&self.maybe, cx)?,
@@ -555,10 +555,10 @@ impl<'a, T: Param<Scope, Brina> + 'a> IntoOwnedShape<Brina, Page<T>> for PageRef
   }
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> IntoOwnedShape<Brina, PartialPage<T>>
+impl<'a, T: Param<Scope, Sheer> + 'a> IntoOwnedShape<Sheer, PartialPage<T>>
   for PartialPageRef<'a, T>
 {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<PartialPage<T>, DecodeError> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<PartialPage<T>, DecodeError> {
     Ok(PartialPage {
       items: IntoOwnedShape::to_owned_shape(&self.items, cx)?,
       maybe: IntoOwnedShape::to_owned_shape(&self.maybe, cx)?,

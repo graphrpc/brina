@@ -2,7 +2,7 @@
 
 use brina_derive::Brina;
 use brina_family::user::{User as FamilyUser, UserRef as FamilyUserRef};
-use brina_proto::brina::{self, Context};
+use brina_proto::sheer::{self, Context};
 use packvec::Utf8Bytes;
 
 #[derive(Debug, Clone, PartialEq, Brina)]
@@ -78,13 +78,13 @@ fn derived_ref_and_equivalent_stand_beside_family_ref_in_field_encoder() {
     label: "ok".into(),
   };
 
-  let family_bytes = brina::to_vec(&family_user, &cx).unwrap();
-  let derived_bytes = brina::to_vec(&derived_user, &cx).unwrap();
-  let whole_bytes = brina::to_vec(&whole_child, &cx).unwrap();
+  let family_bytes = sheer::to_vec(&family_user, &cx).unwrap();
+  let derived_bytes = sheer::to_vec(&derived_user, &cx).unwrap();
+  let whole_bytes = sheer::to_vec(&whole_child, &cx).unwrap();
 
-  let family_ref: FamilyUserRef<'_> = brina::decode(&family_bytes, &cx).unwrap();
-  let derived_ref: DerivedUserRef<'_> = brina::decode(&derived_bytes, &cx).unwrap();
-  let whole_ref: WholeLoanChildRef<'_> = brina::decode(&whole_bytes, &cx).unwrap();
+  let family_ref: FamilyUserRef<'_> = sheer::decode(&family_bytes, &cx).unwrap();
+  let derived_ref: DerivedUserRef<'_> = sheer::decode(&derived_bytes, &cx).unwrap();
+  let whole_ref: WholeLoanChildRef<'_> = sheer::decode(&whole_bytes, &cx).unwrap();
   let view = DerivedUserView {
     id: 3,
     name: "Alan",
@@ -110,6 +110,6 @@ fn derived_ref_and_equivalent_stand_beside_family_ref_in_field_encoder() {
     view_slot: view_expected,
     whole_loan: whole_child,
   };
-  assert_eq!(encoded, brina::to_vec(&expected, &cx).unwrap());
-  assert_eq!(brina::decode::<Envelope>(&encoded, &cx).unwrap(), expected);
+  assert_eq!(encoded, sheer::to_vec(&expected, &cx).unwrap());
+  assert_eq!(sheer::decode::<Envelope>(&encoded, &cx).unwrap(), expected);
 }

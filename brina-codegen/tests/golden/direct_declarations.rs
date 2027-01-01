@@ -31,7 +31,7 @@ pub mod enum_decl {
                 ::core::option::Option::None
             }
         }
-        ::brina_proto::enum_leaf!(Color : Brina);
+        ::brina_proto::enum_leaf!(Color : Sheer);
     };
 }
 #[deny(missing_docs)]
@@ -146,9 +146,9 @@ pub mod gen_msg_decl {
             #[doc(hidden)]
             #[inline(always)]
             pub fn __brina_equiv_classify(
-                __brina_key: ::brina_proto::brina::Key,
+                __brina_key: ::brina_proto::sheer::Key,
             ) -> ::core::option::Option<
-                (::core::primitive::u32, ::brina_proto::brina::field::Form),
+                (::core::primitive::u32, ::brina_proto::sheer::field::Form),
             > {
                 __brina_field_of(__brina_key)
                     .map(|(__brina_field, __brina_form)| (
@@ -177,7 +177,7 @@ pub mod gen_msg_decl {
             ) -> ::core::primitive::bool {
                 Self::__brina_equiv_defaults && Self::__brina_equiv_shapes
                     && Self::__brina_equiv_unknown
-                    && (<::brina_proto::brina::SingleOf<
+                    && (<::brina_proto::sheer::SingleOf<
                         ::core::primitive::u32,
                     > as ::brina_proto::marker::Marker>::NULLABLE
                         || Self::__brina_equiv_has(__brina_tags, 1u32))
@@ -196,17 +196,17 @@ pub mod gen_msg_decl {
                 __brina_sel: &<r#gen as ::brina_proto::shape::Selectable>::Selector,
             ) -> ::core::result::Result<(), __BrinaP::Stop>
             where
-                __BrinaP: ::brina_proto::brina::Pass,
+                __BrinaP: ::brina_proto::sheer::Pass,
                 __BrinaV: ?::core::marker::Sized
                     + ::brina_proto::codec::PartialEncode<
-                        ::brina_proto::brina::Brina,
-                        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                        ::brina_proto::sheer::Sheer,
+                        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     >,
             {
                 let _ = __brina_sel;
                 __brina_to
                     .field::<
-                        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                         __BrinaV,
                     >(
                         &__brina_head_0,
@@ -217,7 +217,7 @@ pub mod gen_msg_decl {
             #[doc(hidden)]
             #[allow(non_snake_case, private_bounds, private_interfaces)]
             pub fn __brina_equiv_read_gen<'__brina_de, __BrinaA, __BrinaV>(
-                __brina_record: ::brina_proto::brina::field::Incoming<
+                __brina_record: ::brina_proto::sheer::field::Incoming<
                     '_,
                     '__brina_de,
                     '_,
@@ -225,20 +225,20 @@ pub mod gen_msg_decl {
                 >,
                 __brina_slot: &mut ::core::option::Option<__BrinaV>,
             ) -> ::core::result::Result<
-                ::brina_proto::brina::field::Taken,
+                ::brina_proto::sheer::field::Taken,
                 ::brina_proto::error::DecodeError,
             >
             where
                 __BrinaV: ::brina_proto::codec::Decode<
                     '__brina_de,
-                    ::brina_proto::brina::Brina,
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                    ::brina_proto::sheer::Sheer,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     __BrinaA,
                 >,
             {
                 __brina_record
                     .value::<
-                        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                         __BrinaV,
                     >(__brina_slot)
             }
@@ -249,35 +249,35 @@ pub mod gen_msg_decl {
                 __brina_at: ::core::primitive::usize,
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                     __BrinaA,
                 >,
             ) -> ::core::result::Result<__BrinaV, ::brina_proto::error::DecodeError>
             where
                 __BrinaV: ::brina_proto::codec::Decode<
                     '__brina_de,
-                    ::brina_proto::brina::Brina,
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                    ::brina_proto::sheer::Sheer,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     __BrinaA,
                 >,
             {
-                ::brina_proto::brina::field::finish_field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                ::brina_proto::sheer::field::finish_field::<
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     __BrinaV,
                     __BrinaA,
                 >(__brina_slot, "gen.gen", __brina_at, __brina_cx)
             }
         }
         #[allow(non_upper_case_globals)]
-        const __brina_head_0: ::brina_proto::brina::field::Head = ::brina_proto::brina::field::Head::field::<
-            ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+        const __brina_head_0: ::brina_proto::sheer::field::Head = ::brina_proto::sheer::field::Head::field::<
+            ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
         >(1u32);
         #[inline(always)]
         #[allow(non_upper_case_globals)]
         fn __brina_field_of(
-            __brina_key: ::brina_proto::brina::Key,
+            __brina_key: ::brina_proto::sheer::Key,
         ) -> ::core::option::Option<
-            (__BrinaPrivateIndex, ::brina_proto::brina::field::Form),
+            (__BrinaPrivateIndex, ::brina_proto::sheer::field::Form),
         > {
             const __brina_head_value_0: ::core::primitive::u32 = __brina_head_0
                 .identifier();
@@ -285,11 +285,11 @@ pub mod gen_msg_decl {
                 __brina_head_value_0 => {
                     ::core::option::Option::Some((
                         __BrinaPrivateIndex::__BrinaField0,
-                        ::brina_proto::brina::field::Form::Value,
+                        ::brina_proto::sheer::field::Form::Value,
                     ))
                 }
                 _ => {
-                    ::brina_proto::brina::field::null_element(
+                    ::brina_proto::sheer::field::null_element(
                         __brina_key,
                         <r#gen as ::brina_proto::shape::Message>::TAGS,
                         __BrinaPrivateIndex::at,
@@ -297,11 +297,11 @@ pub mod gen_msg_decl {
                 }
             }
         }
-        impl ::brina_proto::brina::Whole for r#gen {
+        impl ::brina_proto::sheer::Whole for r#gen {
             type Selector = ();
         }
-        impl ::brina_proto::brina::WriteFields<()> for r#gen {
-            fn write_fields<__BrinaP: ::brina_proto::brina::Pass>(
+        impl ::brina_proto::sheer::WriteFields<()> for r#gen {
+            fn write_fields<__BrinaP: ::brina_proto::sheer::Pass>(
                 &self,
                 __brina_sel: &(),
                 __brina_to: &mut __BrinaP,
@@ -309,7 +309,7 @@ pub mod gen_msg_decl {
                 let Self { r#gen: __brina_slot_0 } = self;
                 __brina_to
                     .field::<
-                        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                         _,
                     >(
                         &__brina_head_0,
@@ -322,10 +322,10 @@ pub mod gen_msg_decl {
         #[allow(clippy::redundant_closure)]
         fn __brina_read(
             __brina_old: ::core::option::Option<r#gen>,
-            __brina_r: &mut ::brina_proto::brina::Reader<'_>,
+            __brina_r: &mut ::brina_proto::sheer::Reader<'_>,
             __brina_cx: &mut ::brina_proto::context::DecodeCx<
                 '_,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >,
         ) -> ::core::result::Result<r#gen, ::brina_proto::error::DecodeError> {
             let __brina_at = __brina_r.offset();
@@ -333,7 +333,7 @@ pub mod gen_msg_decl {
             if let ::core::option::Option::Some(r#gen { r#gen: __brina_old_0 }) = __brina_old {
                 __brina_slot_0 = ::core::option::Option::Some(__brina_old_0);
             }
-            ::brina_proto::brina::field::read_fields_with_policy::<
+            ::brina_proto::sheer::field::read_fields_with_policy::<
                 1usize,
                 _,
                 _,
@@ -346,70 +346,70 @@ pub mod gen_msg_decl {
                     __BrinaPrivateIndex::__BrinaField0 => {
                         __brina_record
                             .value::<
-                                ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                                ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                                 _,
                             >(&mut __brina_slot_0)
                     }
                 },
             )?;
             ::core::result::Result::Ok(r#gen {
-                r#gen: ::brina_proto::brina::field::finish_field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                r#gen: ::brina_proto::sheer::field::finish_field::<
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     _,
                     _,
                 >(__brina_slot_0, "gen.gen", __brina_at, __brina_cx)?,
             })
         }
-        impl<'__brina_de> ::brina_proto::brina::DecodeBody<'__brina_de> for r#gen {
+        impl<'__brina_de> ::brina_proto::sheer::DecodeBody<'__brina_de> for r#gen {
             fn decode_body(
-                __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+                __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                 >,
             ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
                 __brina_read(::core::option::Option::None, __brina_r, __brina_cx)
             }
             fn merge_body(
                 self,
-                __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+                __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                 >,
             ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
                 __brina_read(::core::option::Option::Some(self), __brina_r, __brina_cx)
             }
         }
-        impl<'__brina_de> ::brina_proto::brina::PartialDecodeBody<'__brina_de, ()>
+        impl<'__brina_de> ::brina_proto::sheer::PartialDecodeBody<'__brina_de, ()>
         for r#gen {
             fn partial_decode_body(
-                __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+                __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
                 _: &(),
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                 >,
             ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
-                <Self as ::brina_proto::brina::DecodeBody<
+                <Self as ::brina_proto::sheer::DecodeBody<
                     '__brina_de,
                 >>::decode_body(__brina_r, __brina_cx)
             }
             fn partial_merge_body(
                 self,
-                __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+                __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
                 _: &(),
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                 >,
             ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
-                <Self as ::brina_proto::brina::DecodeBody<
+                <Self as ::brina_proto::sheer::DecodeBody<
                     '__brina_de,
                 >>::merge_body(self, __brina_r, __brina_cx)
             }
         }
-        ::brina_proto::brina_codec! {
+        ::brina_proto::sheer_codec! {
             message[] r#gen; read['__brina_a] '__brina_a r#gen as r#gen;
             read_part['__brina_a] '__brina_a r#gen as r#gen;
         }
@@ -449,7 +449,7 @@ pub mod gen_enum_decl {
                 ::core::option::Option::None
             }
         }
-        ::brina_proto::enum_leaf!(r#gen : Brina);
+        ::brina_proto::enum_leaf!(r#gen : Sheer);
     };
 }
 #[deny(missing_docs)]
@@ -569,9 +569,9 @@ pub mod documented_decl {
             #[doc(hidden)]
             #[inline(always)]
             pub fn __brina_equiv_classify(
-                __brina_key: ::brina_proto::brina::Key,
+                __brina_key: ::brina_proto::sheer::Key,
             ) -> ::core::option::Option<
-                (::core::primitive::u32, ::brina_proto::brina::field::Form),
+                (::core::primitive::u32, ::brina_proto::sheer::field::Form),
             > {
                 __brina_field_of(__brina_key)
                     .map(|(__brina_field, __brina_form)| (
@@ -600,11 +600,11 @@ pub mod documented_decl {
             ) -> ::core::primitive::bool {
                 Self::__brina_equiv_defaults && Self::__brina_equiv_shapes
                     && Self::__brina_equiv_unknown
-                    && (<::brina_proto::brina::SingleOf<
+                    && (<::brina_proto::sheer::SingleOf<
                         ::core::primitive::u32,
                     > as ::brina_proto::marker::Marker>::NULLABLE
                         || Self::__brina_equiv_has(__brina_tags, 1u32))
-                    && (<::brina_proto::brina::SingleOf<
+                    && (<::brina_proto::sheer::SingleOf<
                         ::core::primitive::u32,
                     > as ::brina_proto::marker::Marker>::NULLABLE
                         || Self::__brina_equiv_has(__brina_tags, 2u32))
@@ -623,17 +623,17 @@ pub mod documented_decl {
                 __brina_sel: &<Documented as ::brina_proto::shape::Selectable>::Selector,
             ) -> ::core::result::Result<(), __BrinaP::Stop>
             where
-                __BrinaP: ::brina_proto::brina::Pass,
+                __BrinaP: ::brina_proto::sheer::Pass,
                 __BrinaV: ?::core::marker::Sized
                     + ::brina_proto::codec::PartialEncode<
-                        ::brina_proto::brina::Brina,
-                        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                        ::brina_proto::sheer::Sheer,
+                        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     >,
             {
                 let _ = __brina_sel;
                 __brina_to
                     .field::<
-                        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                         __BrinaV,
                     >(
                         &__brina_head_0,
@@ -644,7 +644,7 @@ pub mod documented_decl {
             #[doc(hidden)]
             #[allow(non_snake_case, private_bounds, private_interfaces)]
             pub fn __brina_equiv_read_id<'__brina_de, __BrinaA, __BrinaV>(
-                __brina_record: ::brina_proto::brina::field::Incoming<
+                __brina_record: ::brina_proto::sheer::field::Incoming<
                     '_,
                     '__brina_de,
                     '_,
@@ -652,20 +652,20 @@ pub mod documented_decl {
                 >,
                 __brina_slot: &mut ::core::option::Option<__BrinaV>,
             ) -> ::core::result::Result<
-                ::brina_proto::brina::field::Taken,
+                ::brina_proto::sheer::field::Taken,
                 ::brina_proto::error::DecodeError,
             >
             where
                 __BrinaV: ::brina_proto::codec::Decode<
                     '__brina_de,
-                    ::brina_proto::brina::Brina,
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                    ::brina_proto::sheer::Sheer,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     __BrinaA,
                 >,
             {
                 __brina_record
                     .value::<
-                        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                         __BrinaV,
                     >(__brina_slot)
             }
@@ -676,20 +676,20 @@ pub mod documented_decl {
                 __brina_at: ::core::primitive::usize,
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                     __BrinaA,
                 >,
             ) -> ::core::result::Result<__BrinaV, ::brina_proto::error::DecodeError>
             where
                 __BrinaV: ::brina_proto::codec::Decode<
                     '__brina_de,
-                    ::brina_proto::brina::Brina,
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                    ::brina_proto::sheer::Sheer,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     __BrinaA,
                 >,
             {
-                ::brina_proto::brina::field::finish_field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                ::brina_proto::sheer::field::finish_field::<
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     __BrinaV,
                     __BrinaA,
                 >(__brina_slot, "Documented.id", __brina_at, __brina_cx)
@@ -708,17 +708,17 @@ pub mod documented_decl {
                 __brina_sel: &<Documented as ::brina_proto::shape::Selectable>::Selector,
             ) -> ::core::result::Result<(), __BrinaP::Stop>
             where
-                __BrinaP: ::brina_proto::brina::Pass,
+                __BrinaP: ::brina_proto::sheer::Pass,
                 __BrinaV: ?::core::marker::Sized
                     + ::brina_proto::codec::PartialEncode<
-                        ::brina_proto::brina::Brina,
-                        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                        ::brina_proto::sheer::Sheer,
+                        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     >,
             {
                 let _ = __brina_sel;
                 __brina_to
                     .field::<
-                        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                         __BrinaV,
                     >(
                         &__brina_head_1,
@@ -729,7 +729,7 @@ pub mod documented_decl {
             #[doc(hidden)]
             #[allow(non_snake_case, private_bounds, private_interfaces)]
             pub fn __brina_equiv_read_fallback_doc<'__brina_de, __BrinaA, __BrinaV>(
-                __brina_record: ::brina_proto::brina::field::Incoming<
+                __brina_record: ::brina_proto::sheer::field::Incoming<
                     '_,
                     '__brina_de,
                     '_,
@@ -737,20 +737,20 @@ pub mod documented_decl {
                 >,
                 __brina_slot: &mut ::core::option::Option<__BrinaV>,
             ) -> ::core::result::Result<
-                ::brina_proto::brina::field::Taken,
+                ::brina_proto::sheer::field::Taken,
                 ::brina_proto::error::DecodeError,
             >
             where
                 __BrinaV: ::brina_proto::codec::Decode<
                     '__brina_de,
-                    ::brina_proto::brina::Brina,
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                    ::brina_proto::sheer::Sheer,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     __BrinaA,
                 >,
             {
                 __brina_record
                     .value::<
-                        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                         __BrinaV,
                     >(__brina_slot)
             }
@@ -761,39 +761,39 @@ pub mod documented_decl {
                 __brina_at: ::core::primitive::usize,
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                     __BrinaA,
                 >,
             ) -> ::core::result::Result<__BrinaV, ::brina_proto::error::DecodeError>
             where
                 __BrinaV: ::brina_proto::codec::Decode<
                     '__brina_de,
-                    ::brina_proto::brina::Brina,
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                    ::brina_proto::sheer::Sheer,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     __BrinaA,
                 >,
             {
-                ::brina_proto::brina::field::finish_field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                ::brina_proto::sheer::field::finish_field::<
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     __BrinaV,
                     __BrinaA,
                 >(__brina_slot, "Documented.fallback_doc", __brina_at, __brina_cx)
             }
         }
         #[allow(non_upper_case_globals)]
-        const __brina_head_0: ::brina_proto::brina::field::Head = ::brina_proto::brina::field::Head::field::<
-            ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+        const __brina_head_0: ::brina_proto::sheer::field::Head = ::brina_proto::sheer::field::Head::field::<
+            ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
         >(1u32);
         #[allow(non_upper_case_globals)]
-        const __brina_head_1: ::brina_proto::brina::field::Head = ::brina_proto::brina::field::Head::field::<
-            ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+        const __brina_head_1: ::brina_proto::sheer::field::Head = ::brina_proto::sheer::field::Head::field::<
+            ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
         >(2u32);
         #[inline(always)]
         #[allow(non_upper_case_globals)]
         fn __brina_field_of(
-            __brina_key: ::brina_proto::brina::Key,
+            __brina_key: ::brina_proto::sheer::Key,
         ) -> ::core::option::Option<
-            (__BrinaPrivateIndex, ::brina_proto::brina::field::Form),
+            (__BrinaPrivateIndex, ::brina_proto::sheer::field::Form),
         > {
             const __brina_head_value_0: ::core::primitive::u32 = __brina_head_0
                 .identifier();
@@ -803,17 +803,17 @@ pub mod documented_decl {
                 __brina_head_value_0 => {
                     ::core::option::Option::Some((
                         __BrinaPrivateIndex::__BrinaField0,
-                        ::brina_proto::brina::field::Form::Value,
+                        ::brina_proto::sheer::field::Form::Value,
                     ))
                 }
                 __brina_head_value_1 => {
                     ::core::option::Option::Some((
                         __BrinaPrivateIndex::__BrinaField1,
-                        ::brina_proto::brina::field::Form::Value,
+                        ::brina_proto::sheer::field::Form::Value,
                     ))
                 }
                 _ => {
-                    ::brina_proto::brina::field::null_element(
+                    ::brina_proto::sheer::field::null_element(
                         __brina_key,
                         <Documented as ::brina_proto::shape::Message>::TAGS,
                         __BrinaPrivateIndex::at,
@@ -821,11 +821,11 @@ pub mod documented_decl {
                 }
             }
         }
-        impl ::brina_proto::brina::Whole for Documented {
+        impl ::brina_proto::sheer::Whole for Documented {
             type Selector = ();
         }
-        impl ::brina_proto::brina::WriteFields<()> for Documented {
-            fn write_fields<__BrinaP: ::brina_proto::brina::Pass>(
+        impl ::brina_proto::sheer::WriteFields<()> for Documented {
+            fn write_fields<__BrinaP: ::brina_proto::sheer::Pass>(
                 &self,
                 __brina_sel: &(),
                 __brina_to: &mut __BrinaP,
@@ -833,7 +833,7 @@ pub mod documented_decl {
                 let Self { id: __brina_slot_0, fallback_doc: __brina_slot_1 } = self;
                 __brina_to
                     .field::<
-                        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                         _,
                     >(
                         &__brina_head_0,
@@ -842,7 +842,7 @@ pub mod documented_decl {
                     )?;
                 __brina_to
                     .field::<
-                        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                         _,
                     >(
                         &__brina_head_1,
@@ -855,10 +855,10 @@ pub mod documented_decl {
         #[allow(clippy::redundant_closure)]
         fn __brina_read(
             __brina_old: ::core::option::Option<Documented>,
-            __brina_r: &mut ::brina_proto::brina::Reader<'_>,
+            __brina_r: &mut ::brina_proto::sheer::Reader<'_>,
             __brina_cx: &mut ::brina_proto::context::DecodeCx<
                 '_,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >,
         ) -> ::core::result::Result<Documented, ::brina_proto::error::DecodeError> {
             let __brina_at = __brina_r.offset();
@@ -870,7 +870,7 @@ pub mod documented_decl {
                 __brina_slot_0 = ::core::option::Option::Some(__brina_old_0);
                 __brina_slot_1 = ::core::option::Option::Some(__brina_old_1);
             }
-            ::brina_proto::brina::field::read_fields_with_policy::<
+            ::brina_proto::sheer::field::read_fields_with_policy::<
                 1usize,
                 _,
                 _,
@@ -883,82 +883,82 @@ pub mod documented_decl {
                     __BrinaPrivateIndex::__BrinaField0 => {
                         __brina_record
                             .value::<
-                                ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                                ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                                 _,
                             >(&mut __brina_slot_0)
                     }
                     __BrinaPrivateIndex::__BrinaField1 => {
                         __brina_record
                             .value::<
-                                ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                                ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                                 _,
                             >(&mut __brina_slot_1)
                     }
                 },
             )?;
             ::core::result::Result::Ok(Documented {
-                id: ::brina_proto::brina::field::finish_field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                id: ::brina_proto::sheer::field::finish_field::<
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     _,
                     _,
                 >(__brina_slot_0, "Documented.id", __brina_at, __brina_cx)?,
-                fallback_doc: ::brina_proto::brina::field::finish_field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                fallback_doc: ::brina_proto::sheer::field::finish_field::<
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     _,
                     _,
                 >(__brina_slot_1, "Documented.fallback_doc", __brina_at, __brina_cx)?,
             })
         }
-        impl<'__brina_de> ::brina_proto::brina::DecodeBody<'__brina_de> for Documented {
+        impl<'__brina_de> ::brina_proto::sheer::DecodeBody<'__brina_de> for Documented {
             fn decode_body(
-                __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+                __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                 >,
             ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
                 __brina_read(::core::option::Option::None, __brina_r, __brina_cx)
             }
             fn merge_body(
                 self,
-                __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+                __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                 >,
             ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
                 __brina_read(::core::option::Option::Some(self), __brina_r, __brina_cx)
             }
         }
-        impl<'__brina_de> ::brina_proto::brina::PartialDecodeBody<'__brina_de, ()>
+        impl<'__brina_de> ::brina_proto::sheer::PartialDecodeBody<'__brina_de, ()>
         for Documented {
             fn partial_decode_body(
-                __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+                __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
                 _: &(),
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                 >,
             ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
-                <Self as ::brina_proto::brina::DecodeBody<
+                <Self as ::brina_proto::sheer::DecodeBody<
                     '__brina_de,
                 >>::decode_body(__brina_r, __brina_cx)
             }
             fn partial_merge_body(
                 self,
-                __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+                __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
                 _: &(),
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                 >,
             ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
-                <Self as ::brina_proto::brina::DecodeBody<
+                <Self as ::brina_proto::sheer::DecodeBody<
                     '__brina_de,
                 >>::merge_body(self, __brina_r, __brina_cx)
             }
         }
-        ::brina_proto::brina_codec! {
+        ::brina_proto::sheer_codec! {
             message[] Documented; read['__brina_a] '__brina_a Documented as Documented;
             read_part['__brina_a] '__brina_a Documented as Documented;
         }
@@ -1008,7 +1008,7 @@ pub mod private_field_codecs {
     /// Asynchronous selector filter builder for `Child`.
     #[must_use]
     #[allow(dead_code, non_camel_case_types)]
-    struct ChildRetain<__BrinaP = ::brina_proto::brina::fetch::Nil> {
+    struct ChildRetain<__BrinaP = ::brina_proto::sheer::fetch::Nil> {
         selector: ChildSelector,
         pending: __BrinaP,
     }
@@ -1107,9 +1107,9 @@ pub mod private_field_codecs {
             #[doc(hidden)]
             #[inline(always)]
             pub fn __brina_equiv_classify(
-                __brina_key: ::brina_proto::brina::Key,
+                __brina_key: ::brina_proto::sheer::Key,
             ) -> ::core::option::Option<
-                (::core::primitive::u32, ::brina_proto::brina::field::Form),
+                (::core::primitive::u32, ::brina_proto::sheer::field::Form),
             > {
                 __brina_field_of(__brina_key)
                     .map(|(__brina_field, __brina_form)| (
@@ -1138,7 +1138,7 @@ pub mod private_field_codecs {
             ) -> ::core::primitive::bool {
                 Self::__brina_equiv_defaults && Self::__brina_equiv_shapes
                     && Self::__brina_equiv_unknown
-                    && (<::brina_proto::brina::SingleOf<
+                    && (<::brina_proto::sheer::SingleOf<
                         ::core::primitive::u32,
                     > as ::brina_proto::marker::Marker>::NULLABLE
                         || Self::__brina_equiv_has(__brina_tags, 1u32))
@@ -1157,17 +1157,17 @@ pub mod private_field_codecs {
                 __brina_sel: &<Child as ::brina_proto::shape::Selectable>::Selector,
             ) -> ::core::result::Result<(), __BrinaP::Stop>
             where
-                __BrinaP: ::brina_proto::brina::Pass,
+                __BrinaP: ::brina_proto::sheer::Pass,
                 __BrinaV: ?::core::marker::Sized
                     + ::brina_proto::codec::PartialEncode<
-                        ::brina_proto::brina::Brina,
-                        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                        ::brina_proto::sheer::Sheer,
+                        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     >,
             {
                 let _ = __brina_sel;
                 __brina_to
                     .field::<
-                        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                         __BrinaV,
                     >(
                         &__brina_head_0,
@@ -1178,7 +1178,7 @@ pub mod private_field_codecs {
             #[doc(hidden)]
             #[allow(non_snake_case, private_bounds, private_interfaces)]
             pub fn __brina_equiv_read_id<'__brina_de, __BrinaA, __BrinaV>(
-                __brina_record: ::brina_proto::brina::field::Incoming<
+                __brina_record: ::brina_proto::sheer::field::Incoming<
                     '_,
                     '__brina_de,
                     '_,
@@ -1186,20 +1186,20 @@ pub mod private_field_codecs {
                 >,
                 __brina_slot: &mut ::core::option::Option<__BrinaV>,
             ) -> ::core::result::Result<
-                ::brina_proto::brina::field::Taken,
+                ::brina_proto::sheer::field::Taken,
                 ::brina_proto::error::DecodeError,
             >
             where
                 __BrinaV: ::brina_proto::codec::Decode<
                     '__brina_de,
-                    ::brina_proto::brina::Brina,
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                    ::brina_proto::sheer::Sheer,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     __BrinaA,
                 >,
             {
                 __brina_record
                     .value::<
-                        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                         __BrinaV,
                     >(__brina_slot)
             }
@@ -1210,45 +1210,45 @@ pub mod private_field_codecs {
                 __brina_at: ::core::primitive::usize,
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                     __BrinaA,
                 >,
             ) -> ::core::result::Result<__BrinaV, ::brina_proto::error::DecodeError>
             where
                 __BrinaV: ::brina_proto::codec::Decode<
                     '__brina_de,
-                    ::brina_proto::brina::Brina,
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                    ::brina_proto::sheer::Sheer,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     __BrinaA,
                 >,
             {
-                ::brina_proto::brina::field::finish_field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                ::brina_proto::sheer::field::finish_field::<
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     __BrinaV,
                     __BrinaA,
                 >(__brina_slot, "Child.id", __brina_at, __brina_cx)
             }
         }
         #[allow(non_upper_case_globals)]
-        const __brina_head_0: ::brina_proto::brina::field::Head = ::brina_proto::brina::field::Head::field::<
-            ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+        const __brina_head_0: ::brina_proto::sheer::field::Head = ::brina_proto::sheer::field::Head::field::<
+            ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
         >(1u32);
         #[inline(always)]
         #[allow(non_upper_case_globals)]
         fn __brina_field_of(
-            __brina_key: ::brina_proto::brina::Key,
-        ) -> ::core::option::Option<(ChildIndex, ::brina_proto::brina::field::Form)> {
+            __brina_key: ::brina_proto::sheer::Key,
+        ) -> ::core::option::Option<(ChildIndex, ::brina_proto::sheer::field::Form)> {
             const __brina_head_value_0: ::core::primitive::u32 = __brina_head_0
                 .identifier();
             match __brina_key.identifier() {
                 __brina_head_value_0 => {
                     ::core::option::Option::Some((
                         ChildIndex::Id,
-                        ::brina_proto::brina::field::Form::Value,
+                        ::brina_proto::sheer::field::Form::Value,
                     ))
                 }
                 _ => {
-                    ::brina_proto::brina::field::null_element(
+                    ::brina_proto::sheer::field::null_element(
                         __brina_key,
                         <Child as ::brina_proto::shape::Message>::TAGS,
                         ChildIndex::at,
@@ -1256,7 +1256,7 @@ pub mod private_field_codecs {
                 }
             }
         }
-        impl ::brina_proto::brina::fetch::RetainField<ChildSelector> for ChildIndex {
+        impl ::brina_proto::sheer::fetch::RetainField<ChildSelector> for ChildIndex {
             fn remove(&self, __brina_selector: &mut ChildSelector) {
                 __brina_selector.remove(*self);
             }
@@ -1276,8 +1276,8 @@ pub mod private_field_codecs {
                 self,
                 __brina_future: __BrinaF,
             ) -> ChildRetain<
-                ::brina_proto::brina::fetch::More<
-                    ::brina_proto::brina::fetch::Nil,
+                ::brina_proto::sheer::fetch::More<
+                    ::brina_proto::sheer::fetch::Nil,
                     __BrinaF,
                     ::core::primitive::bool,
                     ChildIndex,
@@ -1285,7 +1285,7 @@ pub mod private_field_codecs {
             > {
                 ChildRetain {
                     selector: self,
-                    pending: ::brina_proto::brina::fetch::Nil,
+                    pending: ::brina_proto::sheer::fetch::Nil,
                 }
                     .retain_id(__brina_future)
             }
@@ -1305,7 +1305,7 @@ pub mod private_field_codecs {
                 self,
                 __brina_future: __BrinaF,
             ) -> ChildRetain<
-                ::brina_proto::brina::fetch::More<
+                ::brina_proto::sheer::fetch::More<
                     __BrinaP,
                     __BrinaF,
                     ::core::primitive::bool,
@@ -1316,7 +1316,7 @@ pub mod private_field_codecs {
                 let __brina_enabled = self.selector.contains(__brina_field);
                 ChildRetain {
                     selector: self.selector,
-                    pending: ::brina_proto::brina::fetch::more_if(
+                    pending: ::brina_proto::sheer::fetch::more_if(
                         self.pending,
                         __brina_future,
                         __brina_field,
@@ -1330,23 +1330,23 @@ pub mod private_field_codecs {
             /// Runs the pending retain checks and returns the resulting selector.
             pub fn join<__BrinaE>(
                 self,
-            ) -> ::brina_proto::brina::fetch::RetainJoin<
+            ) -> ::brina_proto::sheer::fetch::RetainJoin<
                 ChildSelector,
                 __BrinaP,
                 __BrinaE,
             >
             where
-                __BrinaP: ::brina_proto::brina::fetch::Runs<__BrinaE>
-                    + ::brina_proto::brina::fetch::Retains<ChildSelector>,
+                __BrinaP: ::brina_proto::sheer::fetch::Runs<__BrinaE>
+                    + ::brina_proto::sheer::fetch::Retains<ChildSelector>,
             {
-                ::brina_proto::brina::fetch::retain_join(self.selector, self.pending)
+                ::brina_proto::sheer::fetch::retain_join(self.selector, self.pending)
             }
         }
-        impl ::brina_proto::brina::Whole for Child {
+        impl ::brina_proto::sheer::Whole for Child {
             type Selector = ChildSelector;
         }
-        impl ::brina_proto::brina::WriteFields<ChildSelector> for Child {
-            fn write_fields<__BrinaP: ::brina_proto::brina::Pass>(
+        impl ::brina_proto::sheer::WriteFields<ChildSelector> for Child {
+            fn write_fields<__BrinaP: ::brina_proto::sheer::Pass>(
                 &self,
                 __brina_sel: &ChildSelector,
                 __brina_to: &mut __BrinaP,
@@ -1354,7 +1354,7 @@ pub mod private_field_codecs {
                 let Self { id: __brina_slot_0 } = self;
                 __brina_to
                     .field::<
-                        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                         _,
                     >(
                         &__brina_head_0,
@@ -1367,10 +1367,10 @@ pub mod private_field_codecs {
         #[allow(clippy::redundant_closure)]
         fn __brina_read(
             __brina_old: ::core::option::Option<Child>,
-            __brina_r: &mut ::brina_proto::brina::Reader<'_>,
+            __brina_r: &mut ::brina_proto::sheer::Reader<'_>,
             __brina_cx: &mut ::brina_proto::context::DecodeCx<
                 '_,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >,
         ) -> ::core::result::Result<Child, ::brina_proto::error::DecodeError> {
             let __brina_at = __brina_r.offset();
@@ -1378,7 +1378,7 @@ pub mod private_field_codecs {
             if let ::core::option::Option::Some(Child { id: __brina_old_0 }) = __brina_old {
                 __brina_slot_0 = ::core::option::Option::Some(__brina_old_0);
             }
-            ::brina_proto::brina::field::read_fields_with_policy::<
+            ::brina_proto::sheer::field::read_fields_with_policy::<
                 1usize,
                 _,
                 _,
@@ -1391,46 +1391,46 @@ pub mod private_field_codecs {
                     ChildIndex::Id => {
                         __brina_record
                             .value::<
-                                ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                                ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                                 _,
                             >(&mut __brina_slot_0)
                     }
                 },
             )?;
             ::core::result::Result::Ok(Child {
-                id: ::brina_proto::brina::field::finish_field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                id: ::brina_proto::sheer::field::finish_field::<
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     _,
                     _,
                 >(__brina_slot_0, "Child.id", __brina_at, __brina_cx)?,
             })
         }
-        impl<'__brina_de> ::brina_proto::brina::DecodeBody<'__brina_de> for Child {
+        impl<'__brina_de> ::brina_proto::sheer::DecodeBody<'__brina_de> for Child {
             fn decode_body(
-                __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+                __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                 >,
             ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
                 __brina_read(::core::option::Option::None, __brina_r, __brina_cx)
             }
             fn merge_body(
                 self,
-                __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+                __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                 >,
             ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
                 __brina_read(::core::option::Option::Some(self), __brina_r, __brina_cx)
             }
         }
-        impl ::brina_proto::brina::Whole for PartialChild {
+        impl ::brina_proto::sheer::Whole for PartialChild {
             type Selector = ChildSelector;
         }
-        impl ::brina_proto::brina::WriteFields<ChildSelector> for PartialChild {
-            fn write_fields<__BrinaP: ::brina_proto::brina::Pass>(
+        impl ::brina_proto::sheer::WriteFields<ChildSelector> for PartialChild {
+            fn write_fields<__BrinaP: ::brina_proto::sheer::Pass>(
                 &self,
                 __brina_sel: &ChildSelector,
                 __brina_to: &mut __BrinaP,
@@ -1438,7 +1438,7 @@ pub mod private_field_codecs {
                 let Self { id: __brina_slot_0 } = self;
                 __brina_to
                     .field::<
-                        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                         _,
                     >(&__brina_head_0, __brina_slot_0.as_ref(), __brina_sel.want_id())?;
                 ::core::result::Result::Ok(())
@@ -1446,17 +1446,17 @@ pub mod private_field_codecs {
         }
         impl<
             '__brina_de,
-        > ::brina_proto::brina::PartialDecodeBody<'__brina_de, ChildSelector>
+        > ::brina_proto::sheer::PartialDecodeBody<'__brina_de, ChildSelector>
         for PartialChild {
             fn partial_decode_body(
-                __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+                __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
                 __brina_sel: &ChildSelector,
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                 >,
             ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
-                <Self as ::brina_proto::brina::PartialDecodeBody<
+                <Self as ::brina_proto::sheer::PartialDecodeBody<
                     '__brina_de,
                     ChildSelector,
                 >>::partial_merge_body(
@@ -1469,14 +1469,14 @@ pub mod private_field_codecs {
             #[allow(clippy::redundant_closure)]
             fn partial_merge_body(
                 mut self,
-                __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+                __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
                 __brina_sel: &ChildSelector,
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                 >,
             ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
-                ::brina_proto::brina::field::read_selected_fields_with_policy::<
+                ::brina_proto::sheer::field::read_selected_fields_with_policy::<
                     1usize,
                     _,
                     _,
@@ -1490,7 +1490,7 @@ pub mod private_field_codecs {
                         ChildIndex::Id => {
                             __brina_record
                                 .value_through::<
-                                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                                     _,
                                 >(&mut self.id, __brina_sel.want_id())
                         }
@@ -1499,7 +1499,7 @@ pub mod private_field_codecs {
                 ::core::result::Result::Ok(self)
             }
         }
-        ::brina_proto::brina_codec! {
+        ::brina_proto::sheer_codec! {
             message[] Child; read['__brina_a] '__brina_a Child as Child; write[]
             PartialChild as Child; read_part['__brina_a] '__brina_a PartialChild as
             Child;
@@ -1526,15 +1526,15 @@ pub mod private_field_codecs {
             type __BrinaMarker: __BrinaFieldKind<Self>;
         }
         impl<
-            __BrinaT: ::brina_proto::shape::Encodable<::brina_proto::brina::Brina>,
+            __BrinaT: ::brina_proto::shape::Encodable<::brina_proto::sheer::Sheer>,
         > __BrinaFieldEncodable for __BrinaT
         where
             <__BrinaT as ::brina_proto::shape::Encodable<
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >>::Single: __BrinaFieldKind<__BrinaT>,
         {
             type __BrinaMarker = <__BrinaT as ::brina_proto::shape::Encodable<
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >>::Single;
         }
         #[diagnostic::on_unimplemented(
@@ -1608,7 +1608,7 @@ pub mod private_field_codecs {
     /// Asynchronous selector filter builder for `Parent`.
     #[must_use]
     #[allow(dead_code, non_camel_case_types)]
-    pub struct ParentRetain<__BrinaP = ::brina_proto::brina::fetch::Nil> {
+    pub struct ParentRetain<__BrinaP = ::brina_proto::sheer::fetch::Nil> {
         selector: ParentSelector,
         pending: __BrinaP,
     }
@@ -1623,13 +1623,13 @@ pub mod private_field_codecs {
     )]
     pub struct ParentEncoder<
         'c,
-        __BrinaS: ::brina_proto::brina::field_encoder::Space,
-        __BrinaL: ::brina_proto::brina::field_encoder::LengthMemory
-            = ::brina_proto::brina::field_encoder::Unnamed,
+        __BrinaS: ::brina_proto::sheer::field_encoder::Space,
+        __BrinaL: ::brina_proto::sheer::field_encoder::LengthMemory
+            = ::brina_proto::sheer::field_encoder::Unnamed,
         const __BrinaF0: ::core::primitive::bool = false,
-        __BrinaP = ::brina_proto::brina::fetch::Nil,
+        __BrinaP = ::brina_proto::sheer::fetch::Nil,
     > {
-        writer: ::brina_proto::brina::field_encoder::FieldWriter<'c, __BrinaS, __BrinaL>,
+        writer: ::brina_proto::sheer::field_encoder::FieldWriter<'c, __BrinaS, __BrinaL>,
         pending: __BrinaP,
     }
     /// A field yielded by `ParentDecoder`.
@@ -1644,7 +1644,7 @@ pub mod private_field_codecs {
     pub enum ParentField<'f, 'de, 'c, __BrinaA = ::brina_proto::alloc::Global> {
         /// Field `child`.
         Child(
-            ::brina_proto::brina::field_decoder::Value<
+            ::brina_proto::sheer::field_decoder::Value<
                 'f,
                 'de,
                 'c,
@@ -1658,7 +1658,7 @@ pub mod private_field_codecs {
     /// Field-by-field decoder for `Parent`.
     #[allow(dead_code, non_camel_case_types, private_interfaces, private_bounds)]
     pub struct ParentDecoder<'de, 'c, __BrinaA = ::brina_proto::alloc::Global> {
-        cursor: ::brina_proto::brina::field::cursor::Cursor<
+        cursor: ::brina_proto::sheer::field::cursor::Cursor<
             'de,
             'c,
             ParentIndex,
@@ -1678,13 +1678,13 @@ pub mod private_field_codecs {
     pub struct PartialParentEncoder<
         's,
         'c,
-        __BrinaS: ::brina_proto::brina::field_encoder::Space,
-        __BrinaL: ::brina_proto::brina::field_encoder::LengthMemory
-            = ::brina_proto::brina::field_encoder::Unnamed,
+        __BrinaS: ::brina_proto::sheer::field_encoder::Space,
+        __BrinaL: ::brina_proto::sheer::field_encoder::LengthMemory
+            = ::brina_proto::sheer::field_encoder::Unnamed,
         const __BrinaF0: ::core::primitive::bool = false,
-        __BrinaP = ::brina_proto::brina::fetch::Nil,
+        __BrinaP = ::brina_proto::sheer::fetch::Nil,
     > {
-        writer: ::brina_proto::brina::field_encoder::FieldWriter<'c, __BrinaS, __BrinaL>,
+        writer: ::brina_proto::sheer::field_encoder::FieldWriter<'c, __BrinaS, __BrinaL>,
         selector: &'s ParentSelector,
         pending: __BrinaP,
     }
@@ -1706,7 +1706,7 @@ pub mod private_field_codecs {
     > {
         /// Field `child`.
         Child(
-            ::brina_proto::brina::field_decoder::PartialValue<
+            ::brina_proto::sheer::field_decoder::PartialValue<
                 'f,
                 'de,
                 'c,
@@ -1726,7 +1726,7 @@ pub mod private_field_codecs {
         's,
         __BrinaA = ::brina_proto::alloc::Global,
     > {
-        cursor: ::brina_proto::brina::field::cursor::Cursor<
+        cursor: ::brina_proto::sheer::field::cursor::Cursor<
             'de,
             'c,
             ParentIndex,
@@ -1870,9 +1870,9 @@ pub mod private_field_codecs {
             #[doc(hidden)]
             #[inline(always)]
             pub fn __brina_equiv_classify(
-                __brina_key: ::brina_proto::brina::Key,
+                __brina_key: ::brina_proto::sheer::Key,
             ) -> ::core::option::Option<
-                (::core::primitive::u32, ::brina_proto::brina::field::Form),
+                (::core::primitive::u32, ::brina_proto::sheer::field::Form),
             > {
                 __brina_field_of(__brina_key)
                     .map(|(__brina_field, __brina_form)| (
@@ -1920,10 +1920,10 @@ pub mod private_field_codecs {
                 __brina_sel: &<Parent as ::brina_proto::shape::Selectable>::Selector,
             ) -> ::core::result::Result<(), __BrinaP::Stop>
             where
-                __BrinaP: ::brina_proto::brina::Pass,
+                __BrinaP: ::brina_proto::sheer::Pass,
                 __BrinaV: ?::core::marker::Sized
                     + ::brina_proto::codec::PartialEncode<
-                        ::brina_proto::brina::Brina,
+                        ::brina_proto::sheer::Sheer,
                         ::brina_proto::marker::ObjectMarker<Child>,
                     >,
             {
@@ -1941,7 +1941,7 @@ pub mod private_field_codecs {
             #[doc(hidden)]
             #[allow(non_snake_case, private_bounds, private_interfaces)]
             pub fn __brina_equiv_read_child<'__brina_de, __BrinaA, __BrinaV>(
-                __brina_record: ::brina_proto::brina::field::Incoming<
+                __brina_record: ::brina_proto::sheer::field::Incoming<
                     '_,
                     '__brina_de,
                     '_,
@@ -1949,13 +1949,13 @@ pub mod private_field_codecs {
                 >,
                 __brina_slot: &mut ::core::option::Option<__BrinaV>,
             ) -> ::core::result::Result<
-                ::brina_proto::brina::field::Taken,
+                ::brina_proto::sheer::field::Taken,
                 ::brina_proto::error::DecodeError,
             >
             where
                 __BrinaV: ::brina_proto::codec::Decode<
                     '__brina_de,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                     ::brina_proto::marker::ObjectMarker<Child>,
                     __BrinaA,
                 >,
@@ -1973,19 +1973,19 @@ pub mod private_field_codecs {
                 __brina_at: ::core::primitive::usize,
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                     __BrinaA,
                 >,
             ) -> ::core::result::Result<__BrinaV, ::brina_proto::error::DecodeError>
             where
                 __BrinaV: ::brina_proto::codec::Decode<
                     '__brina_de,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                     ::brina_proto::marker::ObjectMarker<Child>,
                     __BrinaA,
                 >,
             {
-                ::brina_proto::brina::field::finish_field::<
+                ::brina_proto::sheer::field::finish_field::<
                     ::brina_proto::marker::ObjectMarker<Child>,
                     __BrinaV,
                     __BrinaA,
@@ -1993,25 +1993,25 @@ pub mod private_field_codecs {
             }
         }
         #[allow(non_upper_case_globals)]
-        const __brina_head_0: ::brina_proto::brina::field::Head = ::brina_proto::brina::field::Head::field::<
+        const __brina_head_0: ::brina_proto::sheer::field::Head = ::brina_proto::sheer::field::Head::field::<
             ::brina_proto::marker::ObjectMarker<Child>,
         >(1u32);
         #[inline(always)]
         #[allow(non_upper_case_globals)]
         fn __brina_field_of(
-            __brina_key: ::brina_proto::brina::Key,
-        ) -> ::core::option::Option<(ParentIndex, ::brina_proto::brina::field::Form)> {
+            __brina_key: ::brina_proto::sheer::Key,
+        ) -> ::core::option::Option<(ParentIndex, ::brina_proto::sheer::field::Form)> {
             const __brina_head_value_0: ::core::primitive::u32 = __brina_head_0
                 .identifier();
             match __brina_key.identifier() {
                 __brina_head_value_0 => {
                     ::core::option::Option::Some((
                         ParentIndex::Child,
-                        ::brina_proto::brina::field::Form::Value,
+                        ::brina_proto::sheer::field::Form::Value,
                     ))
                 }
                 _ => {
-                    ::brina_proto::brina::field::null_element(
+                    ::brina_proto::sheer::field::null_element(
                         __brina_key,
                         <Parent as ::brina_proto::shape::Message>::TAGS,
                         ParentIndex::at,
@@ -2019,7 +2019,7 @@ pub mod private_field_codecs {
                 }
             }
         }
-        impl ::brina_proto::brina::fetch::RetainField<ParentSelector> for ParentIndex {
+        impl ::brina_proto::sheer::fetch::RetainField<ParentSelector> for ParentIndex {
             fn remove(&self, __brina_selector: &mut ParentSelector) {
                 __brina_selector.remove(*self);
             }
@@ -2039,8 +2039,8 @@ pub mod private_field_codecs {
                 self,
                 __brina_future: __BrinaF,
             ) -> ParentRetain<
-                ::brina_proto::brina::fetch::More<
-                    ::brina_proto::brina::fetch::Nil,
+                ::brina_proto::sheer::fetch::More<
+                    ::brina_proto::sheer::fetch::Nil,
                     __BrinaF,
                     ::core::primitive::bool,
                     ParentIndex,
@@ -2048,7 +2048,7 @@ pub mod private_field_codecs {
             > {
                 ParentRetain {
                     selector: self,
-                    pending: ::brina_proto::brina::fetch::Nil,
+                    pending: ::brina_proto::sheer::fetch::Nil,
                 }
                     .retain_child(__brina_future)
             }
@@ -2068,7 +2068,7 @@ pub mod private_field_codecs {
                 self,
                 __brina_future: __BrinaF,
             ) -> ParentRetain<
-                ::brina_proto::brina::fetch::More<
+                ::brina_proto::sheer::fetch::More<
                     __BrinaP,
                     __BrinaF,
                     ::core::primitive::bool,
@@ -2079,7 +2079,7 @@ pub mod private_field_codecs {
                 let __brina_enabled = self.selector.contains(__brina_field);
                 ParentRetain {
                     selector: self.selector,
-                    pending: ::brina_proto::brina::fetch::more_if(
+                    pending: ::brina_proto::sheer::fetch::more_if(
                         self.pending,
                         __brina_future,
                         __brina_field,
@@ -2093,57 +2093,57 @@ pub mod private_field_codecs {
             /// Runs the pending retain checks and returns the resulting selector.
             pub fn join<__BrinaE>(
                 self,
-            ) -> ::brina_proto::brina::fetch::RetainJoin<
+            ) -> ::brina_proto::sheer::fetch::RetainJoin<
                 ParentSelector,
                 __BrinaP,
                 __BrinaE,
             >
             where
-                __BrinaP: ::brina_proto::brina::fetch::Runs<__BrinaE>
-                    + ::brina_proto::brina::fetch::Retains<ParentSelector>,
+                __BrinaP: ::brina_proto::sheer::fetch::Runs<__BrinaE>
+                    + ::brina_proto::sheer::fetch::Retains<ParentSelector>,
             {
-                ::brina_proto::brina::fetch::retain_join(self.selector, self.pending)
+                ::brina_proto::sheer::fetch::retain_join(self.selector, self.pending)
             }
         }
         #[allow(dead_code, private_interfaces, private_bounds)]
         impl Parent {
             /// Starts a field-by-field encoder.
-            pub fn encoder<'c, __BrinaQ: ::brina_proto::brina::field_encoder::Place>(
+            pub fn encoder<'c, __BrinaQ: ::brina_proto::sheer::field_encoder::Place>(
                 __brina_place: __BrinaQ,
-                __brina_context: &'c ::brina_proto::brina::Context,
+                __brina_context: &'c ::brina_proto::sheer::Context,
             ) -> ParentEncoder<'c, __BrinaQ::Space> {
                 ParentEncoder {
-                    writer: ::brina_proto::brina::field_encoder::FieldWriter::new(
+                    writer: ::brina_proto::sheer::field_encoder::FieldWriter::new(
                         __brina_place,
                         __brina_context,
-                        ::brina_proto::brina::field_encoder::Unnamed,
+                        ::brina_proto::sheer::field_encoder::Unnamed,
                     ),
-                    pending: ::brina_proto::brina::fetch::Nil,
+                    pending: ::brina_proto::sheer::fetch::Nil,
                 }
             }
             /// Starts a field-by-field encoder using the given allocator.
             pub fn encoder_in<
                 'c,
-                __BrinaQ: ::brina_proto::brina::field_encoder::Place,
+                __BrinaQ: ::brina_proto::sheer::field_encoder::Place,
                 __BrinaA: ::brina_proto::alloc::Allocator,
             >(
                 __brina_place: __BrinaQ,
-                __brina_context: &'c ::brina_proto::brina::Context,
+                __brina_context: &'c ::brina_proto::sheer::Context,
                 __brina_alloc: &'c __BrinaA,
             ) -> ParentEncoder<'c, __BrinaQ::Space, &'c __BrinaA> {
                 ParentEncoder {
-                    writer: ::brina_proto::brina::field_encoder::FieldWriter::new(
+                    writer: ::brina_proto::sheer::field_encoder::FieldWriter::new(
                         __brina_place,
                         __brina_context,
                         __brina_alloc,
                     ),
-                    pending: ::brina_proto::brina::fetch::Nil,
+                    pending: ::brina_proto::sheer::fetch::Nil,
                 }
             }
             /// Starts a field-by-field decoder.
             pub fn decoder<'de, 'c>(
                 __brina_input: &'de [::core::primitive::u8],
-                __brina_context: &'c ::brina_proto::brina::Context,
+                __brina_context: &'c ::brina_proto::sheer::Context,
             ) -> ParentDecoder<'de, 'c> {
                 Self::decoder_in(
                     __brina_input,
@@ -2154,11 +2154,11 @@ pub mod private_field_codecs {
             /// Starts a field-by-field decoder using the given allocator.
             pub fn decoder_in<'de, 'c, __BrinaA>(
                 __brina_input: &'de [::core::primitive::u8],
-                __brina_context: &'c ::brina_proto::brina::Context,
+                __brina_context: &'c ::brina_proto::sheer::Context,
                 __brina_alloc: __BrinaA,
             ) -> ParentDecoder<'de, 'c, __BrinaA> {
                 ParentDecoder {
-                    cursor: ::brina_proto::brina::field::cursor::Cursor::new_in(
+                    cursor: ::brina_proto::sheer::field::cursor::Cursor::new_in(
                         __brina_input,
                         __brina_context,
                         __brina_alloc,
@@ -2176,14 +2176,14 @@ pub mod private_field_codecs {
         )]
         impl<
             'c,
-            __BrinaS: ::brina_proto::brina::field_encoder::Space,
-            __BrinaL: ::brina_proto::brina::field_encoder::LengthMemory,
+            __BrinaS: ::brina_proto::sheer::field_encoder::Space,
+            __BrinaL: ::brina_proto::sheer::field_encoder::LengthMemory,
             __BrinaP,
         > ParentEncoder<'c, __BrinaS, __BrinaL, false, __BrinaP> {
             /// Encodes field `child`.
             pub fn encode_child<
                 __BrinaV: ::brina_proto::source::Source<
-                        ::brina_proto::brina::Brina,
+                        ::brina_proto::sheer::Sheer,
                         ::brina_proto::marker::ObjectMarker<Child>,
                     >,
             >(
@@ -2206,7 +2206,7 @@ pub mod private_field_codecs {
             /// Schedules field `child` to be fetched and encoded.
             pub fn fetch_child<
                 __BrinaV: ::brina_proto::source::Source<
-                        ::brina_proto::brina::Brina,
+                        ::brina_proto::sheer::Sheer,
                         ::brina_proto::marker::ObjectMarker<Child>,
                     >,
                 __BrinaE,
@@ -2221,21 +2221,21 @@ pub mod private_field_codecs {
                 __BrinaS,
                 __BrinaL,
                 true,
-                ::brina_proto::brina::fetch::More<
+                ::brina_proto::sheer::fetch::More<
                     __BrinaP,
                     __BrinaF,
                     __BrinaV,
-                    ::brina_proto::brina::fetch::Field<
+                    ::brina_proto::sheer::fetch::Field<
                         ::brina_proto::marker::ObjectMarker<Child>,
                     >,
                 >,
             > {
                 ParentEncoder {
                     writer: self.writer,
-                    pending: ::brina_proto::brina::fetch::more(
+                    pending: ::brina_proto::sheer::fetch::more(
                         self.pending,
                         __brina_future,
-                        ::brina_proto::brina::fetch::field(__brina_head_0),
+                        ::brina_proto::sheer::fetch::field(__brina_head_0),
                     ),
                 }
             }
@@ -2243,30 +2243,30 @@ pub mod private_field_codecs {
         #[allow(dead_code, non_upper_case_globals, private_interfaces, private_bounds)]
         impl<
             'c,
-            __BrinaS: ::brina_proto::brina::field_encoder::Space,
-            __BrinaL: ::brina_proto::brina::field_encoder::LengthMemory,
+            __BrinaS: ::brina_proto::sheer::field_encoder::Space,
+            __BrinaL: ::brina_proto::sheer::field_encoder::LengthMemory,
             __BrinaP,
             const __BrinaF0: ::core::primitive::bool,
         > ParentEncoder<'c, __BrinaS, __BrinaL, __BrinaF0, __BrinaP> {
             /// Runs the scheduled field fetches and writes their encoded values.
             pub fn join<__BrinaE>(
                 self,
-            ) -> ::brina_proto::brina::fetch::Join<
+            ) -> ::brina_proto::sheer::fetch::Join<
                 ParentEncoder<
                     'c,
                     __BrinaS,
                     __BrinaL,
                     __BrinaF0,
-                    ::brina_proto::brina::fetch::Nil,
+                    ::brina_proto::sheer::fetch::Nil,
                 >,
                 __BrinaP,
                 __BrinaE,
             >
             where
                 __BrinaE: ::core::convert::From<::brina_proto::error::EncodeError>,
-                __BrinaP: ::brina_proto::brina::fetch::Runs<__BrinaE>
-                    + ::brina_proto::brina::fetch::Writes<
-                        ::brina_proto::brina::field_encoder::FieldWriter<
+                __BrinaP: ::brina_proto::sheer::fetch::Runs<__BrinaE>
+                    + ::brina_proto::sheer::fetch::Writes<
+                        ::brina_proto::sheer::field_encoder::FieldWriter<
                             'c,
                             __BrinaS,
                             __BrinaL,
@@ -2275,12 +2275,12 @@ pub mod private_field_codecs {
             {
                 let __brina_end = ParentEncoder {
                     writer: self.writer,
-                    pending: ::brina_proto::brina::fetch::Nil,
+                    pending: ::brina_proto::sheer::fetch::Nil,
                 };
-                ::brina_proto::brina::fetch::join(
+                ::brina_proto::sheer::fetch::join(
                     __brina_end,
                     self.pending,
-                    |__brina_end, __brina_pending| ::brina_proto::brina::fetch::Writes::write(
+                    |__brina_end, __brina_pending| ::brina_proto::sheer::fetch::Writes::write(
                         __brina_pending,
                         &mut __brina_end.writer,
                     ),
@@ -2289,9 +2289,9 @@ pub mod private_field_codecs {
         }
         #[allow(dead_code, non_upper_case_globals, private_interfaces, private_bounds)]
         impl<
-            __BrinaS: ::brina_proto::brina::field_encoder::Space,
-            __BrinaL: ::brina_proto::brina::field_encoder::LengthMemory,
-        > ParentEncoder<'_, __BrinaS, __BrinaL, true, ::brina_proto::brina::fetch::Nil> {
+            __BrinaS: ::brina_proto::sheer::field_encoder::Space,
+            __BrinaL: ::brina_proto::sheer::field_encoder::LengthMemory,
+        > ParentEncoder<'_, __BrinaS, __BrinaL, true, ::brina_proto::sheer::fetch::Nil> {
             /// Finishes encoding and returns the output buffer.
             pub fn finish(
                 self,
@@ -2341,49 +2341,49 @@ pub mod private_field_codecs {
             pub fn partial_encoder<
                 's,
                 'c,
-                __BrinaQ: ::brina_proto::brina::field_encoder::Place,
+                __BrinaQ: ::brina_proto::sheer::field_encoder::Place,
             >(
                 __brina_place: __BrinaQ,
                 __brina_selector: &'s ParentSelector,
-                __brina_context: &'c ::brina_proto::brina::Context,
+                __brina_context: &'c ::brina_proto::sheer::Context,
             ) -> PartialParentEncoder<'s, 'c, __BrinaQ::Space> {
                 PartialParentEncoder {
-                    writer: ::brina_proto::brina::field_encoder::FieldWriter::new(
+                    writer: ::brina_proto::sheer::field_encoder::FieldWriter::new(
                         __brina_place,
                         __brina_context,
-                        ::brina_proto::brina::field_encoder::Unnamed,
+                        ::brina_proto::sheer::field_encoder::Unnamed,
                     ),
                     selector: __brina_selector,
-                    pending: ::brina_proto::brina::fetch::Nil,
+                    pending: ::brina_proto::sheer::fetch::Nil,
                 }
             }
             /// Starts a selected field-by-field encoder using the given allocator.
             pub fn partial_encoder_in<
                 's,
                 'c,
-                __BrinaQ: ::brina_proto::brina::field_encoder::Place,
+                __BrinaQ: ::brina_proto::sheer::field_encoder::Place,
                 __BrinaA: ::brina_proto::alloc::Allocator,
             >(
                 __brina_place: __BrinaQ,
                 __brina_selector: &'s ParentSelector,
-                __brina_context: &'c ::brina_proto::brina::Context,
+                __brina_context: &'c ::brina_proto::sheer::Context,
                 __brina_alloc: &'c __BrinaA,
             ) -> PartialParentEncoder<'s, 'c, __BrinaQ::Space, &'c __BrinaA> {
                 PartialParentEncoder {
-                    writer: ::brina_proto::brina::field_encoder::FieldWriter::new(
+                    writer: ::brina_proto::sheer::field_encoder::FieldWriter::new(
                         __brina_place,
                         __brina_context,
                         __brina_alloc,
                     ),
                     selector: __brina_selector,
-                    pending: ::brina_proto::brina::fetch::Nil,
+                    pending: ::brina_proto::sheer::fetch::Nil,
                 }
             }
             /// Starts a selected field-by-field decoder.
             pub fn partial_decoder<'de, 'c, 's>(
                 __brina_input: &'de [::core::primitive::u8],
                 __brina_selector: &'s ParentSelector,
-                __brina_context: &'c ::brina_proto::brina::Context,
+                __brina_context: &'c ::brina_proto::sheer::Context,
             ) -> PartialParentDecoder<'de, 'c, 's> {
                 Self::partial_decoder_in(
                     __brina_input,
@@ -2396,11 +2396,11 @@ pub mod private_field_codecs {
             pub fn partial_decoder_in<'de, 'c, 's, __BrinaA>(
                 __brina_input: &'de [::core::primitive::u8],
                 __brina_selector: &'s ParentSelector,
-                __brina_context: &'c ::brina_proto::brina::Context,
+                __brina_context: &'c ::brina_proto::sheer::Context,
                 __brina_alloc: __BrinaA,
             ) -> PartialParentDecoder<'de, 'c, 's, __BrinaA> {
                 PartialParentDecoder {
-                    cursor: ::brina_proto::brina::field::cursor::Cursor::new_in(
+                    cursor: ::brina_proto::sheer::field::cursor::Cursor::new_in(
                         __brina_input,
                         __brina_context,
                         __brina_alloc,
@@ -2420,14 +2420,14 @@ pub mod private_field_codecs {
         impl<
             's,
             'c,
-            __BrinaS: ::brina_proto::brina::field_encoder::Space,
-            __BrinaL: ::brina_proto::brina::field_encoder::LengthMemory,
+            __BrinaS: ::brina_proto::sheer::field_encoder::Space,
+            __BrinaL: ::brina_proto::sheer::field_encoder::LengthMemory,
             __BrinaP,
         > PartialParentEncoder<'s, 'c, __BrinaS, __BrinaL, false, __BrinaP> {
             /// Encodes field `child` when selected.
             pub fn encode_child<
                 __BrinaV: ::brina_proto::codec::PartialEncode<
-                        ::brina_proto::brina::Brina,
+                        ::brina_proto::sheer::Sheer,
                         ::brina_proto::marker::ObjectMarker<Child>,
                     >,
             >(
@@ -2451,7 +2451,7 @@ pub mod private_field_codecs {
             /// Schedules field `child` to be fetched and encoded when selected.
             pub fn fetch_child<
                 __BrinaV: ::brina_proto::codec::PartialEncode<
-                        ::brina_proto::brina::Brina,
+                        ::brina_proto::sheer::Sheer,
                         ::brina_proto::marker::ObjectMarker<Child>,
                     >,
                 __BrinaE,
@@ -2467,11 +2467,11 @@ pub mod private_field_codecs {
                 __BrinaS,
                 __BrinaL,
                 true,
-                ::brina_proto::brina::fetch::More<
+                ::brina_proto::sheer::fetch::More<
                     __BrinaP,
                     __BrinaF,
                     __BrinaV,
-                    ::brina_proto::brina::fetch::SelectedField<
+                    ::brina_proto::sheer::fetch::SelectedField<
                         's,
                         ::brina_proto::marker::ObjectMarker<Child>,
                     >,
@@ -2484,10 +2484,10 @@ pub mod private_field_codecs {
                 PartialParentEncoder {
                     writer: self.writer,
                     selector: self.selector,
-                    pending: ::brina_proto::brina::fetch::more_if(
+                    pending: ::brina_proto::sheer::fetch::more_if(
                         self.pending,
                         __brina_future,
-                        ::brina_proto::brina::fetch::selected_field(
+                        ::brina_proto::sheer::fetch::selected_field(
                             __brina_head_0,
                             __brina_want,
                         ),
@@ -2500,31 +2500,31 @@ pub mod private_field_codecs {
         impl<
             's,
             'c,
-            __BrinaS: ::brina_proto::brina::field_encoder::Space,
-            __BrinaL: ::brina_proto::brina::field_encoder::LengthMemory,
+            __BrinaS: ::brina_proto::sheer::field_encoder::Space,
+            __BrinaL: ::brina_proto::sheer::field_encoder::LengthMemory,
             __BrinaP,
             const __BrinaF0: ::core::primitive::bool,
         > PartialParentEncoder<'s, 'c, __BrinaS, __BrinaL, __BrinaF0, __BrinaP> {
             /// Runs the scheduled field fetches and writes their selected values.
             pub fn join<__BrinaE>(
                 self,
-            ) -> ::brina_proto::brina::fetch::Join<
+            ) -> ::brina_proto::sheer::fetch::Join<
                 PartialParentEncoder<
                     's,
                     'c,
                     __BrinaS,
                     __BrinaL,
                     __BrinaF0,
-                    ::brina_proto::brina::fetch::Nil,
+                    ::brina_proto::sheer::fetch::Nil,
                 >,
                 __BrinaP,
                 __BrinaE,
             >
             where
                 __BrinaE: ::core::convert::From<::brina_proto::error::EncodeError>,
-                __BrinaP: ::brina_proto::brina::fetch::Runs<__BrinaE>
-                    + ::brina_proto::brina::fetch::Writes<
-                        ::brina_proto::brina::field_encoder::FieldWriter<
+                __BrinaP: ::brina_proto::sheer::fetch::Runs<__BrinaE>
+                    + ::brina_proto::sheer::fetch::Writes<
+                        ::brina_proto::sheer::field_encoder::FieldWriter<
                             'c,
                             __BrinaS,
                             __BrinaL,
@@ -2534,12 +2534,12 @@ pub mod private_field_codecs {
                 let __brina_end = PartialParentEncoder {
                     writer: self.writer,
                     selector: self.selector,
-                    pending: ::brina_proto::brina::fetch::Nil,
+                    pending: ::brina_proto::sheer::fetch::Nil,
                 };
-                ::brina_proto::brina::fetch::join(
+                ::brina_proto::sheer::fetch::join(
                     __brina_end,
                     self.pending,
-                    |__brina_end, __brina_pending| ::brina_proto::brina::fetch::Writes::write(
+                    |__brina_end, __brina_pending| ::brina_proto::sheer::fetch::Writes::write(
                         __brina_pending,
                         &mut __brina_end.writer,
                     ),
@@ -2548,8 +2548,8 @@ pub mod private_field_codecs {
         }
         #[allow(dead_code, non_upper_case_globals, private_interfaces, private_bounds)]
         impl<
-            __BrinaS: ::brina_proto::brina::field_encoder::Space,
-            __BrinaL: ::brina_proto::brina::field_encoder::LengthMemory,
+            __BrinaS: ::brina_proto::sheer::field_encoder::Space,
+            __BrinaL: ::brina_proto::sheer::field_encoder::LengthMemory,
             const __BrinaF0: ::core::primitive::bool,
         > PartialParentEncoder<
             '_,
@@ -2557,7 +2557,7 @@ pub mod private_field_codecs {
             __BrinaS,
             __BrinaL,
             __BrinaF0,
-            ::brina_proto::brina::fetch::Nil,
+            ::brina_proto::sheer::fetch::Nil,
         > {
             /// Finishes encoding and returns the output buffer.
             pub fn finish(
@@ -2607,11 +2607,11 @@ pub mod private_field_codecs {
                 )
             }
         }
-        impl ::brina_proto::brina::Whole for Parent {
+        impl ::brina_proto::sheer::Whole for Parent {
             type Selector = ParentSelector;
         }
-        impl ::brina_proto::brina::WriteFields<ParentSelector> for Parent {
-            fn write_fields<__BrinaP: ::brina_proto::brina::Pass>(
+        impl ::brina_proto::sheer::WriteFields<ParentSelector> for Parent {
+            fn write_fields<__BrinaP: ::brina_proto::sheer::Pass>(
                 &self,
                 __brina_sel: &ParentSelector,
                 __brina_to: &mut __BrinaP,
@@ -2632,10 +2632,10 @@ pub mod private_field_codecs {
         #[allow(clippy::redundant_closure)]
         fn __brina_read(
             __brina_old: ::core::option::Option<Parent>,
-            __brina_r: &mut ::brina_proto::brina::Reader<'_>,
+            __brina_r: &mut ::brina_proto::sheer::Reader<'_>,
             __brina_cx: &mut ::brina_proto::context::DecodeCx<
                 '_,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >,
         ) -> ::core::result::Result<Parent, ::brina_proto::error::DecodeError> {
             let __brina_at = __brina_r.offset();
@@ -2643,7 +2643,7 @@ pub mod private_field_codecs {
             if let ::core::option::Option::Some(Parent { child: __brina_old_0 }) = __brina_old {
                 __brina_slot_0 = ::core::option::Option::Some(__brina_old_0);
             }
-            ::brina_proto::brina::field::read_fields_with_policy::<
+            ::brina_proto::sheer::field::read_fields_with_policy::<
                 1usize,
                 _,
                 _,
@@ -2663,39 +2663,39 @@ pub mod private_field_codecs {
                 },
             )?;
             ::core::result::Result::Ok(Parent {
-                child: ::brina_proto::brina::field::finish_field::<
+                child: ::brina_proto::sheer::field::finish_field::<
                     ::brina_proto::marker::ObjectMarker<Child>,
                     _,
                     _,
                 >(__brina_slot_0, "Parent.child", __brina_at, __brina_cx)?,
             })
         }
-        impl<'__brina_de> ::brina_proto::brina::DecodeBody<'__brina_de> for Parent {
+        impl<'__brina_de> ::brina_proto::sheer::DecodeBody<'__brina_de> for Parent {
             fn decode_body(
-                __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+                __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                 >,
             ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
                 __brina_read(::core::option::Option::None, __brina_r, __brina_cx)
             }
             fn merge_body(
                 self,
-                __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+                __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                 >,
             ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
                 __brina_read(::core::option::Option::Some(self), __brina_r, __brina_cx)
             }
         }
-        impl ::brina_proto::brina::Whole for PartialParent {
+        impl ::brina_proto::sheer::Whole for PartialParent {
             type Selector = ParentSelector;
         }
-        impl ::brina_proto::brina::WriteFields<ParentSelector> for PartialParent {
-            fn write_fields<__BrinaP: ::brina_proto::brina::Pass>(
+        impl ::brina_proto::sheer::WriteFields<ParentSelector> for PartialParent {
+            fn write_fields<__BrinaP: ::brina_proto::sheer::Pass>(
                 &self,
                 __brina_sel: &ParentSelector,
                 __brina_to: &mut __BrinaP,
@@ -2715,17 +2715,17 @@ pub mod private_field_codecs {
         }
         impl<
             '__brina_de,
-        > ::brina_proto::brina::PartialDecodeBody<'__brina_de, ParentSelector>
+        > ::brina_proto::sheer::PartialDecodeBody<'__brina_de, ParentSelector>
         for PartialParent {
             fn partial_decode_body(
-                __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+                __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
                 __brina_sel: &ParentSelector,
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                 >,
             ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
-                <Self as ::brina_proto::brina::PartialDecodeBody<
+                <Self as ::brina_proto::sheer::PartialDecodeBody<
                     '__brina_de,
                     ParentSelector,
                 >>::partial_merge_body(
@@ -2738,14 +2738,14 @@ pub mod private_field_codecs {
             #[allow(clippy::redundant_closure)]
             fn partial_merge_body(
                 mut self,
-                __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+                __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
                 __brina_sel: &ParentSelector,
                 __brina_cx: &mut ::brina_proto::context::DecodeCx<
                     '_,
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                 >,
             ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
-                ::brina_proto::brina::field::read_selected_fields_with_policy::<
+                ::brina_proto::sheer::field::read_selected_fields_with_policy::<
                     1usize,
                     _,
                     _,
@@ -2768,7 +2768,7 @@ pub mod private_field_codecs {
                 ::core::result::Result::Ok(self)
             }
         }
-        ::brina_proto::brina_codec! {
+        ::brina_proto::sheer_codec! {
             message[] Parent; read['__brina_a] '__brina_a Parent as Parent; write[]
             PartialParent as Parent; read_part['__brina_a] '__brina_a PartialParent as
             Parent;
@@ -2776,7 +2776,7 @@ pub mod private_field_codecs {
     };
     /// Encodes a sample `Parent` through its field-by-field encoder and skips the decoded child.
     pub fn round_trip_private_child(
-        cx: &::brina_proto::brina::Context,
+        cx: &::brina_proto::sheer::Context,
     ) -> ::core::primitive::bool {
         let bytes = Parent::encoder(::std::vec::Vec::new(), cx)
             .encode_child(Child { id: 5 })

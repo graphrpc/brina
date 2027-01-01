@@ -251,7 +251,7 @@ fn producers_agree_on_fields_names_and_output() {
   }
   assert_eq!(syntax.flavors().len(), 1);
   let flavor = &syntax.flavors()[0];
-  assert_eq!(flavor.name(), "brina");
+  assert_eq!(flavor.name(), "sheer");
   assert_eq!(flavor.owned_shape_name(), Some(syntax.ident()));
   assert!(contains_ident(
     from_syntax.clone(),
@@ -636,7 +636,7 @@ fn derive_refusals_keep_source_spans() {
       .is_err()
   );
   let declaration: syn::DeriveInput = parse_quote!(
-    #[brina(flavors(brina, json))]
+    #[brina(flavors(sheer, json))]
     struct User {
       #[brina(tag = 1)]
       id: u32,

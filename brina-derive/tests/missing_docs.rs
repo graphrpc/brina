@@ -3,8 +3,8 @@
 
 use brina_derive::Brina;
 use brina_proto::{
-  brina::{self, Context},
   enumeration::Enum,
+  sheer::{self, Context},
 };
 use packvec::Utf8Bytes;
 
@@ -115,25 +115,25 @@ fn all_public_derived_forms_compile_under_deny_missing_docs() {
     nick: None,
     child: PublicChild { code: 2 },
   };
-  let bytes = brina::to_vec(&user, &cx).unwrap();
-  let loan: PublicUserRef<'_> = brina::decode(&bytes, &cx).unwrap();
+  let bytes = sheer::to_vec(&user, &cx).unwrap();
+  let loan: PublicUserRef<'_> = sheer::decode(&bytes, &cx).unwrap();
   assert_eq!((loan.id(), loan.name(), loan.child().code()), (1, "Ada", 2));
   let partial: PartialPublicUser =
-    brina::partial_decode(&bytes, &PublicUserSelector::ALL, &cx).unwrap();
+    sheer::partial_decode(&bytes, &PublicUserSelector::ALL, &cx).unwrap();
   assert_eq!(partial.id, Some(1));
-  let alloc_bytes = brina::to_vec(&PublicAlloc { count: 3 }, &cx).unwrap();
+  let alloc_bytes = sheer::to_vec(&PublicAlloc { count: 3 }, &cx).unwrap();
   assert_eq!(PublicAlloc::decode(&alloc_bytes, &cx).unwrap().count, 3);
-  let wl_bytes = brina::to_vec(&PublicWholeLoan { min: 1, max: 5 }, &cx).unwrap();
-  let wl: PublicWholeLoanRef<'_> = brina::decode(&wl_bytes, &cx).unwrap();
+  let wl_bytes = sheer::to_vec(&PublicWholeLoan { min: 1, max: 5 }, &cx).unwrap();
+  let wl: PublicWholeLoanRef<'_> = sheer::decode(&wl_bytes, &cx).unwrap();
   assert_eq!((wl.min(), wl.max()), (1, 5));
-  let b_bytes = brina::to_vec(&PublicBorrowed { label: "hi" }, &cx).unwrap();
+  let b_bytes = sheer::to_vec(&PublicBorrowed { label: "hi" }, &cx).unwrap();
   assert_eq!(
-    brina::decode::<PublicBorrowed<'_>>(&b_bytes, &cx)
+    sheer::decode::<PublicBorrowed<'_>>(&b_bytes, &cx)
       .unwrap()
       .label,
     "hi"
   );
-  let view: PublicUserView<'_> = brina::decode(&bytes, &cx).unwrap();
+  let view: PublicUserView<'_> = sheer::decode(&bytes, &cx).unwrap();
   assert_eq!(view.name, "Ada");
   assert_eq!(PublicColor::from_number(1), Some(PublicColor::Red));
   assert_eq!(PublicStatus::from_number(9), Some(PublicStatus::Other(9)));

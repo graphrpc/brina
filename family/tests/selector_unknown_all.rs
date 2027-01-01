@@ -1,5 +1,5 @@
 use brina_family::node_selector::NodeSelector;
-use brina_proto::brina::{Context, selector};
+use brina_proto::sheer::{Context, selector};
 
 #[test]
 fn unknown_type_all_is_kept_and_not_reported() {

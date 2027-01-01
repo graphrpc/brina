@@ -3,16 +3,6 @@
 //! ```
 
 use brina_proto::{
-  brina::{
-    Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, Whole,
-    WriteFields,
-    field::{
-      Filling, Form, Head, close_container, close_list_partial_ref, finish_container, finish_field,
-      finish_field_ref, finish_list_ref, list_form, read_fields, require_container,
-      require_container_ref, require_field, require_field_ref, value_form,
-    },
-    stream::StreamIds,
-  },
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
@@ -20,6 +10,16 @@ use brina_proto::{
   shape::{
     Arg, Complete, CompleteArg, EncodeParam, IntoOwnedShape, Keep, Message, Never, OwnedArg,
     OwnedShape, Param, Selectable, ascending,
+  },
+  sheer::{
+    DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, Sheer, SingleOf, ValueOf, Whole,
+    WriteFields,
+    field::{
+      Filling, Form, Head, close_container, close_list_partial_ref, finish_container, finish_field,
+      finish_field_ref, finish_list_ref, list_form, read_fields, require_container,
+      require_container_ref, require_field, require_field_ref, value_form,
+    },
+    stream::StreamIds,
   },
 };
 
@@ -49,7 +49,7 @@ pub struct PartialTree<T: OwnedShape> {
 
 /// A [`Tree`] that borrows from its input.
 #[allow(explicit_outlives_requirements)]
-pub struct TreeRef<'a, T: Param<Scope, Brina> + 'a> {
+pub struct TreeRef<'a, T: Param<Scope, Sheer> + 'a> {
   value: Box<T::Ref<'a>>,
   kids: Vec<TreeRef<'a, T>>,
   next: Option<Box<TreeRef<'a, T>>>,
@@ -58,7 +58,7 @@ pub struct TreeRef<'a, T: Param<Scope, Brina> + 'a> {
 
 /// A part of a [`Tree`] that borrows from its input.
 #[allow(explicit_outlives_requirements)]
-pub struct PartialTreeRef<'a, T: Param<Scope, Brina> + 'a> {
+pub struct PartialTreeRef<'a, T: Param<Scope, Sheer> + 'a> {
   value: Option<Box<T::PartialRefValue<'a>>>,
   kids: Option<Vec<PartialTreeRef<'a, T>>>,
   next: Option<Box<PartialTreeRef<'a, T>>>,
@@ -66,7 +66,7 @@ pub struct PartialTreeRef<'a, T: Param<Scope, Brina> + 'a> {
 }
 
 brina_proto::borrowed_shape! {
-  ['a, T: Param<Scope, Brina> + 'a] TreeRef<'a, T> as "TreeRef" {
+  ['a, T: Param<Scope, Sheer> + 'a] TreeRef<'a, T> as "TreeRef" {
     /// What stands in the node.
     value -> &T::Ref<'a> = lend,
     /// The nodes below it.
@@ -77,7 +77,7 @@ brina_proto::borrowed_shape! {
 }
 
 brina_proto::borrowed_shape! {
-  ['a, T: Param<Scope, Brina> + 'a] PartialTreeRef<'a, T> as "PartialTreeRef" {
+  ['a, T: Param<Scope, Sheer> + 'a] PartialTreeRef<'a, T> as "PartialTreeRef" {
     /// What stands in the node. `None` where it was not wanted, and where it was not there.
     value -> Option<&T::PartialRefValue<'a>> = as_deref,
     /// The nodes below it. `None` where it was not wanted, and where it was not there.
@@ -169,7 +169,7 @@ impl<T: OwnedShape> Keep<TreeSelector<T::Selector>> for PartialTree<T> {
   }
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> Keep<TreeSelector<T::Selector>> for PartialTreeRef<'a, T> {
+impl<'a, T: Param<Scope, Sheer> + 'a> Keep<TreeSelector<T::Selector>> for PartialTreeRef<'a, T> {
   #[deny(unused_variables)]
   fn keep(
     &mut self,
@@ -190,7 +190,7 @@ impl<'a, T: Param<Scope, Brina> + 'a> Keep<TreeSelector<T::Selector>> for Partia
 }
 
 // They depend on `T`, so they are no constants of the module.
-impl<T: EncodeParam<Scope, Brina>> Tree<T> {
+impl<T: EncodeParam<Scope, Sheer>> Tree<T> {
   const __VALUE: Head = Head::field::<SingleOf<Box<T>>>(1);
   const __KIDS: StreamIds = StreamIds::list::<SingleOf<Tree<T>>>(2);
   const __NEXT: Head = Head::field::<SingleOf<Option<Box<Tree<T>>>>>(3);
@@ -201,7 +201,7 @@ impl<T: EncodeParam<Scope, Brina>> Tree<T> {
 /// It matches the tag, and then compares the wire type: that of a type parameter is no constant that a
 /// pattern can hold.
 #[inline(always)]
-fn field_of<T: EncodeParam<Scope, Brina>>(key: Key) -> Option<(TreeIndex, Form)> {
+fn field_of<T: EncodeParam<Scope, Sheer>>(key: Key) -> Option<(TreeIndex, Form)> {
   let (field, form) = match key.tag() {
     1 => (TreeIndex::Value, value_form::<Box<T>>(key)),
     2 => (TreeIndex::Kids, list_form::<SingleOf<Tree<T>>>(key)),
@@ -211,11 +211,11 @@ fn field_of<T: EncodeParam<Scope, Brina>>(key: Key) -> Option<(TreeIndex, Form)>
   form.map(|form| (field, form))
 }
 
-impl<T: EncodeParam<Scope, Brina>> Whole for Tree<T> {
+impl<T: EncodeParam<Scope, Sheer>> Whole for Tree<T> {
   type Selector = TreeSelector<T::Selector>;
 }
 
-impl<T: EncodeParam<Scope, Brina>> WriteFields<TreeSelector<T::Selector>> for Tree<T> {
+impl<T: EncodeParam<Scope, Sheer>> WriteFields<TreeSelector<T::Selector>> for Tree<T> {
   #[deny(unused_variables)]
   fn write_fields<P: Pass>(
     &self,
@@ -230,11 +230,11 @@ impl<T: EncodeParam<Scope, Brina>> WriteFields<TreeSelector<T::Selector>> for Tr
   }
 }
 
-impl<T: Param<Scope, Brina>> Whole for PartialTree<T> {
+impl<T: Param<Scope, Sheer>> Whole for PartialTree<T> {
   type Selector = TreeSelector<T::Selector>;
 }
 
-impl<T: Param<Scope, Brina>> WriteFields<TreeSelector<T::Selector>> for PartialTree<T> {
+impl<T: Param<Scope, Sheer>> WriteFields<TreeSelector<T::Selector>> for PartialTree<T> {
   #[deny(unused_variables)]
   fn write_fields<P: Pass>(
     &self,
@@ -257,11 +257,11 @@ impl<T: Param<Scope, Brina>> WriteFields<TreeSelector<T::Selector>> for PartialT
   }
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> Whole for TreeRef<'a, T> {
+impl<'a, T: Param<Scope, Sheer> + 'a> Whole for TreeRef<'a, T> {
   type Selector = TreeSelector<T::Selector>;
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> WriteFields<TreeSelector<T::Selector>> for TreeRef<'a, T> {
+impl<'a, T: Param<Scope, Sheer> + 'a> WriteFields<TreeSelector<T::Selector>> for TreeRef<'a, T> {
   #[deny(unused_variables)]
   fn write_fields<P: Pass>(
     &self,
@@ -281,11 +281,11 @@ impl<'a, T: Param<Scope, Brina> + 'a> WriteFields<TreeSelector<T::Selector>> for
   }
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> Whole for PartialTreeRef<'a, T> {
+impl<'a, T: Param<Scope, Sheer> + 'a> Whole for PartialTreeRef<'a, T> {
   type Selector = TreeSelector<T::Selector>;
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> WriteFields<TreeSelector<T::Selector>>
+impl<'a, T: Param<Scope, Sheer> + 'a> WriteFields<TreeSelector<T::Selector>>
   for PartialTreeRef<'a, T>
 {
   #[deny(unused_variables)]
@@ -315,13 +315,13 @@ impl<'a, T: Param<Scope, Brina> + 'a> WriteFields<TreeSelector<T::Selector>>
   }
 }
 
-impl<T: Param<Scope, Brina>> Tree<T> {
+impl<T: Param<Scope, Sheer>> Tree<T> {
   /// `old` is what an earlier body of the message gave.
   #[deny(unused_variables)]
   fn __read(
     old: Option<Self>,
     r: &mut Reader<'_>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut value = None;
@@ -359,27 +359,27 @@ impl<T: Param<Scope, Brina>> Tree<T> {
   }
 }
 
-impl<'de, T: Param<Scope, Brina>> DecodeBody<'de> for Tree<T> {
-  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+impl<'de, T: Param<Scope, Sheer>> DecodeBody<'de> for Tree<T> {
+  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     Self::__read(None, r, cx)
   }
 
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::__read(Some(self), r, cx)
   }
 }
 
-impl<'de, T: Param<Scope, Brina>> PartialDecodeBody<'de, TreeSelector<T::Selector>>
+impl<'de, T: Param<Scope, Sheer>> PartialDecodeBody<'de, TreeSelector<T::Selector>>
   for PartialTree<T>
 {
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &TreeSelector<T::Selector>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::default().partial_merge_body(r, sel, cx)
   }
@@ -388,11 +388,11 @@ impl<'de, T: Param<Scope, Brina>> PartialDecodeBody<'de, TreeSelector<T::Selecto
     mut self,
     r: &mut Reader<'de>,
     sel: &TreeSelector<T::Selector>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut kids = Filling::from_option(self.kids.take());
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of::<T>(key),
@@ -416,8 +416,8 @@ impl<'de, T: Param<Scope, Brina>> PartialDecodeBody<'de, TreeSelector<T::Selecto
   }
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> DecodeBody<'a> for TreeRef<'a, T> {
-  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+impl<'a, T: Param<Scope, Sheer> + 'a> DecodeBody<'a> for TreeRef<'a, T> {
+  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut value = None;
     let mut kids = Filling::Empty;
@@ -444,13 +444,13 @@ impl<'a, T: Param<Scope, Brina> + 'a> DecodeBody<'a> for TreeRef<'a, T> {
   }
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> PartialDecodeBody<'a, TreeSelector<T::Selector>>
+impl<'a, T: Param<Scope, Sheer> + 'a> PartialDecodeBody<'a, TreeSelector<T::Selector>>
   for PartialTreeRef<'a, T>
 {
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &TreeSelector<T::Selector>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut part = Self {
@@ -460,7 +460,7 @@ impl<'a, T: Param<Scope, Brina> + 'a> PartialDecodeBody<'a, TreeSelector<T::Sele
       __meta: Meta::new(),
     };
     let mut kids = Filling::Empty;
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of::<T>(key),
@@ -482,13 +482,13 @@ impl<'a, T: Param<Scope, Brina> + 'a> PartialDecodeBody<'a, TreeSelector<T::Sele
   }
 }
 
-brina_proto::brina_codec! {
-  message [T: EncodeParam<Scope, Brina>] Tree<T>;
-  shapes [T: Param<Scope, Brina>] 'a Tree<T> = PartialTree<T>, TreeRef<'a, T>, PartialTreeRef<'a, T>;
+brina_proto::sheer_codec! {
+  message [T: EncodeParam<Scope, Sheer>] Tree<T>;
+  shapes [T: Param<Scope, Sheer>] 'a Tree<T> = PartialTree<T>, TreeRef<'a, T>, PartialTreeRef<'a, T>;
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> IntoOwnedShape<Brina, Tree<T>> for TreeRef<'a, T> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<Tree<T>, DecodeError> {
+impl<'a, T: Param<Scope, Sheer> + 'a> IntoOwnedShape<Sheer, Tree<T>> for TreeRef<'a, T> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<Tree<T>, DecodeError> {
     Ok(Tree {
       value: IntoOwnedShape::to_owned_shape(&self.value, cx)?,
       kids: IntoOwnedShape::to_owned_shape(&self.kids, cx)?,
@@ -497,10 +497,10 @@ impl<'a, T: Param<Scope, Brina> + 'a> IntoOwnedShape<Brina, Tree<T>> for TreeRef
   }
 }
 
-impl<'a, T: Param<Scope, Brina> + 'a> IntoOwnedShape<Brina, PartialTree<T>>
+impl<'a, T: Param<Scope, Sheer> + 'a> IntoOwnedShape<Sheer, PartialTree<T>>
   for PartialTreeRef<'a, T>
 {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<PartialTree<T>, DecodeError> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<PartialTree<T>, DecodeError> {
     Ok(PartialTree {
       value: IntoOwnedShape::to_owned_shape(&self.value, cx)?,
       kids: IntoOwnedShape::to_owned_shape(&self.kids, cx)?,

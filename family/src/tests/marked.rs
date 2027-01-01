@@ -6,15 +6,15 @@ use core::any::TypeId;
 
 use brina_proto::{
   alloc::{Allocator, Global},
-  brina::{
-    Brina, Context, DecodeBody, Projection, Reader, decode, decode_in, partial_decode,
-    partial_decode_in, selector, to_vec,
-  },
   context::DecodeCx,
   narrow::narrow,
   numbers::Numbers,
   selector::{InPlace, Selector},
   shape::{IntoOwnedShape, Keep, Message, Shape},
+  sheer::{
+    Context, DecodeBody, Projection, Reader, Sheer, decode, decode_in, partial_decode,
+    partial_decode_in, selector, to_vec,
+  },
 };
 use packvec::{Bytes, Utf8Bytes};
 
@@ -253,7 +253,7 @@ fn marked_five_round_trip_and_cross_allocator() {
     price
   );
   let price_copy: Price = price_ref
-    .to_owned_shape(&mut DecodeCx::<Brina, _>::new_in(&context, a2))
+    .to_owned_shape(&mut DecodeCx::<Sheer, _>::new_in(&context, a2))
     .unwrap();
   assert_eq!(price_copy, price);
 
@@ -283,11 +283,11 @@ fn marked_five_round_trip_and_cross_allocator() {
   );
   assert_eq!(bytes(&fill_pref, &context), bytes(&fill_part, &context));
   let fill_copy: Fill<&&Global> = fill_ref
-    .to_owned_shape(&mut DecodeCx::<Brina, _>::new_in(&context, a2))
+    .to_owned_shape(&mut DecodeCx::<Sheer, _>::new_in(&context, a2))
     .unwrap();
   assert_eq!(bytes(&fill_copy, &context), fill_body);
   let fill_part_copy: PartialFill<Global> = fill_pref
-    .to_owned_shape(&mut DecodeCx::<Brina>::new(&context))
+    .to_owned_shape(&mut DecodeCx::<Sheer>::new(&context))
     .unwrap();
   assert_eq!(
     bytes(&fill_part_copy, &context),
@@ -356,15 +356,15 @@ fn marked_five_round_trip_and_cross_allocator() {
 
   // Cross-allocator copies (`&Global -> &&Global` and `&Global -> Global`).
   let trade_copy_a2: Trade<&&Global> = trade_ref
-    .to_owned_shape(&mut DecodeCx::<Brina, _>::new_in(&context, a2))
+    .to_owned_shape(&mut DecodeCx::<Sheer, _>::new_in(&context, a2))
     .unwrap();
   assert_eq!(bytes(&trade_copy_a2, &context), trade_body);
   let trade_copy_g: Trade = trade_ref
-    .to_owned_shape(&mut DecodeCx::<Brina>::new(&context))
+    .to_owned_shape(&mut DecodeCx::<Sheer>::new(&context))
     .unwrap();
   assert_eq!(trade_copy_g, trade);
   let trade_part_copy: PartialTrade<&&Global> = trade_pref_a1
-    .to_owned_shape(&mut DecodeCx::<Brina, _>::new_in(&context, a2))
+    .to_owned_shape(&mut DecodeCx::<Sheer, _>::new_in(&context, a2))
     .unwrap();
   assert_eq!(bytes(&trade_part_copy, &context), projected);
 
@@ -373,7 +373,7 @@ fn marked_five_round_trip_and_cross_allocator() {
     .clone()
     .merge_body(
       &mut Reader::new(&trade_body),
-      &mut DecodeCx::<Brina, _>::new_in(&merging, a1),
+      &mut DecodeCx::<Sheer, _>::new_in(&merging, a1),
     )
     .unwrap();
   assert_eq!(merged.fills.len(), 2);
@@ -408,11 +408,11 @@ fn marked_five_round_trip_and_cross_allocator() {
   );
   assert_eq!(bytes(&bm_pref, &context), bytes(&bm_part, &context));
   let bm_copy: Bookmark = bm_ref
-    .to_owned_shape(&mut DecodeCx::<Brina>::new(&context))
+    .to_owned_shape(&mut DecodeCx::<Sheer>::new(&context))
     .unwrap();
   assert_eq!(bm_copy, bookmark);
   let bm_part_copy: PartialBookmark = bm_pref
-    .to_owned_shape(&mut DecodeCx::<Brina>::new(&context))
+    .to_owned_shape(&mut DecodeCx::<Sheer>::new(&context))
     .unwrap();
   assert_eq!(bm_part_copy, bm_part);
   assert_eq!(
@@ -467,11 +467,11 @@ fn marked_five_round_trip_and_cross_allocator() {
   assert_eq!(bytes(&sheet_pref_a1, &context), sheet_proj);
 
   let sheet_copy_g: Sheet<Option<Trade>, Global> = sheet_ref
-    .to_owned_shape(&mut DecodeCx::<Brina>::new(&context))
+    .to_owned_shape(&mut DecodeCx::<Sheer>::new(&context))
     .unwrap();
   assert_eq!(sheet_copy_g, sheet_opt_trade);
   let sheet_part_copy_g: PartialSheet<Option<Trade>, Global> = sheet_pref_a1
-    .to_owned_shape(&mut DecodeCx::<Brina>::new(&context))
+    .to_owned_shape(&mut DecodeCx::<Sheer>::new(&context))
     .unwrap();
   assert_eq!(bytes(&sheet_part_copy_g, &context), sheet_proj);
   assert_eq!(
@@ -500,7 +500,7 @@ fn marked_five_round_trip_and_cross_allocator() {
   let text_sheet_ref: SheetRef<'_, Option<Utf8Bytes<&Global>>, &Global> =
     decode_in(&text_sheet_body, &context, a1).unwrap();
   let text_sheet_copy: Sheet<Option<Utf8Bytes>, Global> = text_sheet_ref
-    .to_owned_shape(&mut DecodeCx::<Brina>::new(&context))
+    .to_owned_shape(&mut DecodeCx::<Sheer>::new(&context))
     .unwrap();
   assert_eq!(text_sheet_copy, text_sheet);
 
@@ -580,8 +580,14 @@ mod non_default_golden {
 
   use brina_proto::{
     alloc::{Allocator, DefaultIn, Global},
-    brina::{
-      Brina, Context, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf,
+    context::DecodeCx,
+    error::{CompleteError, DecodeError, KeepError},
+    limits::Budget,
+    narrow::{complete_field, keep_field},
+    numbers::Numbers,
+    shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
+    sheer::{
+      Context, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, Sheer, SingleOf, ValueOf,
       Whole, WriteFields,
       field::{
         Filling, Form, close_container, close_list_partial_ref, finish_container, finish_list_ref,
@@ -589,12 +595,6 @@ mod non_default_golden {
       },
       stream::StreamIds,
     },
-    context::DecodeCx,
-    error::{CompleteError, DecodeError, KeepError},
-    limits::Budget,
-    narrow::{complete_field, keep_field},
-    numbers::Numbers,
-    shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
   };
 
   pub type Named = &'static Global;
@@ -772,7 +772,7 @@ mod non_default_golden {
   impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for Ledger<A> {
     fn decode_body(
       r: &mut Reader<'de>,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       let mut ids = Filling::Empty;
@@ -792,11 +792,11 @@ mod non_default_golden {
     fn partial_decode_body(
       r: &mut Reader<'de>,
       sel: &LedgerSelector,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       let mut ids = Filling::Empty;
-      brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      brina_proto::sheer::field::read_selected_fields::<1, _, _>(
         r,
         cx,
         field_of,
@@ -818,7 +818,7 @@ mod non_default_golden {
   impl<'a, A: Allocator + Clone + 'a> DecodeBody<'a, A> for LedgerRef<'a, A> {
     fn decode_body(
       r: &mut Reader<'a>,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       let mut ids = Filling::Empty;
@@ -839,11 +839,11 @@ mod non_default_golden {
     fn partial_decode_body(
       r: &mut Reader<'a>,
       sel: &LedgerSelector,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       let mut ids = Filling::Empty;
-      brina_proto::brina::field::read_selected_fields::<1, _, _>(
+      brina_proto::sheer::field::read_selected_fields::<1, _, _>(
         r,
         cx,
         field_of,
@@ -861,7 +861,7 @@ mod non_default_golden {
     }
   }
 
-  brina_proto::brina_codec! {
+  brina_proto::sheer_codec! {
     message [A: Allocator] Ledger<A>;
     shapes [A: Allocator + Clone] in A: 'a
       Ledger<A> = PartialLedger<A>, LedgerRef<'a, A>, PartialLedgerRef<'a, A>;
@@ -869,7 +869,7 @@ mod non_default_golden {
 
   impl<A: Allocator + Clone> Ledger<A> {
     pub fn decode_in(input: &[u8], context: &Context, alloc: A) -> Result<Self, DecodeError> {
-      brina_proto::brina::decode_in(input, context, alloc)
+      brina_proto::sheer::decode_in(input, context, alloc)
     }
   }
 
@@ -882,20 +882,20 @@ mod non_default_golden {
     }
   }
 
-  impl<A: Allocator, B: Allocator + Clone> IntoOwnedShape<Brina, Ledger<B>, B> for LedgerRef<'_, A> {
-    fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, B>) -> Result<Ledger<B>, DecodeError> {
+  impl<A: Allocator, B: Allocator + Clone> IntoOwnedShape<Sheer, Ledger<B>, B> for LedgerRef<'_, A> {
+    fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer, B>) -> Result<Ledger<B>, DecodeError> {
       Ok(Ledger {
         ids: IntoOwnedShape::to_owned_shape(&self.ids, cx)?,
       })
     }
   }
 
-  impl<A: Allocator, B: Allocator + Clone> IntoOwnedShape<Brina, PartialLedger<B>, B>
+  impl<A: Allocator, B: Allocator + Clone> IntoOwnedShape<Sheer, PartialLedger<B>, B>
     for PartialLedgerRef<'_, A>
   {
     fn to_owned_shape(
       &self,
-      cx: &mut DecodeCx<'_, Brina, B>,
+      cx: &mut DecodeCx<'_, Sheer, B>,
     ) -> Result<PartialLedger<B>, DecodeError> {
       Ok(PartialLedger {
         ids: IntoOwnedShape::to_owned_shape(&self.ids, cx)?,
@@ -930,11 +930,11 @@ fn non_default_allocator_default_golden() {
   assert_eq!(round, ledger);
 }
 
-/// Checks that `Bookmark` implements `Shape<Brina, Global>` and not `Shape<Brina, &Global>` (the
+/// Checks that `Bookmark` implements `Shape<Sheer, Global>` and not `Shape<Sheer, &Global>` (the
 /// negative half is pinned in `refusals.rs`).
 #[test]
 fn bookmark_shape_under_global() {
-  fn is_shape<T: Shape<Brina, Global>>() {}
+  fn is_shape<T: Shape<Sheer, Global>>() {}
   is_shape::<Bookmark>();
   is_shape::<Bookmark<Global>>();
 }
@@ -943,10 +943,10 @@ fn bookmark_shape_under_global() {
 #[test]
 fn price_decodes_and_completes_under_non_clone_allocator() {
   use brina_proto::{
-    brina::Out,
     codec::{Decode, Encode, PartialDecode},
     context::{SizeCx, WriteCx},
     marker::ObjectMarker,
+    sheer::Out,
   };
 
   fn exercise<A: Allocator>(
@@ -963,17 +963,17 @@ fn price_decodes_and_completes_under_non_clone_allocator() {
     assert_eq!(back_part.mantissa, Some(whole.mantissa));
     assert_eq!(back_part.exponent, whole.exponent);
 
-    let mut cx5 = DecodeCx::<Brina, A>::new_in(context, a5);
-    let decoded = <Price as Decode<'_, Brina, ObjectMarker<Price>, A>>::decode(
+    let mut cx5 = DecodeCx::<Sheer, A>::new_in(context, a5);
+    let decoded = <Price as Decode<'_, Sheer, ObjectMarker<Price>, A>>::decode(
       &mut Reader::new(object_wire),
       &mut cx5,
     )
     .unwrap();
     assert_eq!(decoded, whole);
 
-    let mut cx6 = DecodeCx::<Brina, A>::new_in(context, a6);
+    let mut cx6 = DecodeCx::<Sheer, A>::new_in(context, a6);
     let partial =
-      <PartialPrice as PartialDecode<'_, Brina, ObjectMarker<Price>, A>>::partial_decode(
+      <PartialPrice as PartialDecode<'_, Sheer, ObjectMarker<Price>, A>>::partial_decode(
         &mut Reader::new(object_wire),
         &PriceSelector::ALL,
         &mut cx6,
@@ -987,11 +987,11 @@ fn price_decodes_and_completes_under_non_clone_allocator() {
   let price = sample_price();
   let wire = to_vec(&price, &context).unwrap();
   let mut sizes = SizeCx::new(&context);
-  let len = <Price as Encode<Brina, ObjectMarker<Price>>>::encoded_len(&price, &mut sizes);
+  let len = <Price as Encode<Sheer, ObjectMarker<Price>>>::encoded_len(&price, &mut sizes);
   let mut object_wire = vec![0_u8; len];
   let mut wcx = WriteCx::after(sizes).unwrap();
   let mut out = Out::new(&mut object_wire);
-  <Price as Encode<Brina, ObjectMarker<Price>>>::encode(&price, &mut out, &mut wcx).unwrap();
+  <Price as Encode<Sheer, ObjectMarker<Price>>>::encode(&price, &mut out, &mut wcx).unwrap();
   wcx.finish().unwrap();
   assert_eq!(out.mark(), len);
   assert_eq!(exercise(&wire, &object_wire, &context, [Global; 6]), price);

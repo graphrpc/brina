@@ -2,7 +2,6 @@
 //! a part, what reading costs in levels and in memory, and what a type parameter asks.
 
 use brina_proto::{
-  brina::{Out, Reader},
   codec::{Decode, Encode},
   context::{SizeCx, WriteCx},
   error::{CompleteError, DecodeErrorKind, NotNarrowedKind},
@@ -10,6 +9,7 @@ use brina_proto::{
   marker::{ListMarker, ObjectMarker},
   narrow::narrow,
   shape::{Complete, EncodeParam, Message, Param},
+  sheer::{Out, Reader},
 };
 
 use super::*;
@@ -368,7 +368,7 @@ fn what_a_conversion_charges() {
   let nothing = within(memory(0));
   let body = hex(THREAD);
   let lent: ThreadRef<'_> = decode(&body, &context).unwrap();
-  let owned: Result<Thread, _> = lent.to_owned_shape(&mut DecodeCx::<Brina>::new(&nothing));
+  let owned: Result<Thread, _> = lent.to_owned_shape(&mut DecodeCx::<Sheer>::new(&nothing));
   assert_eq!(
     owned.expect_err("no memory").kind(),
     DecodeErrorKind::MemoryLimit
@@ -382,7 +382,7 @@ fn what_a_conversion_charges() {
   };
   let body = bytes(&one_copy, &context);
   let lent: ScalarsRef<'_> = decode(&body, &context).unwrap();
-  let owned: Result<Scalars, _> = lent.to_owned_shape(&mut DecodeCx::<Brina>::new(&nothing));
+  let owned: Result<Scalars, _> = lent.to_owned_shape(&mut DecodeCx::<Sheer>::new(&nothing));
   assert_eq!(
     owned.expect_err("no memory").kind(),
     DecodeErrorKind::MemoryLimit
@@ -449,7 +449,7 @@ fn the_stack_that_depth_needs() {
   let body = bytes(&chain(101), &Context::default());
   let read = move || {
     let context = Context::default();
-    let cx = &mut DecodeCx::<Brina>::new(&context);
+    let cx = &mut DecodeCx::<Sheer>::new(&context);
     let whole: Comment = decode(&body, &context).unwrap();
     let lent: CommentRef<'_> = decode(&body, &context).unwrap();
     let all = CommentSelector::ALL;
@@ -472,16 +472,16 @@ fn the_stack_that_depth_needs() {
 /// One bound on a type parameter writes a page, and one more reads it and converts it.
 #[test]
 fn one_bound() {
-  fn writes<T: EncodeParam<Scope, Brina>>(page: &Page<T>) {
+  fn writes<T: EncodeParam<Scope, Sheer>>(page: &Page<T>) {
     let context = Context::default();
     let whole = bytes(page, &context);
     let all = PageSelector::<T::Selector>::ALL;
     assert_eq!(bytes(&Projection::new(page, &all), &context), whole);
   }
 
-  fn reads<'a, T: Param<Scope, Brina> + 'a>(body: &'a [u8]) {
+  fn reads<'a, T: Param<Scope, Sheer> + 'a>(body: &'a [u8]) {
     let context = Context::default();
-    let cx = &mut DecodeCx::<Brina>::new(&context);
+    let cx = &mut DecodeCx::<Sheer>::new(&context);
     let all = PageSelector::<T::Selector>::ALL;
     let whole: Page<T> = decode(body, &context).unwrap();
     let lent: PageRef<'a, T> = decode(body, &context).unwrap();
@@ -568,16 +568,16 @@ fn what_an_event_borrows() {
   type Events<'a> = ListMarker<ObjectMarker<Event<'a, 'a>>>;
   let context = Context::default();
   let events = vec![event.clone(), event];
-  let mut sizes = SizeCx::<Brina>::new(&context);
-  let mut memory = vec![0; Encode::<Brina, Events<'_>>::encoded_len(&events, &mut sizes)];
+  let mut sizes = SizeCx::<Sheer>::new(&context);
+  let mut memory = vec![0; Encode::<Sheer, Events<'_>>::encoded_len(&events, &mut sizes)];
   let mut cx = WriteCx::after(sizes).expect("short enough");
-  Encode::<Brina, Events<'_>>::encode(&events, &mut Out::new(&mut memory), &mut cx).expect("room");
+  Encode::<Sheer, Events<'_>>::encode(&events, &mut Out::new(&mut memory), &mut cx).expect("room");
   cx.finish().expect("as measured");
 
   let mut r = Reader::new(&memory);
-  let cx = &mut DecodeCx::<Brina>::new(&context);
+  let cx = &mut DecodeCx::<Sheer>::new(&context);
   let read: Vec<Event<'_, '_>> =
-    Decode::<Brina, Events<'_>>::decode(&mut r, cx).expect("two events");
+    Decode::<Sheer, Events<'_>>::decode(&mut r, cx).expect("two events");
   assert_eq!(read.len(), 2);
   assert_eq!(read[0].labels, ["bc", ""]);
 }
@@ -586,7 +586,7 @@ fn what_an_event_borrows() {
 /// recursive selectors, and generic callers over `PageSelector` and `TreeSelector`.
 #[test]
 fn nested_global_selectors() {
-  use brina_proto::brina::selector::ReadSelector;
+  use brina_proto::sheer::selector::ReadSelector;
 
   use crate::{
     comment::CommentIndex,

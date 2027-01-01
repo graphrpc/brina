@@ -4,11 +4,11 @@ use brina_family::{
   user::{PartialUser, PartialUserField, PartialUserRef, User, UserIndex, UserRef, UserSelector},
 };
 use brina_proto::{
-  brina::{self, Brina, Context, Out, Projection, Reader, SingleOf, ValueOf},
   codec::{Decode, Encode, PartialDecode, PartialEncode},
   context::{DecodeCx, SizeCx, WriteCx},
   error::EncodeError,
   marker::Wire,
+  sheer::{self, Context, Out, Projection, Reader, Sheer, SingleOf, ValueOf},
   source::each,
 };
 use std::{
@@ -121,7 +121,7 @@ fn partial_user_subsets_match_records_and_projection() {
         }
         assert_eq!(
           actual,
-          brina::to_vec(&Projection::new(&user(nick), &effective), &cx).unwrap()
+          sheer::to_vec(&Projection::new(&user(nick), &effective), &cx).unwrap()
         );
         let mut fields = User::partial_decoder(&actual, &selector, &cx);
         let mut seen = 0;
@@ -237,29 +237,29 @@ impl Drop for Observed<'_> {
     self.drops.fetch_add(1, SeqCst);
   }
 }
-impl Encode<Brina, SingleOf<packvec::Utf8Bytes>> for Observed<'_> {
+impl Encode<Sheer, SingleOf<packvec::Utf8Bytes>> for Observed<'_> {
   fn present(&self) -> bool {
     self.calls.fetch_add(1, SeqCst);
     true
   }
-  fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+  fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
     self.calls.fetch_add(1, SeqCst);
     2
   }
-  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     self.calls.fetch_add(1, SeqCst);
     out.put(b"\x01x")
   }
 }
-impl PartialEncode<Brina, SingleOf<packvec::Utf8Bytes>> for Observed<'_> {
-  fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Brina>) -> usize {
+impl PartialEncode<Sheer, SingleOf<packvec::Utf8Bytes>> for Observed<'_> {
+  fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Sheer>) -> usize {
     self.encoded_len(cx)
   }
   fn partial_encode(
     &self,
     _: &(),
     out: &mut Out<'_>,
-    cx: &mut WriteCx<'_, Brina>,
+    cx: &mut WriteCx<'_, Sheer>,
   ) -> Result<(), EncodeError> {
     self.encode(out, cx)
   }
@@ -436,7 +436,7 @@ fn partial_fetch_order_send_errors_and_cancellation() {
   );
 }
 
-fn framed<M: Wire<Brina>, V: Encode<Brina, M> + ?Sized>(value: &V, cx: &Context) -> Vec<u8> {
+fn framed<M: Wire<Sheer>, V: Encode<Sheer, M> + ?Sized>(value: &V, cx: &Context) -> Vec<u8> {
   let mut sizes = SizeCx::new(cx);
   let len = value.encoded_len(&mut sizes);
   let mut bytes = vec![0; len];
@@ -449,7 +449,7 @@ fn framed<M: Wire<Brina>, V: Encode<Brina, M> + ?Sized>(value: &V, cx: &Context)
   bytes
 }
 
-fn framed_partial<M: Wire<Brina>, V: PartialEncode<Brina, M> + ?Sized>(
+fn framed_partial<M: Wire<Sheer>, V: PartialEncode<Sheer, M> + ?Sized>(
   value: &V,
   selector: &M::Selector,
   cx: &Context,
@@ -470,11 +470,11 @@ fn framed_partial<M: Wire<Brina>, V: PartialEncode<Brina, M> + ?Sized>(
 fn projected_children_all_shapes_and_empty_frames() {
   let cx = Context::default();
   let source = user(Some("bee"));
-  let body = brina::to_vec(&source, &cx).unwrap();
-  let loan: UserRef<'_> = brina::decode(&body, &cx).unwrap();
-  let owned_part: PartialUser = brina::partial_decode(&body, &UserSelector::ALL, &cx).unwrap();
+  let body = sheer::to_vec(&source, &cx).unwrap();
+  let loan: UserRef<'_> = sheer::decode(&body, &cx).unwrap();
+  let owned_part: PartialUser = sheer::partial_decode(&body, &UserSelector::ALL, &cx).unwrap();
   let loan_part: PartialUserRef<'_> =
-    brina::partial_decode(&body, &UserSelector::ALL, &cx).unwrap();
+    sheer::partial_decode(&body, &UserSelector::ALL, &cx).unwrap();
   let child = UserSelector::of(&[UserIndex::Name]);
   let mut narrow = SheetSelector::<UserSelector>::NONE;
   narrow.set_first(child.clone()).unwrap();
@@ -517,7 +517,7 @@ fn projected_children_all_shapes_and_empty_frames() {
   check!(&loan_part);
 
   let (future_first, _) =
-    brina::selector::decode::<SheetSelector<UserSelector>>(&[0x11, 1, 0x20], &cx).unwrap();
+    sheer::selector::decode::<SheetSelector<UserSelector>>(&[0x11, 1, 0x20], &cx).unwrap();
   assert_eq!(
     Sheet::<User>::partial_encoder(Vec::new(), &future_first, &cx)
       .encode_first(&source)
@@ -527,7 +527,7 @@ fn projected_children_all_shapes_and_empty_frames() {
     [0x1a, 0]
   );
   let (future_feed, _) =
-    brina::selector::decode::<SheetSelector<UserSelector>>(&[0x21, 1, 0x20], &cx).unwrap();
+    sheer::selector::decode::<SheetSelector<UserSelector>>(&[0x21, 1, 0x20], &cx).unwrap();
   assert_eq!(
     Sheet::<User>::partial_encoder(Vec::new(), &future_feed, &cx)
       .encode_feed(each([&source, &source]))
@@ -582,7 +582,7 @@ fn sheet_selected_fetches_match_projection() {
   };
   assert_eq!(
     immediate,
-    brina::to_vec(&Projection::new(&sheet, &selected), &cx).unwrap()
+    sheer::to_vec(&Projection::new(&sheet, &selected), &cx).unwrap()
   );
   let mut only_first = SheetSelector::<UserSelector>::NONE;
   only_first
@@ -622,15 +622,15 @@ fn marked_children_and_selected_all_numbered_value() {
     tag: None,
   };
   let input = framed::<SingleOf<Fill<System>>, _>(&value, &cx);
-  let loan = <FillRef<'_, System> as Decode<'_, Brina, SingleOf<Fill<System>>, System>>::decode(
+  let loan = <FillRef<'_, System> as Decode<'_, Sheer, SingleOf<Fill<System>>, System>>::decode(
     &mut Reader::new(&input),
     &mut DecodeCx::new_in(&cx, System),
   )
   .unwrap();
-  let part = <PartialFill<System> as PartialDecode<'_, Brina, ValueOf<Fill<System>>, System>>::partial_decode(&mut Reader::new(&input), &FillSelector::ALL, &mut DecodeCx::new_in(&cx, System)).unwrap();
+  let part = <PartialFill<System> as PartialDecode<'_, Sheer, ValueOf<Fill<System>>, System>>::partial_decode(&mut Reader::new(&input), &FillSelector::ALL, &mut DecodeCx::new_in(&cx, System)).unwrap();
   let part_loan = <PartialFillRef<'_, System> as PartialDecode<
     '_,
-    Brina,
+    Sheer,
     ValueOf<Fill<System>>,
     System,
   >>::partial_decode(
@@ -674,23 +674,23 @@ fn marked_children_and_selected_all_numbered_value() {
 
   let media = Media::unknown(7, Bytes::copy_from_slice(&[8, 1])).unwrap();
   type Marker = brina_proto::marker::UnionMarker<Media>;
-  let mut whole = brina_proto::brina::field_encoder::FieldWriter::new(
+  let mut whole = brina_proto::sheer::field_encoder::FieldWriter::new(
     Vec::new(),
     &cx,
     &brina_proto::alloc::Global,
   );
   whole
-    .field::<Marker, _>(&brina_proto::brina::field::Head::field::<Marker>(3), &media)
+    .field::<Marker, _>(&brina_proto::sheer::field::Head::field::<Marker>(3), &media)
     .unwrap();
   assert_eq!(whole.finish().unwrap(), [0x1a, 3, 7, 8, 1]);
-  let mut writer = brina_proto::brina::field_encoder::FieldWriter::new(
+  let mut writer = brina_proto::sheer::field_encoder::FieldWriter::new(
     Vec::new(),
     &cx,
     &brina_proto::alloc::Global,
   );
   writer
     .selected_field::<Marker, _>(
-      &brina_proto::brina::field::Head::field::<Marker>(3),
+      &brina_proto::sheer::field::Head::field::<Marker>(3),
       &media,
       brina_proto::selector::Want::All,
     )
@@ -700,26 +700,26 @@ fn marked_children_and_selected_all_numbered_value() {
 }
 
 struct Absent;
-impl Encode<Brina, SingleOf<u32>> for Absent {
+impl Encode<Sheer, SingleOf<u32>> for Absent {
   fn present(&self) -> bool {
     false
   }
-  fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+  fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
     panic!("absent was measured")
   }
-  fn encode(&self, _: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode(&self, _: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     panic!("absent was written")
   }
 }
-impl PartialEncode<Brina, SingleOf<u32>> for Absent {
-  fn partial_encoded_len(&self, _: &(), _: &mut SizeCx<'_, Brina>) -> usize {
+impl PartialEncode<Sheer, SingleOf<u32>> for Absent {
+  fn partial_encoded_len(&self, _: &(), _: &mut SizeCx<'_, Sheer>) -> usize {
     panic!("absent was measured")
   }
   fn partial_encode(
     &self,
     _: &(),
     _: &mut Out<'_>,
-    _: &mut WriteCx<'_, Brina>,
+    _: &mut WriteCx<'_, Sheer>,
   ) -> Result<(), EncodeError> {
     panic!("absent was written")
   }
@@ -794,8 +794,8 @@ fn nullable_absent_and_stream_count() {
 #[test]
 fn selected_packed_map_preserves_keys_and_projects_values() {
   use brina_proto::{
-    brina::{field::Head, field_encoder::FieldWriter},
     selector::Want,
+    sheer::{field::Head, field_encoder::FieldWriter},
   };
   use std::collections::BTreeMap;
   let cx = Context::default();
@@ -841,7 +841,7 @@ fn selected_packed_map_preserves_keys_and_projects_values() {
     reader.key().unwrap().unwrap().identifier(),
     head.identifier()
   );
-  let result = <BTreeMap<u32, PartialUser> as PartialDecode<'_, Brina, Marker>>::partial_decode(
+  let result = <BTreeMap<u32, PartialUser> as PartialDecode<'_, Sheer, Marker>>::partial_decode(
     &mut reader,
     &selected,
     &mut DecodeCx::new(&cx),
@@ -900,17 +900,17 @@ fn partial_prior_error_prevents_future_construction() {
 fn selected_field_and_list_match_projection_on_unknown_union_members() {
   use brina_family::media::{Media, MediaSelector};
   use brina_proto::{
-    brina::{
+    codec::{Encode, PartialEncode},
+    marker::{ObjectMarker, UnionMarker},
+    selector::Want,
+    shape::{Message, Never, Selectable, ascending},
+    sheer::{
       Pass, Projection, Whole, WriteFields,
       field::Head,
       field_encoder::{FieldWriter, Unnamed},
       stream::StreamIds,
       to_vec,
     },
-    codec::{Encode, PartialEncode},
-    marker::{ObjectMarker, UnionMarker},
-    selector::Want,
-    shape::{Message, Never, Selectable, ascending},
   };
   use packvec::Bytes;
 
@@ -948,7 +948,7 @@ fn selected_field_and_list_match_projection_on_unknown_union_members() {
       )
     }
   }
-  brina_proto::brina_codec! { message [] Wrapper; }
+  brina_proto::sheer_codec! { message [] Wrapper; }
 
   struct Envelope {
     media: Media,
@@ -1081,25 +1081,25 @@ fn selected_field_and_list_match_projection_on_unknown_union_members() {
 
   // Want::All takes the whole-child shortcut while keeping cx.projects() set.
   struct WholeShortcutOnly;
-  impl Encode<Brina, SingleOf<u32>> for WholeShortcutOnly {
-    fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+  impl Encode<Sheer, SingleOf<u32>> for WholeShortcutOnly {
+    fn encoded_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
       assert!(cx.projects(), "size pass must mark projection");
       1
     }
-    fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+    fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
       assert!(cx.projects(), "write pass must mark projection");
       out.varint32(5)
     }
   }
-  impl PartialEncode<Brina, SingleOf<u32>> for WholeShortcutOnly {
-    fn partial_encoded_len(&self, _: &(), _: &mut SizeCx<'_, Brina>) -> usize {
+  impl PartialEncode<Sheer, SingleOf<u32>> for WholeShortcutOnly {
+    fn partial_encoded_len(&self, _: &(), _: &mut SizeCx<'_, Sheer>) -> usize {
       panic!("Want::All must use the whole-child shortcut");
     }
     fn partial_encode(
       &self,
       _: &(),
       _: &mut Out<'_>,
-      _: &mut WriteCx<'_, Brina>,
+      _: &mut WriteCx<'_, Sheer>,
     ) -> Result<(), EncodeError> {
       panic!("Want::All must use the whole-child shortcut");
     }

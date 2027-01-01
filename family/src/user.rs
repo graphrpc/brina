@@ -3,16 +3,16 @@
 //! ```
 
 use brina_proto::{
-  brina::{
-    Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, Whole,
-    WriteFields,
-    field::{Form, Head, finish_field, finish_field_ref, null_element, read_fields},
-  },
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
   narrow::{complete_field, keep_field},
   shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
+  sheer::{
+    DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, Sheer, SingleOf, ValueOf, Whole,
+    WriteFields,
+    field::{Form, Head, finish_field, finish_field_ref, null_element, read_fields},
+  },
 };
 use packvec::Utf8Bytes;
 
@@ -320,7 +320,7 @@ impl User {
   fn __read(
     old: Option<Self>,
     r: &mut Reader<'_>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut id = None;
@@ -360,14 +360,14 @@ impl User {
 }
 
 impl<'de> DecodeBody<'de> for User {
-  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     Self::__read(None, r, cx)
   }
 
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::__read(Some(self), r, cx)
   }
@@ -377,7 +377,7 @@ impl<'de> PartialDecodeBody<'de, UserSelector> for PartialUser {
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &UserSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::default().partial_merge_body(r, sel, cx)
   }
@@ -386,9 +386,9 @@ impl<'de> PartialDecodeBody<'de, UserSelector> for PartialUser {
     mut self,
     r: &mut Reader<'de>,
     sel: &UserSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -413,7 +413,7 @@ impl<'de> PartialDecodeBody<'de, UserSelector> for PartialUser {
 impl<'a> DecodeBody<'a> for UserRef<'a> {
   const SINGLE_BODY: bool = true;
 
-  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut id = None;
     let mut name = None;
@@ -446,7 +446,7 @@ impl<'a> PartialDecodeBody<'a, UserSelector> for PartialUserRef<'a> {
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &UserSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let mut part = Self {
       id: None,
@@ -455,7 +455,7 @@ impl<'a> PartialDecodeBody<'a, UserSelector> for PartialUserRef<'a> {
       admin: None,
       __meta: Meta::new(),
     };
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -473,15 +473,15 @@ impl<'a> PartialDecodeBody<'a, UserSelector> for PartialUserRef<'a> {
   }
 }
 
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   message [] User;
   shapes [] 'a User = PartialUser, UserRef<'a>, PartialUserRef<'a>;
   read ['a] 'a UserRef<'a> as User;
   read_part ['a] 'a PartialUserRef<'a> as User;
 }
 
-impl IntoOwnedShape<Brina, User> for UserRef<'_> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<User, DecodeError> {
+impl IntoOwnedShape<Sheer, User> for UserRef<'_> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<User, DecodeError> {
     Ok(User {
       id: IntoOwnedShape::to_owned_shape(&self.id, cx)?,
       name: IntoOwnedShape::to_owned_shape(&self.name, cx)?,
@@ -491,8 +491,8 @@ impl IntoOwnedShape<Brina, User> for UserRef<'_> {
   }
 }
 
-impl IntoOwnedShape<Brina, PartialUser> for PartialUserRef<'_> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<PartialUser, DecodeError> {
+impl IntoOwnedShape<Sheer, PartialUser> for PartialUserRef<'_> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<PartialUser, DecodeError> {
     Ok(PartialUser {
       id: IntoOwnedShape::to_owned_shape(&self.id, cx)?,
       name: IntoOwnedShape::to_owned_shape(&self.name, cx)?,

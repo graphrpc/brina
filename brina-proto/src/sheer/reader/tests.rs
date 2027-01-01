@@ -3,7 +3,7 @@ use DecodeErrorKind::{
 };
 
 use super::*;
-use crate::brina::{MAX_TAG, identifier};
+use crate::sheer::{MAX_TAG, identifier};
 
 type Number = Result<u64, DecodeErrorKind>;
 type Refusal = (DecodeErrorKind, usize);

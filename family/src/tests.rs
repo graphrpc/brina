@@ -4,17 +4,17 @@
 use core::fmt::Debug;
 
 use brina_proto::{
-  brina::{
-    Body, Brina, Context, Projection, decode, encoded_len, partial_decode,
-    selector::{self, ReadSelector},
-    to_vec,
-  },
   context::{
     Common, DecodeCx,
     DuplicateFieldPolicy::{self, LastWins, ProtobufMerge, Refuse},
   },
   error::DecodeError,
   shape::IntoOwnedShape,
+  sheer::{
+    Body, Context, Projection, Sheer, decode, encoded_len, partial_decode,
+    selector::{self, ReadSelector},
+    to_vec,
+  },
 };
 use packvec::{Bytes, Utf8Bytes};
 
@@ -101,7 +101,7 @@ macro_rules! shapes {
       let lent = decode::<$lent>(body, context);
       let part = partial_decode::<$part, _>(body, sel, context);
       let lent_part = partial_decode::<$lent_part, _>(body, sel, context);
-      let cx = &mut DecodeCx::<Brina>::new(context);
+      let cx = &mut DecodeCx::<Sheer>::new(context);
 
       if let Ok(whole) = &whole {
         let projected = digits(&bytes(&Projection::new(whole, sel), context));

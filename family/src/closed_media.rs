@@ -8,12 +8,12 @@ use crate::{
 };
 use brina_proto::{
   alloc::Allocator,
-  brina::{Body, Brina, DecodeBody, Out, PartialBody, PartialDecodeBody, Reader},
   context::{DecodeCx, SizeCx, WriteCx},
   error::{CompleteError, DecodeError, DecodeErrorKind, EncodeError, KeepError},
   limits::Budget,
   selector::Want,
   shape::{Complete, IntoOwnedShape, Keep, Never, OwnedShape, Selectable},
+  sheer::{Body, DecodeBody, Out, PartialBody, PartialDecodeBody, Reader, Sheer},
 };
 
 /// A known member of a closed union.
@@ -97,13 +97,13 @@ keep!([] PartialClosedMedia);
 keep!([] PartialClosedMediaRef<'_>);
 macro_rules! partial_body {
   ([$($generics:tt)*] $shape:ty) => { impl<$($generics)*> PartialBody<MediaSelector> for $shape {
-    fn partial_body_len(&self, sel: &MediaSelector, cx: &mut SizeCx<'_, Brina>) -> usize {
+    fn partial_body_len(&self, sel: &MediaSelector, cx: &mut SizeCx<'_, Sheer>) -> usize {
       match self {
         Self::Alpha(v) => 1usize.saturating_add(selected_len(v, sel.want_alpha(), &AlphaSelector::NONE, cx)),
         Self::Beta(v) => 1usize.saturating_add(selected_len(v, sel.want_beta(), &BetaSelector::NONE, cx)),
       }
     }
-    fn partial_encode_body(&self, sel: &MediaSelector, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+    fn partial_encode_body(&self, sel: &MediaSelector, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
       match self { Self::Alpha(v) => { out.varint32(1)?; write_selected(v, sel.want_alpha(), &AlphaSelector::NONE, out, cx) }, Self::Beta(v) => { out.varint32(2)?; write_selected(v, sel.want_beta(), &BetaSelector::NONE, out, cx) } }
     }
   } };
@@ -114,13 +114,13 @@ partial_body!([] ClosedMediaRef<'_>);
 partial_body!([] PartialClosedMediaRef<'_>);
 macro_rules! full_body {
   ([$($generics:tt)*] $shape:ty) => { impl<$($generics)*> Body for $shape {
-    fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+    fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
       match self {
         Self::Alpha(v) => 1usize.saturating_add(v.body_len(cx)),
         Self::Beta(v) => 1usize.saturating_add(v.body_len(cx)),
       }
     }
-    fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+    fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
       match self { Self::Alpha(v) => { out.varint32(1)?; v.encode_body(out, cx) }, Self::Beta(v) => { out.varint32(2)?; v.encode_body(out, cx) } }
     }
   } };
@@ -129,8 +129,8 @@ full_body!([] ClosedMedia);
 full_body!([] ClosedMediaRef<'_>);
 macro_rules! part_body {
   ([$($generics:tt)*] $shape:ty) => { impl<$($generics)*> Body for $shape {
-    fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize { self.partial_body_len(&MediaSelector::ALL, cx) }
-    fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> { self.partial_encode_body(&MediaSelector::ALL, out, cx) }
+    fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize { self.partial_body_len(&MediaSelector::ALL, cx) }
+    fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> { self.partial_encode_body(&MediaSelector::ALL, out, cx) }
   } };
 }
 part_body!([] PartialClosedMedia);
@@ -138,7 +138,7 @@ part_body!([] PartialClosedMediaRef<'_>);
 
 macro_rules! read_whole {
   ([$($generics:tt)*] $lt:lifetime, $shape:ty, $a:ty, $left:ty, $right:ty) => { impl<$($generics)*> DecodeBody<$lt, $a> for $shape {
-    fn decode_body(r: &mut Reader<$lt>, cx: &mut DecodeCx<'_, Brina, $a>) -> Result<Self, DecodeError> {
+    fn decode_body(r: &mut Reader<$lt>, cx: &mut DecodeCx<'_, Sheer, $a>) -> Result<Self, DecodeError> {
       let at = r.offset();
       match id(r)? { 1 => Ok(Self::Alpha(<$left>::decode_body(r, cx)?)), 2 => Ok(Self::Beta(<$right>::decode_body(r, cx)?)), _ => Err(DecodeError::new(DecodeErrorKind::UnknownMember, at)) }
     }
@@ -148,7 +148,7 @@ read_whole!(['de, A: Allocator + Clone] 'de, ClosedMedia, A, Alpha, Beta);
 read_whole!(['de, A: Allocator + Clone] 'de, ClosedMediaRef<'de>, A, AlphaRef<'de>, BetaRef<'de>);
 macro_rules! read_part {
   ([$($generics:tt)*] $lt:lifetime, $shape:ty, $a:ty, $left:ty, $right:ty) => { impl<$($generics)*> PartialDecodeBody<$lt, MediaSelector, $a> for $shape {
-    fn partial_decode_body(r: &mut Reader<$lt>, sel: &MediaSelector, cx: &mut DecodeCx<'_, Brina, $a>) -> Result<Self, DecodeError> {
+    fn partial_decode_body(r: &mut Reader<$lt>, sel: &MediaSelector, cx: &mut DecodeCx<'_, Sheer, $a>) -> Result<Self, DecodeError> {
       let at = r.offset();
       match id(r)? {
         1 => Ok(Self::Alpha(<$left>::partial_decode_body(r, match sel.want_alpha() { Want::None => &AlphaSelector::NONE, Want::All => &AlphaSelector::ALL, Want::Part(s) => s }, cx)?)),
@@ -160,18 +160,18 @@ macro_rules! read_part {
 }
 read_part!(['de, A: Allocator + Clone] 'de, PartialClosedMedia, A, PartialAlpha, PartialBeta);
 read_part!(['de, A: Allocator + Clone] 'de, PartialClosedMediaRef<'de>, A, PartialAlphaRef<'de>, PartialBetaRef<'de>);
-impl<A> IntoOwnedShape<Brina, ClosedMedia, A> for ClosedMediaRef<'_> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, A>) -> Result<ClosedMedia, DecodeError> {
+impl<A> IntoOwnedShape<Sheer, ClosedMedia, A> for ClosedMediaRef<'_> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<ClosedMedia, DecodeError> {
     Ok(match self {
       Self::Alpha(v) => ClosedMedia::Alpha(v.to_owned_shape(cx)?),
       Self::Beta(v) => ClosedMedia::Beta(v.to_owned_shape(cx)?),
     })
   }
 }
-impl<A> IntoOwnedShape<Brina, PartialClosedMedia, A> for PartialClosedMediaRef<'_> {
+impl<A> IntoOwnedShape<Sheer, PartialClosedMedia, A> for PartialClosedMediaRef<'_> {
   fn to_owned_shape(
     &self,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<PartialClosedMedia, DecodeError> {
     Ok(match self {
       Self::Alpha(v) => PartialClosedMedia::Alpha(v.to_owned_shape(cx)?),
@@ -179,7 +179,7 @@ impl<A> IntoOwnedShape<Brina, PartialClosedMedia, A> for PartialClosedMediaRef<'
     })
   }
 }
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   numbered message [] ClosedMedia as [] ClosedMedia, UnionMarker;
   numbered shapes [] for [A: Allocator + Clone,] in A: 'a ClosedMedia = PartialClosedMedia, ClosedMediaRef<'a>, PartialClosedMediaRef<'a> as [] ClosedMedia, UnionMarker;
 }

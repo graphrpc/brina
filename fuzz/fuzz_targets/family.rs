@@ -17,13 +17,13 @@ use brina_family::{
   user::{PartialUser, PartialUserRef, User, UserRef, UserSelector},
 };
 use brina_proto::{
-  brina::{
+  context::{Common, DuplicateFieldPolicy},
+  error::DecodeErrorKind,
+  sheer::{
     Context, Projection, decode, partial_decode,
     selector::{self, ReadSelector},
     to_vec,
   },
-  context::{Common, DuplicateFieldPolicy},
-  error::DecodeErrorKind,
 };
 use libfuzzer_sys::fuzz_target;
 use packvec::Utf8Bytes;

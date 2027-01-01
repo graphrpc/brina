@@ -1,10 +1,10 @@
 #![deny(unsafe_code)]
 use brina_derive::Brina;
 use brina_proto::{
-  brina::{self, Brina, Context, DecodeBody, Flags, Projection, Reader},
   context::DecodeCx,
   error::{DecodeError, DecodeErrorKind},
   shape::Selectable,
+  sheer::{self, Context, DecodeBody, Flags, Projection, Reader, Sheer},
 };
 
 #[derive(Debug, Clone, PartialEq, Brina)]
@@ -86,9 +86,9 @@ fn atomic_child_projection_keeps_both_conditions() {
     .unwrap();
   assert_eq!(whole, [8, 1, 16, 2]);
   let selector = ParentSelector::of(&[ParentIndex::Filter]);
-  let bytes = brina::to_vec(&Projection::new(&value, &selector), &cx).unwrap();
+  let bytes = sheer::to_vec(&Projection::new(&value, &selector), &cx).unwrap();
   assert_eq!(bytes, [0x0a, 4, 8, 1, 16, 2]);
-  let read: PartialParent = brina::partial_decode(&bytes, &selector, &cx).unwrap();
+  let read: PartialParent = sheer::partial_decode(&bytes, &selector, &cx).unwrap();
   assert_eq!(
     read.filter,
     Some(Filter {
@@ -98,17 +98,17 @@ fn atomic_child_projection_keeps_both_conditions() {
   );
   assert_eq!(read.sibling, None);
   let missing = [0x0a, 2, 8, 1];
-  let error = brina::partial_decode::<PartialParent, _>(&missing, &selector, &cx)
+  let error = sheer::partial_decode::<PartialParent, _>(&missing, &selector, &cx)
     .err()
     .unwrap();
   assert_eq!(
     error.kind(),
     DecodeErrorKind::MissingField("Filter.maximum")
   );
-  let borrowed = brina::decode::<BorrowedFilterRef<'_>>(&[8, 1, 16, 2], &cx).unwrap();
+  let borrowed = sheer::decode::<BorrowedFilterRef<'_>>(&[8, 1, 16, 2], &cx).unwrap();
   assert_eq!((borrowed.minimum(), borrowed.maximum()), (1, 2));
   assert_eq!(
-    brina::decode::<BorrowedFilterRef<'_>>(&[8, 1, 16, 2, 24, 1], &cx).unwrap_err(),
+    sheer::decode::<BorrowedFilterRef<'_>>(&[8, 1, 16, 2, 24, 1], &cx).unwrap_err(),
     DecodeError::new(DecodeErrorKind::UnknownField, 4)
   );
 }
@@ -117,15 +117,15 @@ fn atomic_child_projection_keeps_both_conditions() {
 fn local_unknown_policy_is_nested_and_does_not_leak() {
   let cx = Context::default();
   let child_unknown = [0x0a, 6, 8, 1, 16, 2, 24, 1, 16, 9];
-  let error = brina::decode::<Parent>(&child_unknown, &cx).unwrap_err();
+  let error = sheer::decode::<Parent>(&child_unknown, &cx).unwrap_err();
   assert_eq!(error, DecodeError::new(DecodeErrorKind::UnknownField, 6));
   let selected = ParentSelector::of(&[ParentIndex::Sibling]);
-  let skipped: PartialParent = brina::partial_decode(&child_unknown, &selected, &cx).unwrap();
+  let skipped: PartialParent = sheer::partial_decode(&child_unknown, &selected, &cx).unwrap();
   assert!(skipped.filter.is_none());
   assert_eq!(skipped.sibling, Some(9));
   let selected = ParentSelector::of(&[ParentIndex::Filter]);
   assert_eq!(
-    brina::partial_decode::<PartialParent, _>(&child_unknown, &selected, &cx)
+    sheer::partial_decode::<PartialParent, _>(&child_unknown, &selected, &cx)
       .err()
       .unwrap(),
     error
@@ -146,26 +146,26 @@ fn local_unknown_policy_is_nested_and_does_not_leak() {
   );
   let earlier_bad = [8, 0xff, 0xff, 0xff, 0xff, 0x10, 24, 1];
   assert_ne!(
-    brina::decode::<Filter>(&earlier_bad, &cx)
+    sheer::decode::<Filter>(&earlier_bad, &cx)
       .unwrap_err()
       .kind(),
     DecodeErrorKind::UnknownField
   );
 
   let outer_unknown = [0x0a, 4, 8, 1, 16, 2, 16, 9, 24, 1];
-  let decoded = brina::decode::<Parent>(&outer_unknown, &cx).unwrap();
+  let decoded = sheer::decode::<Parent>(&outer_unknown, &cx).unwrap();
   assert_eq!(decoded.sibling, 9);
   let strict_context = Context::default().with_flag(Flags::ERR_ON_UNKNOWN);
   assert_eq!(
-    brina::decode::<Parent>(&outer_unknown, &strict_context).unwrap_err(),
+    sheer::decode::<Parent>(&outer_unknown, &strict_context).unwrap_err(),
     DecodeError::new(DecodeErrorKind::UnknownField, 8)
   );
 
-  let mut shared = DecodeCx::<Brina>::new(&cx);
+  let mut shared = DecodeCx::<Sheer>::new(&cx);
   assert!(Parent::decode_body(&mut Reader::new(&child_unknown), &mut shared).is_err());
   let next = Lenient::decode_body(&mut Reader::new(&[8, 7, 16, 1]), &mut shared).unwrap();
   assert_eq!(next.id, 7);
-  let mut shared = DecodeCx::<Brina>::new(&cx);
+  let mut shared = DecodeCx::<Sheer>::new(&cx);
   assert!(Parent::decode_body(&mut Reader::new(&outer_unknown), &mut shared).is_ok());
   let next = Lenient::decode_body(&mut Reader::new(&[8, 7, 16, 1]), &mut shared).unwrap();
   assert_eq!(next.id, 7);
@@ -178,7 +178,7 @@ fn atomic_child_merges_only_through_its_whole_codec() {
     .with_common(Common::default().with_duplicates(DuplicateFieldPolicy::ProtobufMerge));
   let body = [0x0a, 4, 8, 1, 16, 2, 0x0a, 2, 8, 3];
   let selector = ParentSelector::of(&[ParentIndex::Filter]);
-  let projected: PartialParent = brina::partial_decode(&body, &selector, &cx).unwrap();
+  let projected: PartialParent = sheer::partial_decode(&body, &selector, &cx).unwrap();
   assert_eq!(
     projected.filter,
     Some(Filter {
@@ -207,7 +207,7 @@ fn local_unknown_policy_stays_with_each_message() {
   let cx = Context::default();
   let inner_unknown = [0x0a, 4, 8, 7, 16, 1];
   assert_eq!(
-    brina::decode::<StrictOuter>(&inner_unknown, &cx)
+    sheer::decode::<StrictOuter>(&inner_unknown, &cx)
       .unwrap()
       .inner
       .id,
@@ -215,24 +215,24 @@ fn local_unknown_policy_stays_with_each_message() {
   );
   let outer_unknown = [0x0a, 4, 8, 7, 16, 1, 16, 9];
   assert_eq!(
-    brina::decode::<StrictOuter>(&outer_unknown, &cx).unwrap_err(),
+    sheer::decode::<StrictOuter>(&outer_unknown, &cx).unwrap_err(),
     DecodeError::new(DecodeErrorKind::UnknownField, 6)
   );
   let siblings = [0x0a, 4, 8, 1, 16, 2, 0x12, 4, 8, 7, 16, 1];
-  let pair = brina::decode::<Paired>(&siblings, &cx).unwrap();
+  let pair = sheer::decode::<Paired>(&siblings, &cx).unwrap();
   assert_eq!(
     (pair.strict.minimum, pair.strict.maximum, pair.sibling.id),
     (1, 2, 7)
   );
   let bad_strict = [0x0a, 6, 8, 1, 16, 2, 24, 1, 0x12, 4, 8, 7, 16, 1];
   assert_eq!(
-    brina::decode::<Paired>(&bad_strict, &cx).unwrap_err(),
+    sheer::decode::<Paired>(&bad_strict, &cx).unwrap_err(),
     DecodeError::new(DecodeErrorKind::UnknownField, 6)
   );
   let selected = StrictProjectedSelector::of(&[StrictProjectedIndex::Id]);
   let body = [18, 1, 0xff, 8, 7, 40, 1];
   assert_eq!(
-    brina::partial_decode::<PartialStrictProjected, _>(&body, &selected, &cx).unwrap_err(),
+    sheer::partial_decode::<PartialStrictProjected, _>(&body, &selected, &cx).unwrap_err(),
     DecodeError::new(DecodeErrorKind::UnknownField, 5)
   );
   let mut fields = StrictProjected::partial_decoder(&body, &selected, &cx);
@@ -275,9 +275,9 @@ fn atomic_child_requires_no_optional_traits() {
     sibling: 9,
   };
   let selector = BareParentSelector::of(&[BareParentIndex::Filter]);
-  let bytes = brina::to_vec(&Projection::new(&value, &selector), &cx).unwrap();
+  let bytes = sheer::to_vec(&Projection::new(&value, &selector), &cx).unwrap();
   assert_eq!(bytes, [10, 4, 8, 1, 16, 2]);
-  let decoded: PartialBareParent = brina::partial_decode(&bytes, &selector, &cx).unwrap();
+  let decoded: PartialBareParent = sheer::partial_decode(&bytes, &selector, &cx).unwrap();
   let filter = decoded.filter.unwrap();
   assert_eq!((filter.minimum, filter.maximum), (1, 2));
   assert!(decoded.sibling.is_none());
@@ -315,9 +315,9 @@ fn whole_loan_child_fits_in_whole_loan_and_default_parents() {
     },
     sibling: 12,
   };
-  let bytes = brina::to_vec(&value, &cx).unwrap();
+  let bytes = sheer::to_vec(&value, &cx).unwrap();
 
-  let mut whole_loan: WholeLoanParentRef<'_> = brina::decode(&bytes, &cx).unwrap();
+  let mut whole_loan: WholeLoanParentRef<'_> = sheer::decode(&bytes, &cx).unwrap();
   assert_eq!(
     (
       whole_loan.filter().minimum(),
@@ -329,7 +329,7 @@ fn whole_loan_child_fits_in_whole_loan_and_default_parents() {
   let mut budget = Budget::new(Limits::default());
   whole_loan.keep(&(), &mut budget).unwrap();
 
-  let default_loan: DefaultParentOverBorrowedFilterRef<'_> = brina::decode(&bytes, &cx).unwrap();
+  let default_loan: DefaultParentOverBorrowedFilterRef<'_> = sheer::decode(&bytes, &cx).unwrap();
   assert_eq!(
     (
       default_loan.filter().minimum(),
@@ -342,7 +342,7 @@ fn whole_loan_child_fits_in_whole_loan_and_default_parents() {
   let only_filter =
     DefaultParentOverBorrowedFilterSelector::of(&[DefaultParentOverBorrowedFilterIndex::Filter]);
   let mut partial_loan: PartialDefaultParentOverBorrowedFilterRef<'_> =
-    brina::partial_decode(&bytes, &only_filter, &cx).unwrap();
+    sheer::partial_decode(&bytes, &only_filter, &cx).unwrap();
   assert_eq!(
     (
       partial_loan.filter().unwrap().minimum(),
@@ -356,7 +356,7 @@ fn whole_loan_child_fits_in_whole_loan_and_default_parents() {
 
   // Selected read still refuses a child missing a required field.
   let missing_maximum = [0x0a, 2, 8, 3, 16, 12];
-  let error = brina::partial_decode::<PartialDefaultParentOverBorrowedFilterRef<'_>, _>(
+  let error = sheer::partial_decode::<PartialDefaultParentOverBorrowedFilterRef<'_>, _>(
     &missing_maximum,
     &only_filter,
     &cx,

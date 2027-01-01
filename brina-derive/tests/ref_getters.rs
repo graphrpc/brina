@@ -1,7 +1,7 @@
 #![deny(unsafe_code)]
 
 use brina_derive::Brina;
-use brina_proto::brina::{self, Context};
+use brina_proto::sheer::{self, Context};
 use packvec::Utf8Bytes;
 
 fn default_count() -> u32 {
@@ -55,9 +55,9 @@ fn ref_and_partial_ref_expose_getters_and_into_getters() {
       label: "hi".into(),
     },
   };
-  let bytes = brina::to_vec(&value, &cx).unwrap();
+  let bytes = sheer::to_vec(&value, &cx).unwrap();
 
-  let loan: EnvelopeRef<'_> = brina::decode(&bytes, &cx).unwrap();
+  let loan: EnvelopeRef<'_> = sheer::decode(&bytes, &cx).unwrap();
   assert_eq!(loan.id(), 7);
   assert_eq!(loan.count(), Some(9));
   assert_eq!(loan.child().code(), 11);
@@ -69,7 +69,7 @@ fn ref_and_partial_ref_expose_getters_and_into_getters() {
   assert_eq!(child_loan.into_label(), "hi");
 
   let all = EnvelopeSelector::ALL;
-  let partial: PartialEnvelopeRef<'_> = brina::partial_decode(&bytes, &all, &cx).unwrap();
+  let partial: PartialEnvelopeRef<'_> = sheer::partial_decode(&bytes, &all, &cx).unwrap();
   assert_eq!(partial.id(), Some(7));
   assert_eq!(partial.count(), Some(9));
   assert_eq!(partial.child().unwrap().code(), Some(11));
@@ -89,16 +89,16 @@ fn field_into_a_keeps_its_getter_and_suppresses_derived_into_a() {
     into_a: "kept".into(),
     b: true,
   };
-  let bytes = brina::to_vec(&value, &cx).unwrap();
+  let bytes = sheer::to_vec(&value, &cx).unwrap();
 
-  let loan: IntoClashRef<'_> = brina::decode(&bytes, &cx).unwrap();
+  let loan: IntoClashRef<'_> = sheer::decode(&bytes, &cx).unwrap();
   assert_eq!(loan.a(), 5);
   assert_eq!(loan.into_a(), "kept");
   assert_eq!(loan.clone().into_into_a(), "kept");
   assert!(loan.into_b());
 
   let all = IntoClashSelector::ALL;
-  let partial: PartialIntoClashRef<'_> = brina::partial_decode(&bytes, &all, &cx).unwrap();
+  let partial: PartialIntoClashRef<'_> = sheer::partial_decode(&bytes, &all, &cx).unwrap();
   assert_eq!(partial.a(), Some(5));
   assert_eq!(partial.into_a(), Some("kept"));
   assert_eq!(partial.clone().into_into_a(), Some("kept"));
@@ -114,8 +114,8 @@ fn field_into_a_keeps_its_getter_and_suppresses_derived_into_a() {
       label: "second".into(),
     },
   };
-  let rev_bytes = brina::to_vec(&reversed, &cx).unwrap();
-  let rev_loan: ReversedIntoClashRef<'_> = brina::decode(&rev_bytes, &cx).unwrap();
+  let rev_bytes = sheer::to_vec(&reversed, &cx).unwrap();
+  let rev_loan: ReversedIntoClashRef<'_> = sheer::decode(&rev_bytes, &cx).unwrap();
   assert_eq!(rev_loan.a().code(), 2);
   assert_eq!(rev_loan.into_a().label(), "first");
   let moved_into_a: ChildRef<'_> = rev_loan.into_into_a();
@@ -123,7 +123,7 @@ fn field_into_a_keeps_its_getter_and_suppresses_derived_into_a() {
   assert_eq!(moved_into_a.into_label(), "first");
 
   let rev_partial: PartialReversedIntoClashRef<'_> =
-    brina::partial_decode(&rev_bytes, &ReversedIntoClashSelector::ALL, &cx).unwrap();
+    sheer::partial_decode(&rev_bytes, &ReversedIntoClashSelector::ALL, &cx).unwrap();
   assert_eq!(rev_partial.a().unwrap().code(), Some(2));
   assert_eq!(rev_partial.into_a().unwrap().label(), Some("first"));
   let moved_partial_into_a: PartialChildRef<'_> = rev_partial.into_into_a().unwrap();
@@ -155,9 +155,9 @@ fn raw_identifier_fields_keep_their_raw_getter_names() {
     },
     r#fn: Some("call".into()),
   };
-  let bytes = brina::to_vec(&value, &cx).unwrap();
+  let bytes = sheer::to_vec(&value, &cx).unwrap();
 
-  let loan: RawsRef<'_> = brina::decode(&bytes, &cx).unwrap();
+  let loan: RawsRef<'_> = sheer::decode(&bytes, &cx).unwrap();
   assert_eq!(loan.r#type(), 10);
   assert_eq!(loan.r#in(), "inside");
   assert_eq!(loan.r#match().code(), 20);
@@ -168,7 +168,7 @@ fn raw_identifier_fields_keep_their_raw_getter_names() {
   assert_eq!(loan.clone().into_match().code(), 20);
   assert_eq!(loan.into_fn(), Some("call"));
 
-  let partial: PartialRawsRef<'_> = brina::partial_decode(&bytes, &RawsSelector::ALL, &cx).unwrap();
+  let partial: PartialRawsRef<'_> = sheer::partial_decode(&bytes, &RawsSelector::ALL, &cx).unwrap();
   assert_eq!(partial.r#type(), Some(10));
   assert_eq!(partial.r#in(), Some("inside"));
   assert_eq!(partial.r#match().unwrap().code(), Some(20));

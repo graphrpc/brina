@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The brina wire format: a small encoder and a strict decoder, the reference that other implementations are compared
+"""The sheer wire format: a small encoder and a strict decoder, the reference that other implementations are compared
 with. Run: python3 -I wire_examples.py. It computes every worked example, and checks every refusal and where it stands."""
 import struct
 

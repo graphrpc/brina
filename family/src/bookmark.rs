@@ -6,8 +6,15 @@ use core::fmt;
 
 use brina_proto::{
   alloc::{Allocator, DefaultIn, Global},
-  brina::{
-    Brina, Context, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf,
+  context::DecodeCx,
+  error::{CompleteError, DecodeError, KeepError},
+  limits::Budget,
+  narrow::{complete_field, keep_field},
+  shape::{
+    Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, Shape, ascending,
+  },
+  sheer::{
+    Context, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, Sheer, SingleOf, ValueOf,
     Whole, WriteFields,
     field::{
       Filling, Form, Head, close_container, close_list_partial_ref, finish_container, finish_field,
@@ -15,13 +22,6 @@ use brina_proto::{
       require_container_ref, require_field, require_field_ref,
     },
     stream::StreamIds,
-  },
-  context::DecodeCx,
-  error::{CompleteError, DecodeError, KeepError},
-  limits::Budget,
-  narrow::{complete_field, keep_field},
-  shape::{
-    Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, Shape, ascending,
   },
 };
 use packvec::Utf8Bytes;
@@ -97,11 +97,11 @@ impl<A: Allocator> PartialEq for PartialBookmark<A> {
 /// A [`Bookmark`] that borrows from its input.
 pub struct BookmarkRef<'a, A: Allocator = Global>
 where
-  Url: Shape<Brina, A>,
+  Url: Shape<Sheer, A>,
 {
   id: u32,
   label: &'a str,
-  url: <Url as Shape<Brina, A>>::Ref<'a>,
+  url: <Url as Shape<Sheer, A>>::Ref<'a>,
   tags: Vec<&'a str, A>,
   __meta: Meta<'a, A>,
 }
@@ -109,36 +109,36 @@ where
 /// A part of a [`Bookmark`] that borrows from its input.
 pub struct PartialBookmarkRef<'a, A: Allocator = Global>
 where
-  Url: Shape<Brina, A>,
+  Url: Shape<Sheer, A>,
 {
   id: Option<u32>,
   label: Option<&'a str>,
-  url: Option<<Url as Shape<Brina, A>>::PartialRefValue<'a>>,
+  url: Option<<Url as Shape<Sheer, A>>::PartialRefValue<'a>>,
   tags: Option<Vec<&'a str, A>>,
   __meta: Meta<'a, A>,
 }
 
 brina_proto::borrowed_shape! {
-  ['a, A: Allocator + Clone] BookmarkRef<'a, A> as "BookmarkRef" where [Url: Shape<Brina, A>] {
+  ['a, A: Allocator + Clone] BookmarkRef<'a, A> as "BookmarkRef" where [Url: Shape<Sheer, A>] {
     /// The number of the bookmark.
     id -> u32 = copy,
     /// The label.
     label -> &'a str = copy,
     /// The target URL, read under `Global` alone.
-    url -> &<Url as Shape<Brina, A>>::Ref<'a> = lend,
+    url -> &<Url as Shape<Sheer, A>>::Ref<'a> = lend,
     /// Its tags.
     tags -> &[&'a str] = lend,
   }
 }
 
 brina_proto::borrowed_shape! {
-  ['a, A: Allocator + Clone] PartialBookmarkRef<'a, A> as "PartialBookmarkRef" where [Url: Shape<Brina, A>] {
+  ['a, A: Allocator + Clone] PartialBookmarkRef<'a, A> as "PartialBookmarkRef" where [Url: Shape<Sheer, A>] {
     /// The number of the bookmark. `None` where it was not wanted, and where it was not there.
     id -> Option<u32> = copy,
     /// The label. `None` where it was not wanted, and where it was not there.
     label -> Option<&'a str> = copy,
     /// The target URL, read under `Global` alone. `None` where it was not wanted, and where it was not there.
-    url -> Option<&<Url as Shape<Brina, A>>::PartialRefValue<'a>> = as_ref,
+    url -> Option<&<Url as Shape<Sheer, A>>::PartialRefValue<'a>> = as_ref,
     /// Its tags. `None` where it was not wanted, and where it was not there.
     tags -> Option<&[&'a str]> = as_deref,
   }
@@ -237,7 +237,7 @@ impl<A: Allocator> Keep<BookmarkSelector> for PartialBookmark<A> {
 
 impl<A: Allocator> Keep<BookmarkSelector> for PartialBookmarkRef<'_, A>
 where
-  Url: Shape<Brina, A>,
+  Url: Shape<Sheer, A>,
 {
   #[deny(unused_variables)]
   fn keep(&mut self, sel: &BookmarkSelector, budget: &mut Budget) -> Result<(), KeepError> {
@@ -323,14 +323,14 @@ impl<A: Allocator> WriteFields<BookmarkSelector> for PartialBookmark<A> {
 
 impl<A: Allocator> Whole for BookmarkRef<'_, A>
 where
-  Url: Shape<Brina, A>,
+  Url: Shape<Sheer, A>,
 {
   type Selector = BookmarkSelector;
 }
 
 impl<A: Allocator> WriteFields<BookmarkSelector> for BookmarkRef<'_, A>
 where
-  Url: Shape<Brina, A>,
+  Url: Shape<Sheer, A>,
 {
   #[deny(unused_variables)]
   fn write_fields<P: Pass>(&self, sel: &BookmarkSelector, to: &mut P) -> Result<(), P::Stop> {
@@ -351,14 +351,14 @@ where
 
 impl<A: Allocator> Whole for PartialBookmarkRef<'_, A>
 where
-  Url: Shape<Brina, A>,
+  Url: Shape<Sheer, A>,
 {
   type Selector = BookmarkSelector;
 }
 
 impl<A: Allocator> WriteFields<BookmarkSelector> for PartialBookmarkRef<'_, A>
 where
-  Url: Shape<Brina, A>,
+  Url: Shape<Sheer, A>,
 {
   #[deny(unused_variables)]
   fn write_fields<P: Pass>(&self, sel: &BookmarkSelector, to: &mut P) -> Result<(), P::Stop> {
@@ -379,14 +379,14 @@ where
 
 impl<A: Allocator + Clone> Bookmark<A>
 where
-  Url: Shape<Brina, A>,
+  Url: Shape<Sheer, A>,
 {
   /// `old` is what an earlier body of the message gave.
   #[deny(unused_variables)]
   fn __read(
     old: Option<Self>,
     r: &mut Reader<'_>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut id = None;
@@ -437,11 +437,11 @@ where
 
 impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for Bookmark<A>
 where
-  Url: Shape<Brina, A>,
+  Url: Shape<Sheer, A>,
 {
   fn decode_body(
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::__read(None, r, cx)
   }
@@ -449,7 +449,7 @@ where
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::__read(Some(self), r, cx)
   }
@@ -457,12 +457,12 @@ where
 
 impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, BookmarkSelector, A> for PartialBookmark<A>
 where
-  Url: Shape<Brina, A>,
+  Url: Shape<Sheer, A>,
 {
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &BookmarkSelector,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self {
       id: None,
@@ -477,11 +477,11 @@ where
     mut self,
     r: &mut Reader<'de>,
     sel: &BookmarkSelector,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut tags = Filling::from_option(self.tags.take());
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -509,9 +509,9 @@ where
 
 impl<'a, A: Allocator + Clone + 'a> DecodeBody<'a, A> for BookmarkRef<'a, A>
 where
-  Url: Shape<Brina, A>,
+  Url: Shape<Sheer, A>,
 {
-  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut id = None;
     let mut label = None;
@@ -552,12 +552,12 @@ where
 impl<'a, A: Allocator + Clone + 'a> PartialDecodeBody<'a, BookmarkSelector, A>
   for PartialBookmarkRef<'a, A>
 where
-  Url: Shape<Brina, A>,
+  Url: Shape<Sheer, A>,
 {
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &BookmarkSelector,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut part = Self {
@@ -568,7 +568,7 @@ where
       __meta: Meta::new(),
     };
     let mut tags = Filling::Empty;
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -591,23 +591,23 @@ where
   }
 }
 
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   message [A: Allocator] Bookmark<A>;
   shapes [A: Allocator + Clone] in A: 'a
-    Bookmark<A> = PartialBookmark<A>, BookmarkRef<'a, A>, PartialBookmarkRef<'a, A> where [Url: Shape<Brina, A>];
+    Bookmark<A> = PartialBookmark<A>, BookmarkRef<'a, A>, PartialBookmarkRef<'a, A> where [Url: Shape<Sheer, A>];
 }
 
 impl<A: Allocator + Clone> Bookmark<A>
 where
-  Url: Shape<Brina, A>,
+  Url: Shape<Sheer, A>,
 {
   /// Reads a [`Bookmark`] from `input`, taking its memory from `alloc`.
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::brina::decode_in`].
+  /// Those of [`brina_proto::sheer::decode_in`].
   pub fn decode_in(input: &[u8], context: &Context, alloc: A) -> Result<Self, DecodeError> {
-    brina_proto::brina::decode_in(input, context, alloc)
+    brina_proto::sheer::decode_in(input, context, alloc)
   }
 }
 
@@ -619,19 +619,19 @@ where
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::brina::decode`].
+  /// Those of [`brina_proto::sheer::decode`].
   pub fn decode(input: &[u8], context: &Context) -> Result<Self, DecodeError> {
     Self::decode_in(input, context, Global)
   }
 }
 
-impl<'a, A: Allocator, B: Allocator + Clone> IntoOwnedShape<Brina, Bookmark<B>, B>
+impl<'a, A: Allocator, B: Allocator + Clone> IntoOwnedShape<Sheer, Bookmark<B>, B>
   for BookmarkRef<'a, A>
 where
-  Url: Shape<Brina, A>,
-  <Url as Shape<Brina, A>>::Ref<'a>: IntoOwnedShape<Brina, Url, B>,
+  Url: Shape<Sheer, A>,
+  <Url as Shape<Sheer, A>>::Ref<'a>: IntoOwnedShape<Sheer, Url, B>,
 {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, B>) -> Result<Bookmark<B>, DecodeError> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer, B>) -> Result<Bookmark<B>, DecodeError> {
     Ok(Bookmark {
       id: IntoOwnedShape::to_owned_shape(&self.id, cx)?,
       label: IntoOwnedShape::to_owned_shape(&self.label, cx)?,
@@ -641,15 +641,15 @@ where
   }
 }
 
-impl<'a, A: Allocator, B: Allocator + Clone> IntoOwnedShape<Brina, PartialBookmark<B>, B>
+impl<'a, A: Allocator, B: Allocator + Clone> IntoOwnedShape<Sheer, PartialBookmark<B>, B>
   for PartialBookmarkRef<'a, A>
 where
-  Url: Shape<Brina, A>,
-  <Url as Shape<Brina, A>>::PartialRefValue<'a>: IntoOwnedShape<Brina, Url, B>,
+  Url: Shape<Sheer, A>,
+  <Url as Shape<Sheer, A>>::PartialRefValue<'a>: IntoOwnedShape<Sheer, Url, B>,
 {
   fn to_owned_shape(
     &self,
-    cx: &mut DecodeCx<'_, Brina, B>,
+    cx: &mut DecodeCx<'_, Sheer, B>,
   ) -> Result<PartialBookmark<B>, DecodeError> {
     Ok(PartialBookmark {
       id: IntoOwnedShape::to_owned_shape(&self.id, cx)?,

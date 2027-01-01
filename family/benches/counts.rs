@@ -18,19 +18,19 @@ use brina_family::{
   user::{PartialUser, User, UserField, UserRef, UserSelector},
 };
 use brina_proto::{
-  brina::{
-    Body, Brina, Context, Out, Projection, Reader, SingleOf, decode, encode,
+  codec::Whole,
+  context::{DecodeCx, SizeCx, WriteCx},
+  error::{DecodeError, EncodeError},
+  marker::{BytesMarker, ListMarker, NullMarker, ScalarMarker},
+  selector::Place,
+  sheer::{
+    Body, Context, Out, Projection, Reader, Sheer, SingleOf, decode, encode,
     encoding::{Fixed64, Fixed128, Fixed256, Varint},
     field::{self, Form, Head, finish_field, read_fields},
     partial_decode, selector,
     stream::{self, StreamIds},
     to_vec,
   },
-  codec::Whole,
-  context::{DecodeCx, SizeCx, WriteCx},
-  error::{DecodeError, EncodeError},
-  marker::{BytesMarker, ListMarker, NullMarker, ScalarMarker},
-  selector::Place,
 };
 use packvec::{Bytes, Utf8Bytes};
 
@@ -86,10 +86,10 @@ fn user_one_match(body: &[u8], context: &Context) -> Result<User, DecodeError> {
   const NICK_VALUE: u32 = NICK.identifier();
   const ADMIN_VALUE: u32 = ADMIN.identifier();
   let r = &mut Reader::new(body);
-  let cx = &mut DecodeCx::<Brina>::new(context);
+  let cx = &mut DecodeCx::<Sheer>::new(context);
   let at = r.offset();
   let (mut id, mut name, mut nick, mut admin) = (None, None, None, None);
-  let every = |key: brina_proto::brina::Key| Some((Identifier(key.identifier()), Form::Value));
+  let every = |key: brina_proto::sheer::Key| Some((Identifier(key.identifier()), Form::Value));
   read_fields::<1, _, _>(r, cx, every, |field, record| match field.0 {
     ID_VALUE => record.value::<SingleOf<u32>, _>(&mut id),
     NAME_VALUE => record.value::<SingleOf<Utf8Bytes>, _>(&mut name),
@@ -121,12 +121,12 @@ fn scalars_one_match(body: &[u8], context: &Context) -> Result<Scalars, DecodeEr
   const DIGEST_VALUE: u32 = DIGEST.identifier();
   const STAMP_VALUE: u32 = STAMP.identifier();
   let r = &mut Reader::new(body);
-  let cx = &mut DecodeCx::<Brina>::new(context);
+  let cx = &mut DecodeCx::<Sheer>::new(context);
   let at = r.offset();
   let (mut small, mut signed, mut long, mut wide, mut half) = (None, None, None, None, None);
   let (mut real, mut letter, mut color, mut shade, mut blob) = (None, None, None, None, None);
   let (mut id, mut digest, mut stamp) = (None, None, None);
-  let every = |key: brina_proto::brina::Key| Some((Identifier(key.identifier()), Form::Value));
+  let every = |key: brina_proto::sheer::Key| Some((Identifier(key.identifier()), Form::Value));
   read_fields::<1, _, _>(r, cx, every, |field, record| match field.0 {
     SMALL_VALUE => record.value::<SingleOf<Option<u8>>, _>(&mut small),
     SIGNED_VALUE => record.value::<SingleOf<i32>, _>(&mut signed),
@@ -164,7 +164,7 @@ fn scalars_one_match(body: &[u8], context: &Context) -> Result<Scalars, DecodeEr
 struct PlainUser<'a>(&'a User);
 
 impl Body for PlainUser<'_> {
-  fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+  fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
     let user = self.0;
     field::len::<SingleOf<u32>, _, _>(&USER_ID, Some(&user.id), &Whole, cx)
       + field::len::<SingleOf<Utf8Bytes>, _, _>(&NAME, Some(&user.name), &Whole, cx)
@@ -172,7 +172,7 @@ impl Body for PlainUser<'_> {
       + field::len::<SingleOf<bool>, _, _>(&ADMIN, Some(&user.admin), &Whole, cx)
   }
 
-  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     let user = self.0;
     field::put::<SingleOf<u32>, _, _>(&USER_ID, Some(&user.id), &Whole, out, cx)?;
     field::put::<SingleOf<Utf8Bytes>, _, _>(&NAME, Some(&user.name), &Whole, out, cx)?;
@@ -184,7 +184,7 @@ impl Body for PlainUser<'_> {
 struct PlainScalars<'a>(&'a Scalars);
 
 impl Body for PlainScalars<'_> {
-  fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+  fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
     let s = self.0;
     let mut len = field::len::<SingleOf<Option<u8>>, _, _>(&SMALL, Some(&s.small), &Whole, cx);
     len += field::len::<SingleOf<i32>, _, _>(&SIGNED, Some(&s.signed), &Whole, cx);
@@ -202,7 +202,7 @@ impl Body for PlainScalars<'_> {
     len + field::len::<ListMarker<Step>, _, _>(STEPS.packed(), s.steps.as_ref(), &Whole, cx)
   }
 
-  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     let s = self.0;
     field::put::<SingleOf<Option<u8>>, _, _>(&SMALL, Some(&s.small), &Whole, out, cx)?;
     field::put::<SingleOf<i32>, _, _>(&SIGNED, Some(&s.signed), &Whole, out, cx)?;
@@ -224,7 +224,7 @@ impl Body for PlainScalars<'_> {
 struct StreamedSampleSizes<'a>(&'a Sample);
 
 impl Body for StreamedSampleSizes<'_> {
-  fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+  fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
     let s = self.0;
     field::len::<SingleOf<u32>, _, _>(&SAMPLE_ID, Some(&s.id), &Whole, cx)
       + stream::list_len::<SingleOf<u32>, _, _, _>(&SAMPLE_SIZES, &s.sizes, &Whole, cx)
@@ -244,7 +244,7 @@ impl Body for StreamedSampleSizes<'_> {
       + field::len::<SingleOf<bool>, _, _>(&SAMPLE_ON, Some(&s.on), &Whole, cx)
   }
 
-  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     let s = self.0;
     field::put::<SingleOf<u32>, _, _>(&SAMPLE_ID, Some(&s.id), &Whole, out, cx)?;
     stream::write_list::<SingleOf<u32>, _, _, _>(&SAMPLE_SIZES, &s.sizes, &Whole, out, cx)?;
@@ -443,18 +443,18 @@ fn user_ref_walk<'de>(
 mod walk_twelve {
   use brina_proto::{
     alloc::Global,
-    brina::{
-      Body, Brina, Context, DecodeBody, Key, Out, Reader, SingleOf,
-      field::{
-        self, Form, Head, cursor::Cursor, finish_field, finish_field_ref, null_element, read_fields,
-      },
-      field_decoder::Value,
-    },
     codec::Whole,
     context::{DecodeCx, SizeCx, WriteCx},
     error::{DecodeError, EncodeError},
     selector::Place,
     shape::ascending,
+    sheer::{
+      Body, Context, DecodeBody, Key, Out, Reader, Sheer, SingleOf,
+      field::{
+        self, Form, Head, cursor::Cursor, finish_field, finish_field_ref, null_element, read_fields,
+      },
+      field_decoder::Value,
+    },
   };
   use packvec::Utf8Bytes;
 
@@ -584,7 +584,7 @@ mod walk_twelve {
   }
 
   impl Body for Twelve {
-    fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+    fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
       field::len::<SingleOf<u32>, _, _>(&H01, Some(&self.f01), &Whole, cx)
         + field::len::<SingleOf<bool>, _, _>(&H02, Some(&self.f02), &Whole, cx)
         + field::len::<SingleOf<i64>, _, _>(&H03, Some(&self.f03), &Whole, cx)
@@ -602,7 +602,7 @@ mod walk_twelve {
     fn encode_body(
       &self,
       out: &mut Out<'_>,
-      cx: &mut WriteCx<'_, Brina>,
+      cx: &mut WriteCx<'_, Sheer>,
     ) -> Result<(), EncodeError> {
       field::put::<SingleOf<u32>, _, _>(&H01, Some(&self.f01), &Whole, out, cx)?;
       field::put::<SingleOf<bool>, _, _>(&H02, Some(&self.f02), &Whole, out, cx)?;
@@ -620,7 +620,7 @@ mod walk_twelve {
   }
 
   impl<'de> DecodeBody<'de> for Twelve {
-    fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+    fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
       let at = r.offset();
       let (mut f01, mut f02, mut f03, mut f04) = (None, None, None, None);
       let (mut f05, mut f06, mut f07, mut f08) = (None, None, None, None);
@@ -664,7 +664,7 @@ mod walk_twelve {
   impl<'de> DecodeBody<'de> for TwelveRef<'de> {
     const SINGLE_BODY: bool = true;
 
-    fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+    fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
       let at = r.offset();
       let (mut f01, mut f02, mut f03, mut f04) = (None, None, None, None);
       let (mut f05, mut f06, mut f07, mut f08) = (None, None, None, None);
@@ -1074,12 +1074,12 @@ mod derived_bench {
   use super::Identifier;
   use brina_derive::Brina;
   use brina_proto::{
-    brina::{
-      Brina, Context, Key, Reader, SingleOf,
-      field::{Form, Head, finish_field, read_fields},
-    },
     context::DecodeCx,
     error::DecodeError,
+    sheer::{
+      Context, Key, Reader, Sheer, SingleOf,
+      field::{Form, Head, finish_field, read_fields},
+    },
   };
   use packvec::Utf8Bytes;
 
@@ -1155,7 +1155,7 @@ mod derived_bench {
     const H09: u32 = Head::field::<SingleOf<Utf8Bytes>>(9).identifier();
     const H10: u32 = Head::field::<SingleOf<Option<u32>>>(10).identifier();
     let r = &mut Reader::new(body);
-    let cx = &mut DecodeCx::<Brina>::new(context);
+    let cx = &mut DecodeCx::<Sheer>::new(context);
     let at = r.offset();
     let (mut f01, mut f02, mut f03, mut f04, mut f05) = (None, None, None, None, None);
     let (mut f06, mut f07, mut f08, mut f09, mut f10) = (None, None, None, None, None);
@@ -1297,7 +1297,7 @@ mod derived_bench {
     const H23: u32 = Head::field::<SingleOf<i64>>(23).identifier();
     const H24: u32 = Head::field::<SingleOf<Utf8Bytes>>(24).identifier();
     let r = &mut Reader::new(body);
-    let cx = &mut DecodeCx::<Brina>::new(context);
+    let cx = &mut DecodeCx::<Sheer>::new(context);
     let at = r.offset();
     let (mut f01, mut f02, mut f03, mut f04, mut f05) = (None, None, None, None, None);
     let (mut f06, mut f07, mut f08, mut f09, mut f10) = (None, None, None, None, None);

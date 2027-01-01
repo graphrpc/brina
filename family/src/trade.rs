@@ -9,8 +9,14 @@ use core::fmt;
 
 use brina_proto::{
   alloc::{Allocator, DefaultIn, Global},
-  brina::{
-    Brina, Context, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf,
+  context::DecodeCx,
+  error::{CompleteError, DecodeError, KeepError},
+  limits::Budget,
+  narrow::{complete_field, keep_field},
+  numbers::Numbers,
+  shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
+  sheer::{
+    Context, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, Sheer, SingleOf, ValueOf,
     Whole, WriteFields,
     field::{
       Filling, Form, Head, close_container, close_list_partial_ref, finish_container, finish_field,
@@ -19,12 +25,6 @@ use brina_proto::{
     },
     stream::StreamIds,
   },
-  context::DecodeCx,
-  error::{CompleteError, DecodeError, KeepError},
-  limits::Budget,
-  narrow::{complete_field, keep_field},
-  numbers::Numbers,
-  shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
 };
 use packvec::{Bytes, Utf8Bytes};
 
@@ -455,7 +455,7 @@ impl<A: Allocator + Clone> Trade<A> {
   fn __read(
     old: Option<Self>,
     r: &mut Reader<'_>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut id = None;
@@ -525,7 +525,7 @@ impl<A: Allocator + Clone> Trade<A> {
 impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for Trade<A> {
   fn decode_body(
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::__read(None, r, cx)
   }
@@ -533,7 +533,7 @@ impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for Trade<A> {
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::__read(Some(self), r, cx)
   }
@@ -545,7 +545,7 @@ impl<'de, A: Allocator + Clone, __S: Allocator + Clone>
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &TradeSelector<__S>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self {
       id: None,
@@ -562,13 +562,13 @@ impl<'de, A: Allocator + Clone, __S: Allocator + Clone>
     mut self,
     r: &mut Reader<'de>,
     sel: &TradeSelector<__S>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut fills = Filling::from_option(self.fills.take());
     let mut marks = Filling::from_option(self.marks.take());
     let mut tags = Filling::from_option(self.tags.take());
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -594,7 +594,7 @@ impl<'de, A: Allocator + Clone, __S: Allocator + Clone>
 impl<'a, A: Allocator + Clone + 'a> DecodeBody<'a, A> for TradeRef<'a, A> {
   const SINGLE_BODY: bool = true;
 
-  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut id = None;
     let mut fills = Filling::Empty;
@@ -648,7 +648,7 @@ impl<'a, A: Allocator + Clone + 'a, __S: Allocator + Clone>
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &TradeSelector<__S>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut part = Self {
@@ -663,7 +663,7 @@ impl<'a, A: Allocator + Clone + 'a, __S: Allocator + Clone>
     let mut fills = Filling::Empty;
     let mut marks = Filling::Empty;
     let mut tags = Filling::Empty;
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -698,7 +698,7 @@ impl<'a, A: Allocator + Clone + 'a, __S: Allocator + Clone>
   }
 }
 
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   message [A: Allocator + Clone,] Trade<A> as [__S: Allocator + Clone] Trade<__S>;
   shapes [A: Allocator + Clone,] in A: 'a
     Trade<A> = PartialTrade<A>, TradeRef<'a, A>, PartialTradeRef<'a, A>
@@ -714,9 +714,9 @@ impl<A: Allocator + Clone> Trade<A> {
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::brina::decode_in`].
+  /// Those of [`brina_proto::sheer::decode_in`].
   pub fn decode_in(input: &[u8], context: &Context, alloc: A) -> Result<Self, DecodeError> {
-    brina_proto::brina::decode_in(input, context, alloc)
+    brina_proto::sheer::decode_in(input, context, alloc)
   }
 }
 
@@ -728,14 +728,14 @@ where
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::brina::decode`].
+  /// Those of [`brina_proto::sheer::decode`].
   pub fn decode(input: &[u8], context: &Context) -> Result<Self, DecodeError> {
     Self::decode_in(input, context, Global)
   }
 }
 
-impl<A: Allocator, B: Allocator + Clone> IntoOwnedShape<Brina, Trade<B>, B> for TradeRef<'_, A> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, B>) -> Result<Trade<B>, DecodeError> {
+impl<A: Allocator, B: Allocator + Clone> IntoOwnedShape<Sheer, Trade<B>, B> for TradeRef<'_, A> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer, B>) -> Result<Trade<B>, DecodeError> {
     Ok(Trade {
       id: IntoOwnedShape::to_owned_shape(&self.id, cx)?,
       fills: IntoOwnedShape::to_owned_shape(&self.fills, cx)?,
@@ -747,12 +747,12 @@ impl<A: Allocator, B: Allocator + Clone> IntoOwnedShape<Brina, Trade<B>, B> for 
   }
 }
 
-impl<A: Allocator, B: Allocator + Clone> IntoOwnedShape<Brina, PartialTrade<B>, B>
+impl<A: Allocator, B: Allocator + Clone> IntoOwnedShape<Sheer, PartialTrade<B>, B>
   for PartialTradeRef<'_, A>
 {
   fn to_owned_shape(
     &self,
-    cx: &mut DecodeCx<'_, Brina, B>,
+    cx: &mut DecodeCx<'_, Sheer, B>,
   ) -> Result<PartialTrade<B>, DecodeError> {
     Ok(PartialTrade {
       id: IntoOwnedShape::to_owned_shape(&self.id, cx)?,

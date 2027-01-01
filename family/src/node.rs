@@ -9,12 +9,12 @@ use crate::{
 };
 use brina_proto::{
   alloc::{Allocator, Global},
-  brina::{Body, Brina, DecodeBody, Out, PartialBody, PartialDecodeBody, Reader},
   context::{DecodeCx, SizeCx, WriteCx},
   error::{CompleteError, DecodeError, EncodeError, Incomplete, KeepError},
   limits::Budget,
   selector::Selector,
   shape::{Complete, IntoOwnedShape, Keep, Never, OwnedShape, Selectable},
+  sheer::{Body, DecodeBody, Out, PartialBody, PartialDecodeBody, Reader, Sheer},
 };
 use core::fmt;
 use packvec::Bytes;
@@ -374,14 +374,14 @@ fn check_unknown(n: u32) -> Result<(), EncodeError> {
 macro_rules! node_partial_body {
   ([$($generics:tt)*] $shape:ty) => {
     impl<$($generics)* B: Allocator + Clone> PartialBody<NodeSelector<B>> for $shape {
-      fn partial_body_len(&self, sel: &NodeSelector<B>, cx: &mut SizeCx<'_, Brina>) -> usize {
+      fn partial_body_len(&self, sel: &NodeSelector<B>, cx: &mut SizeCx<'_, Sheer>) -> usize {
         match self {
           Self::Alpha(v) => number_len(ALPHA).saturating_add(v.partial_body_len(&sel.alpha(), cx)),
           Self::Beta(v) => number_len(BETA).saturating_add(v.partial_body_len(&sel.beta(), cx)),
           Self::Unknown(v) => number_len(v.number).saturating_add(v.fields.partial_body_len(sel.common_for_unknown(v.number).unwrap_or(&NodeFieldsSelector::NONE), cx)),
         }
       }
-      fn partial_encode_body(&self, sel: &NodeSelector<B>, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+      fn partial_encode_body(&self, sel: &NodeSelector<B>, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
         match self {
           Self::Alpha(v) => { out.varint32(ALPHA)?; v.partial_encode_body(&sel.alpha(), out, cx) }
           Self::Beta(v) => { out.varint32(BETA)?; v.partial_encode_body(&sel.beta(), out, cx) }
@@ -398,14 +398,14 @@ node_partial_body!([] PartialNodeDispatchRef<'_>);
 macro_rules! node_full_body {
   ([$($generics:tt)*] $shape:ty) => {
     impl<$($generics)*> Body for $shape {
-      fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+      fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
         match self {
           Self::Alpha(v) => number_len(ALPHA).saturating_add(v.body_len(cx)),
           Self::Beta(v) => number_len(BETA).saturating_add(v.body_len(cx)),
           Self::Unknown(v) => number_len(v.number).saturating_add(if cx.projects() { v.fields.body_len(cx) } else { v.body.len() }),
         }
       }
-      fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+      fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
         match self {
           Self::Alpha(v) => { out.varint32(ALPHA)?; v.encode_body(out, cx) }
           Self::Beta(v) => { out.varint32(BETA)?; v.encode_body(out, cx) }
@@ -424,8 +424,8 @@ node_full_body!([] NodeDispatchRef<'_>);
 macro_rules! node_part_body {
   ([$($generics:tt)*] $shape:ty) => {
     impl<$($generics)*> Body for $shape {
-      fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize { self.partial_body_len(&NodeSelector::<Global>::ALL, cx) }
-      fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> { self.partial_encode_body(&NodeSelector::<Global>::ALL, out, cx) }
+      fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize { self.partial_body_len(&NodeSelector::<Global>::ALL, cx) }
+      fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> { self.partial_encode_body(&NodeSelector::<Global>::ALL, out, cx) }
     }
   };
 }
@@ -435,7 +435,7 @@ node_part_body!([] PartialNodeDispatchRef<'_>);
 impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for NodeDispatch<A> {
   fn decode_body(
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Ok(match id(r)? {
       ALPHA => Self::Alpha(Alpha::decode_body(r, cx)?),
@@ -459,7 +459,7 @@ impl<'de, A: Allocator + Clone, B: Allocator + Clone> PartialDecodeBody<'de, Nod
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &NodeSelector<B>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Ok(match id(r)? {
       ALPHA => Self::Alpha(PartialAlpha::partial_decode_body(r, &sel.alpha(), cx)?),
@@ -490,7 +490,7 @@ impl<'de, A: Allocator + Clone, B: Allocator + Clone> PartialDecodeBody<'de, Nod
 impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for NodeDispatchRef<'de> {
   fn decode_body(
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Ok(match id(r)? {
       ALPHA => Self::Alpha(AlphaRef::decode_body(r, cx)?),
@@ -513,7 +513,7 @@ impl<'de, A: Allocator + Clone, B: Allocator + Clone> PartialDecodeBody<'de, Nod
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &NodeSelector<B>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Ok(match id(r)? {
       ALPHA => Self::Alpha(PartialAlphaRef::partial_decode_body(r, &sel.alpha(), cx)?),
@@ -536,10 +536,10 @@ impl<'de, A: Allocator + Clone, B: Allocator + Clone> PartialDecodeBody<'de, Nod
     })
   }
 }
-impl<A: Allocator + Clone> IntoOwnedShape<Brina, NodeDispatch<A>, A> for NodeDispatchRef<'_> {
+impl<A: Allocator + Clone> IntoOwnedShape<Sheer, NodeDispatch<A>, A> for NodeDispatchRef<'_> {
   fn to_owned_shape(
     &self,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<NodeDispatch<A>, DecodeError> {
     Ok(match self {
       Self::Alpha(v) => NodeDispatch::Alpha(v.to_owned_shape(cx)?),
@@ -552,12 +552,12 @@ impl<A: Allocator + Clone> IntoOwnedShape<Brina, NodeDispatch<A>, A> for NodeDis
     })
   }
 }
-impl<A: Allocator + Clone> IntoOwnedShape<Brina, PartialNodeDispatch<A>, A>
+impl<A: Allocator + Clone> IntoOwnedShape<Sheer, PartialNodeDispatch<A>, A>
   for PartialNodeDispatchRef<'_>
 {
   fn to_owned_shape(
     &self,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<PartialNodeDispatch<A>, DecodeError> {
     Ok(match self {
       Self::Alpha(v) => PartialNodeDispatch::Alpha(v.to_owned_shape(cx)?),
@@ -575,7 +575,7 @@ impl<A: Allocator + Clone> IntoOwnedShape<Brina, PartialNodeDispatch<A>, A>
   }
 }
 
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   numbered message [A: Allocator + Clone,] NodeDispatch<A> as [B: Allocator + Clone,] NodeDispatch<B>, InterfaceMarker;
   numbered shapes [A: Allocator + Clone,] in A: 'a NodeDispatch<A> = PartialNodeDispatch<A>, NodeDispatchRef<'a>, PartialNodeDispatchRef<'a> as [B: Allocator + Clone,] NodeDispatch<B>, InterfaceMarker;
 }

@@ -2,18 +2,18 @@ use core::time::Duration;
 
 use super::*;
 use crate::{
-  brina::{
-    Brina, Context, Out, Reader,
-    encoding::{Fixed32, Fixed64, Varint},
-    field::{Head, len, put},
-    stream::{StreamIds, list_len, write_list},
-  },
   codec::{Decode, Encode},
   context::{DecodeCx, SizeCx, WriteCx},
   error::{DecodeErrorKind, Rejected},
   marker::{ListMarker, Repacked, WithPacked, WithWire},
   numbers::Number,
   shape::Encodable,
+  sheer::{
+    Context, Out, Reader, Sheer,
+    encoding::{Fixed32, Fixed64, Varint},
+    field::{Head, len, put},
+    stream::{StreamIds, list_len, write_list},
+  },
 };
 
 /// Foreign proxy for `core::time::Duration` encoded as signed 64-bit nanoseconds.
@@ -52,7 +52,7 @@ impl Proxy for UserId {
   }
 }
 
-crate::leaf!(UserId: Brina);
+crate::leaf!(UserId: Sheer);
 
 /// Fallible newtype over `u32`: zero is rejected (`EVERY_PATTERN` stays `false`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -75,7 +75,7 @@ impl Proxy for Port {
   }
 }
 
-crate::leaf!(Port: Brina);
+crate::leaf!(Port: Sheer);
 
 /// Newtype over a picky `Number` (`NonZeroU32`) that claims `Proxy::EVERY_PATTERN = true`:
 /// `Number::EVERY_PATTERN` must still be `false` because `Repr::EVERY_PATTERN` is `false`.
@@ -96,7 +96,7 @@ impl Proxy for NonZeroId {
   }
 }
 
-crate::leaf!(NonZeroId: Brina);
+crate::leaf!(NonZeroId: Sheer);
 
 #[test]
 fn core_only_proxy_via_and_leaf_vectors() {
@@ -110,7 +110,7 @@ fn core_only_proxy_via_and_leaf_vectors() {
   let context = Context::default();
 
   // 1. Single foreign value (`Duration` via `Nanos`) in default varint (zigzag i64) and `WithWire<Fixed64>`.
-  type DefaultI64 = <i64 as Encodable<Brina>>::Single;
+  type DefaultI64 = <i64 as Encodable<Sheer>>::Single;
   type WireFixed64 = <DefaultI64 as WithWire<Fixed64>>::Out;
 
   let one = Duration::from_nanos(7);
@@ -118,22 +118,22 @@ fn core_only_proxy_via_and_leaf_vectors() {
   let mut buf = [0_u8; 16];
   let via_ref = Via::<Nanos, _>::by_ref(&one);
   let mut sizes = SizeCx::new(&context);
-  let n = <Via<Nanos, &Duration> as Encode<Brina, DefaultI64>>::encoded_len(&via_ref, &mut sizes);
+  let n = <Via<Nanos, &Duration> as Encode<Sheer, DefaultI64>>::encoded_len(&via_ref, &mut sizes);
   assert_eq!(n, 1);
   let mut wcx = WriteCx::after(sizes).unwrap();
   let mut out = Out::new(&mut buf[..n]);
-  <Via<Nanos, &Duration> as Encode<Brina, DefaultI64>>::encode(&via_ref, &mut out, &mut wcx)
+  <Via<Nanos, &Duration> as Encode<Sheer, DefaultI64>>::encode(&via_ref, &mut out, &mut wcx)
     .unwrap();
   wcx.finish().unwrap();
   assert_eq!(&buf[..n], &[0x0e]);
 
   let decoded: Via<Nanos, Duration> =
-    Decode::<Brina, DefaultI64>::decode(&mut Reader::new(&buf[..n]), &mut DecodeCx::new(&context))
+    Decode::<Sheer, DefaultI64>::decode(&mut Reader::new(&buf[..n]), &mut DecodeCx::new(&context))
       .unwrap();
   assert_eq!(decoded.into_inner(), one);
 
   // Refusal: zigzag(-1i64) = 1 = 0x01 -> Rejected at offset 0.
-  let err = <Via<Nanos, Duration> as Decode<'_, Brina, DefaultI64>>::decode(
+  let err = <Via<Nanos, Duration> as Decode<'_, Sheer, DefaultI64>>::decode(
     &mut Reader::new(&[0x01]),
     &mut DecodeCx::new(&context),
   )
@@ -146,22 +146,22 @@ fn core_only_proxy_via_and_leaf_vectors() {
 
   // `WithWire<Fixed64>` on `Via`: 8 little-endian bytes for 7i64.
   let mut sizes = SizeCx::new(&context);
-  let n = <Via<Nanos, &Duration> as Encode<Brina, WireFixed64>>::encoded_len(&via_ref, &mut sizes);
+  let n = <Via<Nanos, &Duration> as Encode<Sheer, WireFixed64>>::encoded_len(&via_ref, &mut sizes);
   assert_eq!(n, 8);
   let mut wcx = WriteCx::after(sizes).unwrap();
   let mut out = Out::new(&mut buf[..n]);
-  <Via<Nanos, &Duration> as Encode<Brina, WireFixed64>>::encode(&via_ref, &mut out, &mut wcx)
+  <Via<Nanos, &Duration> as Encode<Sheer, WireFixed64>>::encode(&via_ref, &mut out, &mut wcx)
     .unwrap();
   wcx.finish().unwrap();
   assert_eq!(&buf[..n], &[7, 0, 0, 0, 0, 0, 0, 0]);
   let decoded: Via<Nanos, Duration> =
-    Decode::<Brina, WireFixed64>::decode(&mut Reader::new(&buf[..n]), &mut DecodeCx::new(&context))
+    Decode::<Sheer, WireFixed64>::decode(&mut Reader::new(&buf[..n]), &mut DecodeCx::new(&context))
       .unwrap();
   assert_eq!(decoded.into_inner(), one);
 
   // 2. Fixed-length array `[Duration; 2]` encoded via `ListOf` + `ViaItem` (core-only, zero heap)
   //    and decoded via `sinks::decode_array` + `sinks::decode_via`.
-  type I64Elem = <i64 as Encodable<Brina>>::Element;
+  type I64Elem = <i64 as Encodable<Sheer>>::Element;
   type ArrMarker = ListMarker<I64Elem>;
   let pair = [Duration::from_nanos(1), Duration::from_nanos(2)];
   let writer = ListOf::<I64Elem, _>::new(ViaItem::<Nanos>::new());
@@ -178,29 +178,29 @@ fn core_only_proxy_via_and_leaf_vectors() {
     &arr_buf[..n],
     &[0x11, 0x02, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]
   );
-  let back: [Duration; 2] = sinks::decode_array::<Brina, I64Elem, _, _, 2>(
+  let back: [Duration; 2] = sinks::decode_array::<Sheer, I64Elem, _, _, 2>(
     &mut Reader::new(&arr_buf[..n]),
     &mut DecodeCx::new(&context),
     sinks::no_null,
-    sinks::decode_via::<Brina, I64Elem, Nanos, _>,
+    sinks::decode_via::<Sheer, I64Elem, Nanos, _>,
   )
   .unwrap();
   assert_eq!(back, pair);
 
   // 3. `leaf!` newtypes (`UserId`, `Port`) under default and `WithWire` encodings (core-only).
-  type UserIdWireFixed = <<UserId as Encodable<Brina>>::Single as WithWire<Fixed64>>::Out;
-  type PortWireFixed = <<Port as Encodable<Brina>>::Single as WithWire<Fixed32>>::Out;
+  type UserIdWireFixed = <<UserId as Encodable<Sheer>>::Single as WithWire<Fixed64>>::Out;
+  type PortWireFixed = <<Port as Encodable<Sheer>>::Single as WithWire<Fixed32>>::Out;
   let uid = UserId(300);
   let mut sizes = SizeCx::new(&context);
-  let n = <UserId as Encode<Brina, UserIdWireFixed>>::encoded_len(&uid, &mut sizes);
+  let n = <UserId as Encode<Sheer, UserIdWireFixed>>::encoded_len(&uid, &mut sizes);
   assert_eq!(n, 8);
   let mut wcx = WriteCx::after(sizes).unwrap();
   let mut out = Out::new(&mut buf[..n]);
-  <UserId as Encode<Brina, UserIdWireFixed>>::encode(&uid, &mut out, &mut wcx).unwrap();
+  <UserId as Encode<Sheer, UserIdWireFixed>>::encode(&uid, &mut out, &mut wcx).unwrap();
   wcx.finish().unwrap();
   assert_eq!(&buf[..n], &300_u64.to_le_bytes());
   assert_eq!(
-    <UserId as Decode<'_, Brina, UserIdWireFixed>>::decode(
+    <UserId as Decode<'_, Sheer, UserIdWireFixed>>::decode(
       &mut Reader::new(&buf[..n]),
       &mut DecodeCx::new(&context),
     ),
@@ -208,7 +208,7 @@ fn core_only_proxy_via_and_leaf_vectors() {
   );
 
   // `Port(0)` is rejected at offset 0.
-  let err = <Port as Decode<'_, Brina, PortWireFixed>>::decode(
+  let err = <Port as Decode<'_, Sheer, PortWireFixed>>::decode(
     &mut Reader::new(&[0, 0, 0, 0]),
     &mut DecodeCx::new(&context),
   )
@@ -258,7 +258,7 @@ fn core_only_proxy_via_and_leaf_vectors() {
   wcx.finish().unwrap();
   assert_eq!(&buf[..n], &[0x03, 0x02, 0x02, 0x04]);
   // Confirm `RepackedVarint` matches `ListMarker<PackedElem>` by decoding with `RepackedVarint`.
-  let ids_repacked: [i64; 2] = Decode::<Brina, RepackedVarint>::decode(
+  let ids_repacked: [i64; 2] = Decode::<Sheer, RepackedVarint>::decode(
     &mut Reader::new(&buf[..n]),
     &mut DecodeCx::new(&context),
   )
@@ -272,10 +272,10 @@ mod heap_tests {
 
   use super::*;
   use crate::{
-    brina::encoding::{Fixed16, Fixed32, Fixed64, Varint},
     marker::{MapMarker, NullMarker, Repacked, SetMarker, StringMarker, WithPacked, WithWire},
     numbers::Numbers,
     shape::{IntoOwnedShape, Shape},
+    sheer::encoding::{Fixed16, Fixed32, Fixed64, Varint},
     testing::{both_ways, read, same, written},
   };
 
@@ -310,7 +310,7 @@ mod heap_tests {
     // elements and refuse a zero word (`Port(0)`) at offset 2 (first element).
     let bad_ports = [0x09, 0x02, 0, 0, 0, 0, 80, 0, 0, 0];
     let context = Context::default();
-    let err = <Vec<Port> as Shape<Brina>>::decode_ref(
+    let err = <Vec<Port> as Shape<Sheer>>::decode_ref(
       &mut Reader::new(&bad_ports),
       &mut DecodeCx::new(&context),
     )
@@ -323,8 +323,8 @@ mod heap_tests {
 
     // 3. `WithWire<Fixed64>` on `UserId` and `Option<UserId>` (alias + nullable).
     type IdAlias = UserId;
-    type IdWire = <<IdAlias as Encodable<Brina>>::Single as WithWire<Fixed64>>::Out;
-    type OptIdWire = <<Option<IdAlias> as Encodable<Brina>>::Single as WithWire<Fixed64>>::Out;
+    type IdWire = <<IdAlias as Encodable<Sheer>>::Single as WithWire<Fixed64>>::Out;
+    type OptIdWire = <<Option<IdAlias> as Encodable<Sheer>>::Single as WithWire<Fixed64>>::Out;
 
     assert_eq!(written::<IdWire, _>(&UserId(7)), &[7, 0, 0, 0, 0, 0, 0, 0]);
     assert_eq!(
@@ -342,12 +342,12 @@ mod heap_tests {
 
     // 4. `Repacked<Varint>` on `Vec<UserId>`, `Option<Vec<UserId>>`, `Vec<Option<UserId>>`,
     //    `BTreeSet<UserId>`, and `Numbers<'_, UserId>`.
-    type VarintList = <<Vec<UserId> as Encodable<Brina>>::Single as Repacked<Varint>>::Out;
+    type VarintList = <<Vec<UserId> as Encodable<Sheer>>::Single as Repacked<Varint>>::Out;
     type OptVarintList =
-      <<Option<Vec<UserId>> as Encodable<Brina>>::Single as Repacked<Varint>>::Out;
+      <<Option<Vec<UserId>> as Encodable<Sheer>>::Single as Repacked<Varint>>::Out;
     type NullableVarintList =
-      <<Vec<Option<UserId>> as Encodable<Brina>>::Single as Repacked<Varint>>::Out;
-    type VarintSet = <<BTreeSet<UserId> as Encodable<Brina>>::Single as Repacked<Varint>>::Out;
+      <<Vec<Option<UserId>> as Encodable<Sheer>>::Single as Repacked<Varint>>::Out;
+    type VarintSet = <<BTreeSet<UserId> as Encodable<Sheer>>::Single as Repacked<Varint>>::Out;
 
     let ids = vec![UserId(1), UserId(300)];
     // outer len = 4 (count=2, 1, 0xac 0x02) -> [0x04, 0x02, 0x01, 0xac, 0x02]
@@ -366,7 +366,7 @@ mod heap_tests {
       Ok(Some(ids.clone()))
     );
     // `Numbers<'_, UserId>` decodes and re-encodes under `VarintList`.
-    let view: Numbers<'_, UserId> = Decode::<Brina, VarintList>::decode(
+    let view: Numbers<'_, UserId> = Decode::<Sheer, VarintList>::decode(
       &mut Reader::new(&wire_varint),
       &mut DecodeCx::new(&context),
     )
@@ -394,11 +394,11 @@ mod heap_tests {
     );
 
     // 5. `WithPacked<Varint>` on map key (`u16`) and value (`u32`) explicitly.
-    type KeyVarint = <<u16 as Encodable<Brina>>::Element as WithPacked<Varint>>::Out;
-    type ValVarint = <<u32 as Encodable<Brina>>::Element as WithPacked<Varint>>::Out;
+    type KeyVarint = <<u16 as Encodable<Sheer>>::Element as WithPacked<Varint>>::Out;
+    type ValVarint = <<u32 as Encodable<Sheer>>::Element as WithPacked<Varint>>::Out;
     type MapVarint = MapMarker<KeyVarint, ValVarint>;
-    type KeyFixed16 = <<u16 as Encodable<Brina>>::Element as WithPacked<Fixed16>>::Out;
-    type ValFixed32 = <<u32 as Encodable<Brina>>::Element as WithPacked<Fixed32>>::Out;
+    type KeyFixed16 = <<u16 as Encodable<Sheer>>::Element as WithPacked<Fixed16>>::Out;
+    type ValFixed32 = <<u32 as Encodable<Sheer>>::Element as WithPacked<Fixed32>>::Out;
     let _ = PhantomData::<MapMarker<KeyFixed16, ValFixed32>>;
 
     let map = BTreeMap::from([(1_u16, 300_u32)]);
@@ -418,7 +418,7 @@ mod heap_tests {
   #[test]
   fn nested_foreign_writers_and_sinks() {
     let context = Context::default();
-    type I64Elem = <i64 as Encodable<Brina>>::Element;
+    type I64Elem = <i64 as Encodable<Sheer>>::Element;
     type I64Varint = <I64Elem as WithPacked<Varint>>::Out;
 
     // 1. `list(list(as = Nanos))` with `packed = varint` inside: `[[1ns, 2ns], []]`.
@@ -437,16 +437,16 @@ mod heap_tests {
     );
     assert_eq!(wire, &[0x07, 0x02, 0x03, 0x02, 0x02, 0x04, 0x01, 0x00]);
 
-    let decoded: Vec<Vec<Duration>> = sinks::decode_vec::<Brina, ListMarker<I64Varint>, _, _>(
+    let decoded: Vec<Vec<Duration>> = sinks::decode_vec::<Sheer, ListMarker<I64Varint>, _, _>(
       &mut Reader::new(&wire),
       &mut DecodeCx::new(&context),
       sinks::no_null,
       |r, cx| {
-        sinks::decode_vec::<Brina, I64Varint, _, _>(
+        sinks::decode_vec::<Sheer, I64Varint, _, _>(
           r,
           cx,
           sinks::no_null,
-          sinks::decode_via::<Brina, I64Varint, Nanos, _>,
+          sinks::decode_via::<Sheer, I64Varint, Nanos, _>,
         )
       },
     )
@@ -456,16 +456,16 @@ mod heap_tests {
     // Rejection deep inside `list(list(as = Nanos))` reports exact byte offset!
     // Put zigzag(-1) = 0x01 as second element of first inner list (byte index 5).
     let bad_nested = [0x07, 0x02, 0x03, 0x02, 0x02, 0x01, 0x01, 0x00];
-    let err = sinks::decode_vec::<Brina, ListMarker<I64Varint>, _, _>(
+    let err = sinks::decode_vec::<Sheer, ListMarker<I64Varint>, _, _>(
       &mut Reader::new(&bad_nested),
       &mut DecodeCx::new(&context),
       sinks::no_null,
       |r, cx| {
-        sinks::decode_vec::<Brina, I64Varint, _, _>(
+        sinks::decode_vec::<Sheer, I64Varint, _, _>(
           r,
           cx,
           sinks::no_null,
-          sinks::decode_via::<Brina, I64Varint, Nanos, _>,
+          sinks::decode_via::<Sheer, I64Varint, Nanos, _>,
         )
       },
     )
@@ -492,11 +492,11 @@ mod heap_tests {
     );
     assert_eq!(wire_null, &[0x05, 0x07, 0x05, 0x02, 0x00, 0x04]);
 
-    let back_null: Vec<Option<Duration>> = sinks::decode_vec::<Brina, NullMarker<I64Varint>, _, _>(
+    let back_null: Vec<Option<Duration>> = sinks::decode_vec::<Sheer, NullMarker<I64Varint>, _, _>(
       &mut Reader::new(&wire_null),
       &mut DecodeCx::new(&context),
       sinks::some_none,
-      |r, cx| sinks::decode_option(r, cx, sinks::decode_via::<Brina, I64Varint, Nanos, _>),
+      |r, cx| sinks::decode_option(r, cx, sinks::decode_via::<Sheer, I64Varint, Nanos, _>),
     )
     .unwrap();
     assert_eq!(back_null, nullable_list);
@@ -509,11 +509,11 @@ mod heap_tests {
       |out, cx| set_writer.write(&dur_set, out, cx),
     );
     assert_eq!(wire_set, &[0x03, 0x02, 0x02, 0x04]);
-    let back_set = sinks::decode_btree_set::<Brina, I64Varint, Duration>(
+    let back_set = sinks::decode_btree_set::<Sheer, I64Varint, Duration>(
       &mut Reader::new(&wire_set),
       &mut DecodeCx::new(&context),
       sinks::no_null,
-      sinks::decode_via::<Brina, I64Varint, Nanos, _>,
+      sinks::decode_via::<Sheer, I64Varint, Nanos, _>,
     )
     .unwrap();
     assert_eq!(back_set, dur_set);
@@ -528,23 +528,23 @@ mod heap_tests {
     // body: count=1, key=[1, b't'], val=[0x0e] -> 4 bytes.
     assert_eq!(wire_map, &[0x04, 0x01, 0x01, b't', 0x0e]);
 
-    let back_map = sinks::decode_btree_map::<Brina, StringMarker, I64Varint, String, Duration>(
+    let back_map = sinks::decode_btree_map::<Sheer, StringMarker, I64Varint, String, Duration>(
       &mut Reader::new(&wire_map),
       &mut DecodeCx::new(&context),
-      <String as Decode<'_, Brina, StringMarker>>::decode,
+      <String as Decode<'_, Sheer, StringMarker>>::decode,
       sinks::no_null,
-      sinks::decode_via::<Brina, I64Varint, Nanos, _>,
+      sinks::decode_via::<Sheer, I64Varint, Nanos, _>,
     )
     .unwrap();
     assert_eq!(back_map, map);
 
     // Borrowed map view (`Vec<(&str, i64)>`) holds the repr's borrowed form (`i64`), then converts.
-    let borrowed_map = sinks::decode_map_vec::<Brina, StringMarker, I64Varint, &str, i64, _>(
+    let borrowed_map = sinks::decode_map_vec::<Sheer, StringMarker, I64Varint, &str, i64, _>(
       &mut Reader::new(&wire_map),
       &mut DecodeCx::new(&context),
-      <&str as Decode<'_, Brina, StringMarker>>::decode,
+      <&str as Decode<'_, Sheer, StringMarker>>::decode,
       sinks::no_null,
-      <i64 as Decode<'_, Brina, I64Varint>>::decode,
+      <i64 as Decode<'_, Sheer, I64Varint>>::decode,
     )
     .unwrap();
     assert_eq!(borrowed_map, vec![("t", 7_i64)]);
@@ -575,17 +575,17 @@ mod heap_tests {
       &[0x07, 0x01, 0x01, b'a', 0x03, 0x02, 0x02, 0x04]
     );
     let back_nested_map =
-      sinks::decode_btree_map::<Brina, StringMarker, ListMarker<I64Varint>, String, Vec<Duration>>(
+      sinks::decode_btree_map::<Sheer, StringMarker, ListMarker<I64Varint>, String, Vec<Duration>>(
         &mut Reader::new(&wire_nested_map),
         &mut DecodeCx::new(&context),
-        <String as Decode<'_, Brina, StringMarker>>::decode,
+        <String as Decode<'_, Sheer, StringMarker>>::decode,
         sinks::no_null,
         |r, cx| {
-          sinks::decode_vec::<Brina, I64Varint, _, _>(
+          sinks::decode_vec::<Sheer, I64Varint, _, _>(
             r,
             cx,
             sinks::no_null,
-            sinks::decode_via::<Brina, I64Varint, Nanos, _>,
+            sinks::decode_via::<Sheer, I64Varint, Nanos, _>,
           )
         },
       )
@@ -599,12 +599,12 @@ mod heap_tests {
     // the previous value (container `Repr` merge is refused at compile time in `refusals.rs`).
     let first_dur = written::<I64Varint, _>(&Via::<Nanos, _>::by_ref(&Duration::from_nanos(10)));
     let second_dur = written::<I64Varint, _>(&Via::<Nanos, _>::by_ref(&Duration::from_nanos(25)));
-    let first: Via<Nanos, Duration> = Decode::<Brina, I64Varint>::decode(
+    let first: Via<Nanos, Duration> = Decode::<Sheer, I64Varint>::decode(
       &mut Reader::new(&first_dur),
       &mut DecodeCx::new(&context),
     )
     .unwrap();
-    let merged = <Via<Nanos, Duration> as Decode<'_, Brina, I64Varint>>::merge(
+    let merged = <Via<Nanos, Duration> as Decode<'_, Sheer, I64Varint>>::merge(
       first,
       &mut Reader::new(&second_dur),
       &mut DecodeCx::new(&context),
@@ -612,13 +612,13 @@ mod heap_tests {
     .unwrap();
     assert_eq!(merged.into_inner(), Duration::from_nanos(25));
 
-    let first_p: Via<Nanos, Duration> = PartialDecode::<Brina, I64Varint>::partial_decode(
+    let first_p: Via<Nanos, Duration> = PartialDecode::<Sheer, I64Varint>::partial_decode(
       &mut Reader::new(&first_dur),
       &(),
       &mut DecodeCx::new(&context),
     )
     .unwrap();
-    let merged_p = <Via<Nanos, Duration> as PartialDecode<'_, Brina, I64Varint>>::partial_merge(
+    let merged_p = <Via<Nanos, Duration> as PartialDecode<'_, Sheer, I64Varint>>::partial_merge(
       first_p,
       &mut Reader::new(&second_dur),
       &(),
@@ -631,12 +631,12 @@ mod heap_tests {
     #[cfg(feature = "std")]
     {
       let hm: std::collections::HashMap<String, Duration> =
-        sinks::decode_hash_map::<Brina, StringMarker, I64Varint, String, Duration, _>(
+        sinks::decode_hash_map::<Sheer, StringMarker, I64Varint, String, Duration, _>(
           &mut Reader::new(&wire_map),
           &mut DecodeCx::new(&context),
-          <String as Decode<'_, Brina, StringMarker>>::decode,
+          <String as Decode<'_, Sheer, StringMarker>>::decode,
           sinks::no_null,
-          sinks::decode_via::<Brina, I64Varint, Nanos, _>,
+          sinks::decode_via::<Sheer, I64Varint, Nanos, _>,
         )
         .unwrap();
       assert_eq!(hm.get("t"), Some(&Duration::from_nanos(7)));

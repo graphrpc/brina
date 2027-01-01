@@ -13,12 +13,12 @@ use brina_family::{
   user::{PartialUser, PartialUserRef, User, UserRef, UserSelector},
 };
 use brina_proto::{
-  brina::{Body, Context, Projection, decode, partial_decode, selector, to_vec},
   context::{
     Common,
     DuplicateFieldPolicy::{LastWins, ProtobufMerge, Refuse},
   },
   error::DecodeError,
+  sheer::{Body, Context, Projection, decode, partial_decode, selector, to_vec},
 };
 use packvec::Utf8Bytes;
 

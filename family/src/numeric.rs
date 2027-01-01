@@ -2,18 +2,18 @@
 
 use brina_proto::{
   alloc::Allocator,
-  brina::{
-    Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, Whole,
-    WriteFields,
-    field::{
-      Form, Head, finish_field, finish_field_ref, null_element, read_fields, read_selected_fields,
-    },
-  },
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
   narrow::{complete_field, keep_field},
   shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
+  sheer::{
+    DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, Sheer, SingleOf, ValueOf, Whole,
+    WriteFields,
+    field::{
+      Form, Head, finish_field, finish_field_ref, null_element, read_fields, read_selected_fields,
+    },
+  },
 };
 
 macro_rules! numeric_message {
@@ -135,7 +135,7 @@ macro_rules! numeric_message {
       }
     }
     impl $name {
-      fn read_with<A: Allocator + Clone>(old: Option<Self>, r: &mut Reader<'_>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+      fn read_with<A: Allocator + Clone>(old: Option<Self>, r: &mut Reader<'_>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
         let at = r.offset();
         $(let mut $field = old.as_ref().map(|old| old.$field);)+
         read_fields::<1, _, _>(r, cx, |key| Self::field_of(key), |field, record| match field {
@@ -145,18 +145,18 @@ macro_rules! numeric_message {
       }
     }
     impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for $name {
-      fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+      fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
         Self::read_with(None, r, cx)
       }
-      fn merge_body(self, r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+      fn merge_body(self, r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
         Self::read_with(Some(self), r, cx)
       }
     }
     impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, $selector, A> for $partial {
-      fn partial_decode_body(r: &mut Reader<'de>, sel: &$selector, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+      fn partial_decode_body(r: &mut Reader<'de>, sel: &$selector, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
         Self::default().partial_merge_body(r, sel, cx)
       }
-      fn partial_merge_body(mut self, r: &mut Reader<'de>, sel: &$selector, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+      fn partial_merge_body(mut self, r: &mut Reader<'de>, sel: &$selector, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
         read_selected_fields::<1, _, _>(r, cx, |key| $name::field_of(key), |field| sel.contains(field), |field, record| match field {
           $($index::$variant => record.value_through::<ValueOf<u32>, _>(&mut self.$field, sel.$want()),)+
         })?;
@@ -166,7 +166,7 @@ macro_rules! numeric_message {
     impl<'a, A: Allocator + Clone> DecodeBody<'a, A> for $lent<'a> {
       const SINGLE_BODY: bool = true;
 
-      fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+      fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
         let at = r.offset();
         $(let mut $field = None;)+
         read_fields::<1, _, _>(r, cx, |key| $name::field_of(key), |field, record| match field {
@@ -178,7 +178,7 @@ macro_rules! numeric_message {
     impl<'a, A: Allocator + Clone> PartialDecodeBody<'a, $selector, A> for $lent_partial<'a> {
       const SINGLE_BODY: bool = true;
 
-      fn partial_decode_body(r: &mut Reader<'a>, sel: &$selector, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+      fn partial_decode_body(r: &mut Reader<'a>, sel: &$selector, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
         let mut result = Self { $($field: None,)+ __meta: Meta::new() };
         read_selected_fields::<1, _, _>(r, cx, |key| $name::field_of(key), |field| sel.contains(field), |field, record| match field {
           $($index::$variant => record.value_ref_through::<u32>(&mut result.$field, sel.$want()),)+
@@ -186,19 +186,19 @@ macro_rules! numeric_message {
         Ok(result)
       }
     }
-    brina_proto::brina_codec! {
+    brina_proto::sheer_codec! {
       message [] $name;
       shapes [] for [A: Allocator + Clone] in A: 'a $name = $partial, $lent<'a>, $lent_partial<'a>;
       read ['a,] for [A: Allocator + Clone] in A: 'a $lent<'a> as $name;
       read_part ['a,] for [A: Allocator + Clone] in A: 'a $lent_partial<'a> as $name;
     }
-    impl<A> IntoOwnedShape<Brina, $name, A> for $lent<'_> {
-      fn to_owned_shape(&self, _: &mut DecodeCx<'_, Brina, A>) -> Result<$name, DecodeError> {
+    impl<A> IntoOwnedShape<Sheer, $name, A> for $lent<'_> {
+      fn to_owned_shape(&self, _: &mut DecodeCx<'_, Sheer, A>) -> Result<$name, DecodeError> {
         Ok($name { $($field: self.$field,)+ })
       }
     }
-    impl<A> IntoOwnedShape<Brina, $partial, A> for $lent_partial<'_> {
-      fn to_owned_shape(&self, _: &mut DecodeCx<'_, Brina, A>) -> Result<$partial, DecodeError> {
+    impl<A> IntoOwnedShape<Sheer, $partial, A> for $lent_partial<'_> {
+      fn to_owned_shape(&self, _: &mut DecodeCx<'_, Sheer, A>) -> Result<$partial, DecodeError> {
         Ok($partial { $($field: self.$field,)+ })
       }
     }

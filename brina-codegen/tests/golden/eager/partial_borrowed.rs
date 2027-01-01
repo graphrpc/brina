@@ -49,47 +49,47 @@ struct PartialUser {
 /// Borrowed form of `User`.
 #[allow(non_camel_case_types, non_snake_case, deprecated)]
 struct UserRef<'a> {
-    id: <u32 as ::brina_proto::shape::Shape<::brina_proto::brina::Brina>>::Ref<'a>,
+    id: <u32 as ::brina_proto::shape::Shape<::brina_proto::sheer::Sheer>>::Ref<'a>,
     name: <packvec::Utf8Bytes as ::brina_proto::shape::Shape<
-        ::brina_proto::brina::Brina,
+        ::brina_proto::sheer::Sheer,
     >>::Ref<'a>,
     nick: <Option<
         packvec::Utf8Bytes,
-    > as ::brina_proto::shape::Shape<::brina_proto::brina::Brina>>::Ref<'a>,
-    admin: <bool as ::brina_proto::shape::Shape<::brina_proto::brina::Brina>>::Ref<'a>,
-    __brina_meta: ::brina_proto::brina::Meta<'a>,
+    > as ::brina_proto::shape::Shape<::brina_proto::sheer::Sheer>>::Ref<'a>,
+    admin: <bool as ::brina_proto::shape::Shape<::brina_proto::sheer::Sheer>>::Ref<'a>,
+    __brina_meta: ::brina_proto::sheer::Meta<'a>,
 }
 /// Partial borrowed form of `User`.
 #[allow(non_camel_case_types, non_snake_case, deprecated)]
 struct PartialUserRef<'a> {
     id: ::core::option::Option<
         <u32 as ::brina_proto::shape::Shape<
-            ::brina_proto::brina::Brina,
+            ::brina_proto::sheer::Sheer,
         >>::PartialRefValue<'a>,
     >,
     name: ::core::option::Option<
         <packvec::Utf8Bytes as ::brina_proto::shape::Shape<
-            ::brina_proto::brina::Brina,
+            ::brina_proto::sheer::Sheer,
         >>::PartialRefValue<'a>,
     >,
     nick: ::core::option::Option<
         <Option<
             packvec::Utf8Bytes,
         > as ::brina_proto::shape::Shape<
-            ::brina_proto::brina::Brina,
+            ::brina_proto::sheer::Sheer,
         >>::PartialRefValue<'a>,
     >,
     admin: ::core::option::Option<
         <bool as ::brina_proto::shape::Shape<
-            ::brina_proto::brina::Brina,
+            ::brina_proto::sheer::Sheer,
         >>::PartialRefValue<'a>,
     >,
-    __brina_meta: ::brina_proto::brina::Meta<'a>,
+    __brina_meta: ::brina_proto::sheer::Meta<'a>,
 }
 /// Asynchronous selector filter builder for `User`.
 #[must_use]
 #[allow(dead_code, non_camel_case_types)]
-struct UserRetain<__BrinaP = ::brina_proto::brina::fetch::Nil> {
+struct UserRetain<__BrinaP = ::brina_proto::sheer::fetch::Nil> {
     selector: UserSelector,
     pending: __BrinaP,
 }
@@ -210,16 +210,16 @@ const _: () = {
         /// Returns a copy of `id`.
         pub fn id(
             &self,
-        ) -> <u32 as ::brina_proto::shape::Shape<::brina_proto::brina::Brina>>::Ref<'a> {
+        ) -> <u32 as ::brina_proto::shape::Shape<::brina_proto::sheer::Sheer>>::Ref<'a> {
             self.id
         }
         /// Returns `id` by value, consuming `self`.
         pub fn into_id(
             self,
-        ) -> <u32 as ::brina_proto::shape::Shape<::brina_proto::brina::Brina>>::Ref<'a>
+        ) -> <u32 as ::brina_proto::shape::Shape<::brina_proto::sheer::Sheer>>::Ref<'a>
         where
             <u32 as ::brina_proto::shape::Shape<
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >>::Ref<'a>: ::core::marker::Sized,
             Self: ::core::marker::Sized,
         {
@@ -229,7 +229,7 @@ const _: () = {
         pub fn name(
             &self,
         ) -> <packvec::Utf8Bytes as ::brina_proto::shape::Shape<
-            ::brina_proto::brina::Brina,
+            ::brina_proto::sheer::Sheer,
         >>::Ref<'a> {
             self.name
         }
@@ -237,11 +237,11 @@ const _: () = {
         pub fn into_name(
             self,
         ) -> <packvec::Utf8Bytes as ::brina_proto::shape::Shape<
-            ::brina_proto::brina::Brina,
+            ::brina_proto::sheer::Sheer,
         >>::Ref<'a>
         where
             <packvec::Utf8Bytes as ::brina_proto::shape::Shape<
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >>::Ref<'a>: ::core::marker::Sized,
             Self: ::core::marker::Sized,
         {
@@ -252,7 +252,7 @@ const _: () = {
             &self,
         ) -> <Option<
             packvec::Utf8Bytes,
-        > as ::brina_proto::shape::Shape<::brina_proto::brina::Brina>>::Ref<'a> {
+        > as ::brina_proto::shape::Shape<::brina_proto::sheer::Sheer>>::Ref<'a> {
             self.nick
         }
         /// Returns `nick` by value, consuming `self`.
@@ -260,12 +260,12 @@ const _: () = {
             self,
         ) -> <Option<
             packvec::Utf8Bytes,
-        > as ::brina_proto::shape::Shape<::brina_proto::brina::Brina>>::Ref<'a>
+        > as ::brina_proto::shape::Shape<::brina_proto::sheer::Sheer>>::Ref<'a>
         where
             <Option<
                 packvec::Utf8Bytes,
             > as ::brina_proto::shape::Shape<
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >>::Ref<'a>: ::core::marker::Sized,
             Self: ::core::marker::Sized,
         {
@@ -275,17 +275,17 @@ const _: () = {
         pub fn admin(
             &self,
         ) -> <bool as ::brina_proto::shape::Shape<
-            ::brina_proto::brina::Brina,
+            ::brina_proto::sheer::Sheer,
         >>::Ref<'a> {
             self.admin
         }
         /// Returns `admin` by value, consuming `self`.
         pub fn into_admin(
             self,
-        ) -> <bool as ::brina_proto::shape::Shape<::brina_proto::brina::Brina>>::Ref<'a>
+        ) -> <bool as ::brina_proto::shape::Shape<::brina_proto::sheer::Sheer>>::Ref<'a>
         where
             <bool as ::brina_proto::shape::Shape<
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >>::Ref<'a>: ::core::marker::Sized,
             Self: ::core::marker::Sized,
         {
@@ -321,13 +321,13 @@ const _: () = {
             __brina_d.finish()
         }
     }
-    impl ::brina_proto::shape::IntoOwnedShape<::brina_proto::brina::Brina, User>
+    impl ::brina_proto::shape::IntoOwnedShape<::brina_proto::sheer::Sheer, User>
     for UserRef<'_> {
         fn to_owned_shape(
             &self,
             __brina_cx: &mut ::brina_proto::context::DecodeCx<
                 '_,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >,
         ) -> ::core::result::Result<User, ::brina_proto::error::DecodeError> {
             ::core::result::Result::Ok(User {
@@ -357,7 +357,7 @@ const _: () = {
             &self,
         ) -> ::core::option::Option<
             <u32 as ::brina_proto::shape::Shape<
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >>::PartialRefValue<'a>,
         > {
             self.id
@@ -367,7 +367,7 @@ const _: () = {
             self,
         ) -> ::core::option::Option<
             <u32 as ::brina_proto::shape::Shape<
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >>::PartialRefValue<'a>,
         >
         where
@@ -380,7 +380,7 @@ const _: () = {
             &self,
         ) -> ::core::option::Option<
             <packvec::Utf8Bytes as ::brina_proto::shape::Shape<
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >>::PartialRefValue<'a>,
         > {
             self.name
@@ -390,7 +390,7 @@ const _: () = {
             self,
         ) -> ::core::option::Option<
             <packvec::Utf8Bytes as ::brina_proto::shape::Shape<
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >>::PartialRefValue<'a>,
         >
         where
@@ -405,7 +405,7 @@ const _: () = {
             <Option<
                 packvec::Utf8Bytes,
             > as ::brina_proto::shape::Shape<
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >>::PartialRefValue<'a>,
         > {
             self.nick
@@ -417,7 +417,7 @@ const _: () = {
             <Option<
                 packvec::Utf8Bytes,
             > as ::brina_proto::shape::Shape<
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >>::PartialRefValue<'a>,
         >
         where
@@ -430,7 +430,7 @@ const _: () = {
             &self,
         ) -> ::core::option::Option<
             <bool as ::brina_proto::shape::Shape<
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >>::PartialRefValue<'a>,
         > {
             self.admin
@@ -440,7 +440,7 @@ const _: () = {
             self,
         ) -> ::core::option::Option<
             <bool as ::brina_proto::shape::Shape<
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >>::PartialRefValue<'a>,
         >
         where
@@ -503,13 +503,13 @@ const _: () = {
             ::core::result::Result::Ok(())
         }
     }
-    impl ::brina_proto::shape::IntoOwnedShape<::brina_proto::brina::Brina, PartialUser>
+    impl ::brina_proto::shape::IntoOwnedShape<::brina_proto::sheer::Sheer, PartialUser>
     for PartialUserRef<'_> {
         fn to_owned_shape(
             &self,
             __brina_cx: &mut ::brina_proto::context::DecodeCx<
                 '_,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >,
         ) -> ::core::result::Result<PartialUser, ::brina_proto::error::DecodeError> {
             ::core::result::Result::Ok(PartialUser {
@@ -551,9 +551,9 @@ const _: () = {
         #[doc(hidden)]
         #[inline(always)]
         pub fn __brina_equiv_classify(
-            __brina_key: ::brina_proto::brina::Key,
+            __brina_key: ::brina_proto::sheer::Key,
         ) -> ::core::option::Option<
-            (::core::primitive::u32, ::brina_proto::brina::field::Form),
+            (::core::primitive::u32, ::brina_proto::sheer::field::Form),
         > {
             __brina_field_of(__brina_key)
                 .map(|(__brina_field, __brina_form)| (
@@ -580,7 +580,7 @@ const _: () = {
         ) -> ::core::primitive::bool {
             Self::__brina_equiv_defaults && Self::__brina_equiv_shapes
                 && Self::__brina_equiv_unknown
-                && (<::brina_proto::brina::SingleOf<
+                && (<::brina_proto::sheer::SingleOf<
                     ::core::primitive::u32,
                 > as ::brina_proto::marker::Marker>::NULLABLE
                     || Self::__brina_equiv_has(__brina_tags, 1u32))
@@ -590,7 +590,7 @@ const _: () = {
                     ::brina_proto::marker::StringMarker,
                 > as ::brina_proto::marker::Marker>::NULLABLE
                     || Self::__brina_equiv_has(__brina_tags, 3u32))
-                && (<::brina_proto::brina::SingleOf<
+                && (<::brina_proto::sheer::SingleOf<
                     ::core::primitive::bool,
                 > as ::brina_proto::marker::Marker>::NULLABLE
                     || Self::__brina_equiv_has(__brina_tags, 4u32))
@@ -609,17 +609,17 @@ const _: () = {
             __brina_sel: &<User as ::brina_proto::shape::Selectable>::Selector,
         ) -> ::core::result::Result<(), __BrinaP::Stop>
         where
-            __BrinaP: ::brina_proto::brina::Pass,
+            __BrinaP: ::brina_proto::sheer::Pass,
             __BrinaV: ?::core::marker::Sized
                 + ::brina_proto::codec::PartialEncode<
-                    ::brina_proto::brina::Brina,
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                    ::brina_proto::sheer::Sheer,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                 >,
         {
             let _ = __brina_sel;
             __brina_to
                 .field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     __BrinaV,
                 >(
                     &__brina_head_0,
@@ -630,7 +630,7 @@ const _: () = {
         #[doc(hidden)]
         #[allow(non_snake_case, private_bounds, private_interfaces)]
         pub fn __brina_equiv_read_id<'__brina_de, __BrinaA, __BrinaV>(
-            __brina_record: ::brina_proto::brina::field::Incoming<
+            __brina_record: ::brina_proto::sheer::field::Incoming<
                 '_,
                 '__brina_de,
                 '_,
@@ -638,20 +638,20 @@ const _: () = {
             >,
             __brina_slot: &mut ::core::option::Option<__BrinaV>,
         ) -> ::core::result::Result<
-            ::brina_proto::brina::field::Taken,
+            ::brina_proto::sheer::field::Taken,
             ::brina_proto::error::DecodeError,
         >
         where
             __BrinaV: ::brina_proto::codec::Decode<
                 '__brina_de,
-                ::brina_proto::brina::Brina,
-                ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                ::brina_proto::sheer::Sheer,
+                ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                 __BrinaA,
             >,
         {
             __brina_record
                 .value::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     __BrinaV,
                 >(__brina_slot)
         }
@@ -662,20 +662,20 @@ const _: () = {
             __brina_at: ::core::primitive::usize,
             __brina_cx: &mut ::brina_proto::context::DecodeCx<
                 '_,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
                 __BrinaA,
             >,
         ) -> ::core::result::Result<__BrinaV, ::brina_proto::error::DecodeError>
         where
             __BrinaV: ::brina_proto::codec::Decode<
                 '__brina_de,
-                ::brina_proto::brina::Brina,
-                ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                ::brina_proto::sheer::Sheer,
+                ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                 __BrinaA,
             >,
         {
-            ::brina_proto::brina::field::finish_field::<
-                ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+            ::brina_proto::sheer::field::finish_field::<
+                ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                 __BrinaV,
                 __BrinaA,
             >(__brina_slot, "User.id", __brina_at, __brina_cx)
@@ -694,10 +694,10 @@ const _: () = {
             __brina_sel: &<User as ::brina_proto::shape::Selectable>::Selector,
         ) -> ::core::result::Result<(), __BrinaP::Stop>
         where
-            __BrinaP: ::brina_proto::brina::Pass,
+            __BrinaP: ::brina_proto::sheer::Pass,
             __BrinaV: ?::core::marker::Sized
                 + ::brina_proto::codec::PartialEncode<
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                     ::brina_proto::marker::StringMarker,
                 >,
         {
@@ -715,7 +715,7 @@ const _: () = {
         #[doc(hidden)]
         #[allow(non_snake_case, private_bounds, private_interfaces)]
         pub fn __brina_equiv_read_name<'__brina_de, __BrinaA, __BrinaV>(
-            __brina_record: ::brina_proto::brina::field::Incoming<
+            __brina_record: ::brina_proto::sheer::field::Incoming<
                 '_,
                 '__brina_de,
                 '_,
@@ -723,13 +723,13 @@ const _: () = {
             >,
             __brina_slot: &mut ::core::option::Option<__BrinaV>,
         ) -> ::core::result::Result<
-            ::brina_proto::brina::field::Taken,
+            ::brina_proto::sheer::field::Taken,
             ::brina_proto::error::DecodeError,
         >
         where
             __BrinaV: ::brina_proto::codec::Decode<
                 '__brina_de,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
                 ::brina_proto::marker::StringMarker,
                 __BrinaA,
             >,
@@ -744,19 +744,19 @@ const _: () = {
             __brina_at: ::core::primitive::usize,
             __brina_cx: &mut ::brina_proto::context::DecodeCx<
                 '_,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
                 __BrinaA,
             >,
         ) -> ::core::result::Result<__BrinaV, ::brina_proto::error::DecodeError>
         where
             __BrinaV: ::brina_proto::codec::Decode<
                 '__brina_de,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
                 ::brina_proto::marker::StringMarker,
                 __BrinaA,
             >,
         {
-            ::brina_proto::brina::field::finish_field::<
+            ::brina_proto::sheer::field::finish_field::<
                 ::brina_proto::marker::StringMarker,
                 __BrinaV,
                 __BrinaA,
@@ -776,10 +776,10 @@ const _: () = {
             __brina_sel: &<User as ::brina_proto::shape::Selectable>::Selector,
         ) -> ::core::result::Result<(), __BrinaP::Stop>
         where
-            __BrinaP: ::brina_proto::brina::Pass,
+            __BrinaP: ::brina_proto::sheer::Pass,
             __BrinaV: ?::core::marker::Sized
                 + ::brina_proto::codec::PartialEncode<
-                    ::brina_proto::brina::Brina,
+                    ::brina_proto::sheer::Sheer,
                     ::brina_proto::marker::NullMarker<
                         ::brina_proto::marker::StringMarker,
                     >,
@@ -801,7 +801,7 @@ const _: () = {
         #[doc(hidden)]
         #[allow(non_snake_case, private_bounds, private_interfaces)]
         pub fn __brina_equiv_read_nick<'__brina_de, __BrinaA, __BrinaV>(
-            __brina_record: ::brina_proto::brina::field::Incoming<
+            __brina_record: ::brina_proto::sheer::field::Incoming<
                 '_,
                 '__brina_de,
                 '_,
@@ -809,13 +809,13 @@ const _: () = {
             >,
             __brina_slot: &mut ::core::option::Option<__BrinaV>,
         ) -> ::core::result::Result<
-            ::brina_proto::brina::field::Taken,
+            ::brina_proto::sheer::field::Taken,
             ::brina_proto::error::DecodeError,
         >
         where
             __BrinaV: ::brina_proto::codec::Decode<
                 '__brina_de,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
                 ::brina_proto::marker::NullMarker<::brina_proto::marker::StringMarker>,
                 __BrinaA,
             >,
@@ -835,19 +835,19 @@ const _: () = {
             __brina_at: ::core::primitive::usize,
             __brina_cx: &mut ::brina_proto::context::DecodeCx<
                 '_,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
                 __BrinaA,
             >,
         ) -> ::core::result::Result<__BrinaV, ::brina_proto::error::DecodeError>
         where
             __BrinaV: ::brina_proto::codec::Decode<
                 '__brina_de,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
                 ::brina_proto::marker::NullMarker<::brina_proto::marker::StringMarker>,
                 __BrinaA,
             >,
         {
-            ::brina_proto::brina::field::finish_field::<
+            ::brina_proto::sheer::field::finish_field::<
                 ::brina_proto::marker::NullMarker<::brina_proto::marker::StringMarker>,
                 __BrinaV,
                 __BrinaA,
@@ -867,17 +867,17 @@ const _: () = {
             __brina_sel: &<User as ::brina_proto::shape::Selectable>::Selector,
         ) -> ::core::result::Result<(), __BrinaP::Stop>
         where
-            __BrinaP: ::brina_proto::brina::Pass,
+            __BrinaP: ::brina_proto::sheer::Pass,
             __BrinaV: ?::core::marker::Sized
                 + ::brina_proto::codec::PartialEncode<
-                    ::brina_proto::brina::Brina,
-                    ::brina_proto::brina::SingleOf<::core::primitive::bool>,
+                    ::brina_proto::sheer::Sheer,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::bool>,
                 >,
         {
             let _ = __brina_sel;
             __brina_to
                 .field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::bool>,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::bool>,
                     __BrinaV,
                 >(
                     &__brina_head_3,
@@ -888,7 +888,7 @@ const _: () = {
         #[doc(hidden)]
         #[allow(non_snake_case, private_bounds, private_interfaces)]
         pub fn __brina_equiv_read_admin<'__brina_de, __BrinaA, __BrinaV>(
-            __brina_record: ::brina_proto::brina::field::Incoming<
+            __brina_record: ::brina_proto::sheer::field::Incoming<
                 '_,
                 '__brina_de,
                 '_,
@@ -896,20 +896,20 @@ const _: () = {
             >,
             __brina_slot: &mut ::core::option::Option<__BrinaV>,
         ) -> ::core::result::Result<
-            ::brina_proto::brina::field::Taken,
+            ::brina_proto::sheer::field::Taken,
             ::brina_proto::error::DecodeError,
         >
         where
             __BrinaV: ::brina_proto::codec::Decode<
                 '__brina_de,
-                ::brina_proto::brina::Brina,
-                ::brina_proto::brina::SingleOf<::core::primitive::bool>,
+                ::brina_proto::sheer::Sheer,
+                ::brina_proto::sheer::SingleOf<::core::primitive::bool>,
                 __BrinaA,
             >,
         {
             __brina_record
                 .value::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::bool>,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::bool>,
                     __BrinaV,
                 >(__brina_slot)
         }
@@ -920,46 +920,46 @@ const _: () = {
             __brina_at: ::core::primitive::usize,
             __brina_cx: &mut ::brina_proto::context::DecodeCx<
                 '_,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
                 __BrinaA,
             >,
         ) -> ::core::result::Result<__BrinaV, ::brina_proto::error::DecodeError>
         where
             __BrinaV: ::brina_proto::codec::Decode<
                 '__brina_de,
-                ::brina_proto::brina::Brina,
-                ::brina_proto::brina::SingleOf<::core::primitive::bool>,
+                ::brina_proto::sheer::Sheer,
+                ::brina_proto::sheer::SingleOf<::core::primitive::bool>,
                 __BrinaA,
             >,
         {
-            ::brina_proto::brina::field::finish_field::<
-                ::brina_proto::brina::SingleOf<::core::primitive::bool>,
+            ::brina_proto::sheer::field::finish_field::<
+                ::brina_proto::sheer::SingleOf<::core::primitive::bool>,
                 __BrinaV,
                 __BrinaA,
             >(__brina_slot, "User.admin", __brina_at, __brina_cx)
         }
     }
     #[allow(non_upper_case_globals)]
-    const __brina_head_0: ::brina_proto::brina::field::Head = ::brina_proto::brina::field::Head::field::<
-        ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+    const __brina_head_0: ::brina_proto::sheer::field::Head = ::brina_proto::sheer::field::Head::field::<
+        ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
     >(1u32);
     #[allow(non_upper_case_globals)]
-    const __brina_head_1: ::brina_proto::brina::field::Head = ::brina_proto::brina::field::Head::field::<
+    const __brina_head_1: ::brina_proto::sheer::field::Head = ::brina_proto::sheer::field::Head::field::<
         ::brina_proto::marker::StringMarker,
     >(2u32);
     #[allow(non_upper_case_globals)]
-    const __brina_head_2: ::brina_proto::brina::field::Head = ::brina_proto::brina::field::Head::field::<
+    const __brina_head_2: ::brina_proto::sheer::field::Head = ::brina_proto::sheer::field::Head::field::<
         ::brina_proto::marker::NullMarker<::brina_proto::marker::StringMarker>,
     >(3u32);
     #[allow(non_upper_case_globals)]
-    const __brina_head_3: ::brina_proto::brina::field::Head = ::brina_proto::brina::field::Head::field::<
-        ::brina_proto::brina::SingleOf<::core::primitive::bool>,
+    const __brina_head_3: ::brina_proto::sheer::field::Head = ::brina_proto::sheer::field::Head::field::<
+        ::brina_proto::sheer::SingleOf<::core::primitive::bool>,
     >(4u32);
     #[inline(always)]
     #[allow(non_upper_case_globals)]
     fn __brina_field_of(
-        __brina_key: ::brina_proto::brina::Key,
-    ) -> ::core::option::Option<(UserIndex, ::brina_proto::brina::field::Form)> {
+        __brina_key: ::brina_proto::sheer::Key,
+    ) -> ::core::option::Option<(UserIndex, ::brina_proto::sheer::field::Form)> {
         const __brina_head_value_0: ::core::primitive::u32 = __brina_head_0.identifier();
         const __brina_head_value_1: ::core::primitive::u32 = __brina_head_1.identifier();
         const __brina_head_value_2: ::core::primitive::u32 = __brina_head_2.identifier();
@@ -968,29 +968,29 @@ const _: () = {
             __brina_head_value_0 => {
                 ::core::option::Option::Some((
                     UserIndex::Id,
-                    ::brina_proto::brina::field::Form::Value,
+                    ::brina_proto::sheer::field::Form::Value,
                 ))
             }
             __brina_head_value_1 => {
                 ::core::option::Option::Some((
                     UserIndex::Name,
-                    ::brina_proto::brina::field::Form::Value,
+                    ::brina_proto::sheer::field::Form::Value,
                 ))
             }
             __brina_head_value_2 => {
                 ::core::option::Option::Some((
                     UserIndex::Nick,
-                    ::brina_proto::brina::field::Form::Value,
+                    ::brina_proto::sheer::field::Form::Value,
                 ))
             }
             __brina_head_value_3 => {
                 ::core::option::Option::Some((
                     UserIndex::Admin,
-                    ::brina_proto::brina::field::Form::Value,
+                    ::brina_proto::sheer::field::Form::Value,
                 ))
             }
             _ => {
-                ::brina_proto::brina::field::null_element(
+                ::brina_proto::sheer::field::null_element(
                     __brina_key,
                     <User as ::brina_proto::shape::Message>::TAGS,
                     UserIndex::at,
@@ -998,7 +998,7 @@ const _: () = {
             }
         }
     }
-    impl ::brina_proto::brina::fetch::RetainField<UserSelector> for UserIndex {
+    impl ::brina_proto::sheer::fetch::RetainField<UserSelector> for UserIndex {
         fn remove(&self, __brina_selector: &mut UserSelector) {
             __brina_selector.remove(*self);
         }
@@ -1015,8 +1015,8 @@ const _: () = {
             self,
             __brina_future: __BrinaF,
         ) -> UserRetain<
-            ::brina_proto::brina::fetch::More<
-                ::brina_proto::brina::fetch::Nil,
+            ::brina_proto::sheer::fetch::More<
+                ::brina_proto::sheer::fetch::Nil,
                 __BrinaF,
                 ::core::primitive::bool,
                 UserIndex,
@@ -1024,7 +1024,7 @@ const _: () = {
         > {
             UserRetain {
                 selector: self,
-                pending: ::brina_proto::brina::fetch::Nil,
+                pending: ::brina_proto::sheer::fetch::Nil,
             }
                 .retain_id(__brina_future)
         }
@@ -1041,7 +1041,7 @@ const _: () = {
             self,
             __brina_future: __BrinaF,
         ) -> UserRetain<
-            ::brina_proto::brina::fetch::More<
+            ::brina_proto::sheer::fetch::More<
                 __BrinaP,
                 __BrinaF,
                 ::core::primitive::bool,
@@ -1052,7 +1052,7 @@ const _: () = {
             let __brina_enabled = self.selector.contains(__brina_field);
             UserRetain {
                 selector: self.selector,
-                pending: ::brina_proto::brina::fetch::more_if(
+                pending: ::brina_proto::sheer::fetch::more_if(
                     self.pending,
                     __brina_future,
                     __brina_field,
@@ -1073,8 +1073,8 @@ const _: () = {
             self,
             __brina_future: __BrinaF,
         ) -> UserRetain<
-            ::brina_proto::brina::fetch::More<
-                ::brina_proto::brina::fetch::Nil,
+            ::brina_proto::sheer::fetch::More<
+                ::brina_proto::sheer::fetch::Nil,
                 __BrinaF,
                 ::core::primitive::bool,
                 UserIndex,
@@ -1082,7 +1082,7 @@ const _: () = {
         > {
             UserRetain {
                 selector: self,
-                pending: ::brina_proto::brina::fetch::Nil,
+                pending: ::brina_proto::sheer::fetch::Nil,
             }
                 .retain_name(__brina_future)
         }
@@ -1099,7 +1099,7 @@ const _: () = {
             self,
             __brina_future: __BrinaF,
         ) -> UserRetain<
-            ::brina_proto::brina::fetch::More<
+            ::brina_proto::sheer::fetch::More<
                 __BrinaP,
                 __BrinaF,
                 ::core::primitive::bool,
@@ -1110,7 +1110,7 @@ const _: () = {
             let __brina_enabled = self.selector.contains(__brina_field);
             UserRetain {
                 selector: self.selector,
-                pending: ::brina_proto::brina::fetch::more_if(
+                pending: ::brina_proto::sheer::fetch::more_if(
                     self.pending,
                     __brina_future,
                     __brina_field,
@@ -1131,8 +1131,8 @@ const _: () = {
             self,
             __brina_future: __BrinaF,
         ) -> UserRetain<
-            ::brina_proto::brina::fetch::More<
-                ::brina_proto::brina::fetch::Nil,
+            ::brina_proto::sheer::fetch::More<
+                ::brina_proto::sheer::fetch::Nil,
                 __BrinaF,
                 ::core::primitive::bool,
                 UserIndex,
@@ -1140,7 +1140,7 @@ const _: () = {
         > {
             UserRetain {
                 selector: self,
-                pending: ::brina_proto::brina::fetch::Nil,
+                pending: ::brina_proto::sheer::fetch::Nil,
             }
                 .retain_nick(__brina_future)
         }
@@ -1157,7 +1157,7 @@ const _: () = {
             self,
             __brina_future: __BrinaF,
         ) -> UserRetain<
-            ::brina_proto::brina::fetch::More<
+            ::brina_proto::sheer::fetch::More<
                 __BrinaP,
                 __BrinaF,
                 ::core::primitive::bool,
@@ -1168,7 +1168,7 @@ const _: () = {
             let __brina_enabled = self.selector.contains(__brina_field);
             UserRetain {
                 selector: self.selector,
-                pending: ::brina_proto::brina::fetch::more_if(
+                pending: ::brina_proto::sheer::fetch::more_if(
                     self.pending,
                     __brina_future,
                     __brina_field,
@@ -1189,8 +1189,8 @@ const _: () = {
             self,
             __brina_future: __BrinaF,
         ) -> UserRetain<
-            ::brina_proto::brina::fetch::More<
-                ::brina_proto::brina::fetch::Nil,
+            ::brina_proto::sheer::fetch::More<
+                ::brina_proto::sheer::fetch::Nil,
                 __BrinaF,
                 ::core::primitive::bool,
                 UserIndex,
@@ -1198,7 +1198,7 @@ const _: () = {
         > {
             UserRetain {
                 selector: self,
-                pending: ::brina_proto::brina::fetch::Nil,
+                pending: ::brina_proto::sheer::fetch::Nil,
             }
                 .retain_admin(__brina_future)
         }
@@ -1215,7 +1215,7 @@ const _: () = {
             self,
             __brina_future: __BrinaF,
         ) -> UserRetain<
-            ::brina_proto::brina::fetch::More<
+            ::brina_proto::sheer::fetch::More<
                 __BrinaP,
                 __BrinaF,
                 ::core::primitive::bool,
@@ -1226,7 +1226,7 @@ const _: () = {
             let __brina_enabled = self.selector.contains(__brina_field);
             UserRetain {
                 selector: self.selector,
-                pending: ::brina_proto::brina::fetch::more_if(
+                pending: ::brina_proto::sheer::fetch::more_if(
                     self.pending,
                     __brina_future,
                     __brina_field,
@@ -1240,19 +1240,19 @@ const _: () = {
         /// Runs the pending retain checks and returns the resulting selector.
         pub fn join<__BrinaE>(
             self,
-        ) -> ::brina_proto::brina::fetch::RetainJoin<UserSelector, __BrinaP, __BrinaE>
+        ) -> ::brina_proto::sheer::fetch::RetainJoin<UserSelector, __BrinaP, __BrinaE>
         where
-            __BrinaP: ::brina_proto::brina::fetch::Runs<__BrinaE>
-                + ::brina_proto::brina::fetch::Retains<UserSelector>,
+            __BrinaP: ::brina_proto::sheer::fetch::Runs<__BrinaE>
+                + ::brina_proto::sheer::fetch::Retains<UserSelector>,
         {
-            ::brina_proto::brina::fetch::retain_join(self.selector, self.pending)
+            ::brina_proto::sheer::fetch::retain_join(self.selector, self.pending)
         }
     }
-    impl ::brina_proto::brina::Whole for User {
+    impl ::brina_proto::sheer::Whole for User {
         type Selector = UserSelector;
     }
-    impl ::brina_proto::brina::WriteFields<UserSelector> for User {
-        fn write_fields<__BrinaP: ::brina_proto::brina::Pass>(
+    impl ::brina_proto::sheer::WriteFields<UserSelector> for User {
+        fn write_fields<__BrinaP: ::brina_proto::sheer::Pass>(
             &self,
             __brina_sel: &UserSelector,
             __brina_to: &mut __BrinaP,
@@ -1265,7 +1265,7 @@ const _: () = {
             } = self;
             __brina_to
                 .field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     _,
                 >(
                     &__brina_head_0,
@@ -1294,7 +1294,7 @@ const _: () = {
                 )?;
             __brina_to
                 .field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::bool>,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::bool>,
                     _,
                 >(
                     &__brina_head_3,
@@ -1307,10 +1307,10 @@ const _: () = {
     #[allow(clippy::redundant_closure)]
     fn __brina_read(
         __brina_old: ::core::option::Option<User>,
-        __brina_r: &mut ::brina_proto::brina::Reader<'_>,
+        __brina_r: &mut ::brina_proto::sheer::Reader<'_>,
         __brina_cx: &mut ::brina_proto::context::DecodeCx<
             '_,
-            ::brina_proto::brina::Brina,
+            ::brina_proto::sheer::Sheer,
         >,
     ) -> ::core::result::Result<User, ::brina_proto::error::DecodeError> {
         let __brina_at = __brina_r.offset();
@@ -1331,7 +1331,7 @@ const _: () = {
             __brina_slot_2 = ::core::option::Option::Some(__brina_old_2);
             __brina_slot_3 = ::core::option::Option::Some(__brina_old_3);
         }
-        ::brina_proto::brina::field::read_fields_with_policy::<
+        ::brina_proto::sheer::field::read_fields_with_policy::<
             1usize,
             _,
             _,
@@ -1344,7 +1344,7 @@ const _: () = {
                 UserIndex::Id => {
                     __brina_record
                         .value::<
-                            ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                            ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                             _,
                         >(&mut __brina_slot_0)
                 }
@@ -1367,61 +1367,61 @@ const _: () = {
                 UserIndex::Admin => {
                     __brina_record
                         .value::<
-                            ::brina_proto::brina::SingleOf<::core::primitive::bool>,
+                            ::brina_proto::sheer::SingleOf<::core::primitive::bool>,
                             _,
                         >(&mut __brina_slot_3)
                 }
             },
         )?;
         ::core::result::Result::Ok(User {
-            id: ::brina_proto::brina::field::finish_field::<
-                ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+            id: ::brina_proto::sheer::field::finish_field::<
+                ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                 _,
                 _,
             >(__brina_slot_0, "User.id", __brina_at, __brina_cx)?,
-            name: ::brina_proto::brina::field::finish_field::<
+            name: ::brina_proto::sheer::field::finish_field::<
                 ::brina_proto::marker::StringMarker,
                 _,
                 _,
             >(__brina_slot_1, "User.name", __brina_at, __brina_cx)?,
-            nick: ::brina_proto::brina::field::finish_field::<
+            nick: ::brina_proto::sheer::field::finish_field::<
                 ::brina_proto::marker::NullMarker<::brina_proto::marker::StringMarker>,
                 _,
                 _,
             >(__brina_slot_2, "User.nick", __brina_at, __brina_cx)?,
-            admin: ::brina_proto::brina::field::finish_field::<
-                ::brina_proto::brina::SingleOf<::core::primitive::bool>,
+            admin: ::brina_proto::sheer::field::finish_field::<
+                ::brina_proto::sheer::SingleOf<::core::primitive::bool>,
                 _,
                 _,
             >(__brina_slot_3, "User.admin", __brina_at, __brina_cx)?,
         })
     }
-    impl<'__brina_de> ::brina_proto::brina::DecodeBody<'__brina_de> for User {
+    impl<'__brina_de> ::brina_proto::sheer::DecodeBody<'__brina_de> for User {
         fn decode_body(
-            __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+            __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
             __brina_cx: &mut ::brina_proto::context::DecodeCx<
                 '_,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >,
         ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
             __brina_read(::core::option::Option::None, __brina_r, __brina_cx)
         }
         fn merge_body(
             self,
-            __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+            __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
             __brina_cx: &mut ::brina_proto::context::DecodeCx<
                 '_,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >,
         ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
             __brina_read(::core::option::Option::Some(self), __brina_r, __brina_cx)
         }
     }
-    impl ::brina_proto::brina::Whole for PartialUser {
+    impl ::brina_proto::sheer::Whole for PartialUser {
         type Selector = UserSelector;
     }
-    impl ::brina_proto::brina::WriteFields<UserSelector> for PartialUser {
-        fn write_fields<__BrinaP: ::brina_proto::brina::Pass>(
+    impl ::brina_proto::sheer::WriteFields<UserSelector> for PartialUser {
+        fn write_fields<__BrinaP: ::brina_proto::sheer::Pass>(
             &self,
             __brina_sel: &UserSelector,
             __brina_to: &mut __BrinaP,
@@ -1434,7 +1434,7 @@ const _: () = {
             } = self;
             __brina_to
                 .field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     _,
                 >(&__brina_head_0, __brina_slot_0.as_ref(), __brina_sel.want_id())?;
             __brina_to
@@ -1449,23 +1449,23 @@ const _: () = {
                 >(&__brina_head_2, __brina_slot_2.as_ref(), __brina_sel.want_nick())?;
             __brina_to
                 .field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::bool>,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::bool>,
                     _,
                 >(&__brina_head_3, __brina_slot_3.as_ref(), __brina_sel.want_admin())?;
             ::core::result::Result::Ok(())
         }
     }
-    impl<'__brina_de> ::brina_proto::brina::PartialDecodeBody<'__brina_de, UserSelector>
+    impl<'__brina_de> ::brina_proto::sheer::PartialDecodeBody<'__brina_de, UserSelector>
     for PartialUser {
         fn partial_decode_body(
-            __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+            __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
             __brina_sel: &UserSelector,
             __brina_cx: &mut ::brina_proto::context::DecodeCx<
                 '_,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >,
         ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
-            <Self as ::brina_proto::brina::PartialDecodeBody<
+            <Self as ::brina_proto::sheer::PartialDecodeBody<
                 '__brina_de,
                 UserSelector,
             >>::partial_merge_body(
@@ -1478,14 +1478,14 @@ const _: () = {
         #[allow(clippy::redundant_closure)]
         fn partial_merge_body(
             mut self,
-            __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+            __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
             __brina_sel: &UserSelector,
             __brina_cx: &mut ::brina_proto::context::DecodeCx<
                 '_,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >,
         ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
-            ::brina_proto::brina::field::read_selected_fields_with_policy::<
+            ::brina_proto::sheer::field::read_selected_fields_with_policy::<
                 1usize,
                 _,
                 _,
@@ -1499,7 +1499,7 @@ const _: () = {
                     UserIndex::Id => {
                         __brina_record
                             .value_through::<
-                                ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                                ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                                 _,
                             >(&mut self.id, __brina_sel.want_id())
                     }
@@ -1520,7 +1520,7 @@ const _: () = {
                     UserIndex::Admin => {
                         __brina_record
                             .value_through::<
-                                ::brina_proto::brina::SingleOf<::core::primitive::bool>,
+                                ::brina_proto::sheer::SingleOf<::core::primitive::bool>,
                                 _,
                             >(&mut self.admin, __brina_sel.want_admin())
                     }
@@ -1529,11 +1529,11 @@ const _: () = {
             ::core::result::Result::Ok(self)
         }
     }
-    impl ::brina_proto::brina::Whole for UserRef<'_> {
+    impl ::brina_proto::sheer::Whole for UserRef<'_> {
         type Selector = UserSelector;
     }
-    impl ::brina_proto::brina::WriteFields<UserSelector> for UserRef<'_> {
-        fn write_fields<__BrinaP: ::brina_proto::brina::Pass>(
+    impl ::brina_proto::sheer::WriteFields<UserSelector> for UserRef<'_> {
+        fn write_fields<__BrinaP: ::brina_proto::sheer::Pass>(
             &self,
             __brina_sel: &UserSelector,
             __brina_to: &mut __BrinaP,
@@ -1547,7 +1547,7 @@ const _: () = {
             } = self;
             __brina_to
                 .field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     _,
                 >(
                     &__brina_head_0,
@@ -1576,7 +1576,7 @@ const _: () = {
                 )?;
             __brina_to
                 .field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::bool>,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::bool>,
                     _,
                 >(
                     &__brina_head_3,
@@ -1586,15 +1586,15 @@ const _: () = {
             ::core::result::Result::Ok(())
         }
     }
-    impl<'__brina_de> ::brina_proto::brina::DecodeBody<'__brina_de>
+    impl<'__brina_de> ::brina_proto::sheer::DecodeBody<'__brina_de>
     for UserRef<'__brina_de> {
         const SINGLE_BODY: ::core::primitive::bool = true;
         #[allow(clippy::redundant_closure)]
         fn decode_body(
-            __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+            __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
             __brina_cx: &mut ::brina_proto::context::DecodeCx<
                 '_,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >,
         ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
             let __brina_at = __brina_r.offset();
@@ -1602,7 +1602,7 @@ const _: () = {
             let mut __brina_slot_1 = ::core::option::Option::None;
             let mut __brina_slot_2 = ::core::option::Option::None;
             let mut __brina_slot_3 = ::core::option::Option::None;
-            ::brina_proto::brina::field::read_fields_with_policy::<
+            ::brina_proto::sheer::field::read_fields_with_policy::<
                 1usize,
                 _,
                 _,
@@ -1627,31 +1627,31 @@ const _: () = {
                 },
             )?;
             ::core::result::Result::Ok(Self {
-                id: ::brina_proto::brina::field::finish_field_ref::<
+                id: ::brina_proto::sheer::field::finish_field_ref::<
                     u32,
                     _,
                 >(__brina_slot_0, "User.id", __brina_at, __brina_cx)?,
-                name: ::brina_proto::brina::field::finish_field_ref::<
+                name: ::brina_proto::sheer::field::finish_field_ref::<
                     packvec::Utf8Bytes,
                     _,
                 >(__brina_slot_1, "User.name", __brina_at, __brina_cx)?,
-                nick: ::brina_proto::brina::field::finish_field_ref::<
+                nick: ::brina_proto::sheer::field::finish_field_ref::<
                     Option<packvec::Utf8Bytes>,
                     _,
                 >(__brina_slot_2, "User.nick", __brina_at, __brina_cx)?,
-                admin: ::brina_proto::brina::field::finish_field_ref::<
+                admin: ::brina_proto::sheer::field::finish_field_ref::<
                     bool,
                     _,
                 >(__brina_slot_3, "User.admin", __brina_at, __brina_cx)?,
-                __brina_meta: ::brina_proto::brina::Meta::new(),
+                __brina_meta: ::brina_proto::sheer::Meta::new(),
             })
         }
     }
-    impl ::brina_proto::brina::Whole for PartialUserRef<'_> {
+    impl ::brina_proto::sheer::Whole for PartialUserRef<'_> {
         type Selector = UserSelector;
     }
-    impl ::brina_proto::brina::WriteFields<UserSelector> for PartialUserRef<'_> {
-        fn write_fields<__BrinaP: ::brina_proto::brina::Pass>(
+    impl ::brina_proto::sheer::WriteFields<UserSelector> for PartialUserRef<'_> {
+        fn write_fields<__BrinaP: ::brina_proto::sheer::Pass>(
             &self,
             __brina_sel: &UserSelector,
             __brina_to: &mut __BrinaP,
@@ -1665,7 +1665,7 @@ const _: () = {
             } = self;
             __brina_to
                 .field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::u32>,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::u32>,
                     _,
                 >(&__brina_head_0, __brina_slot_0.as_ref(), __brina_sel.want_id())?;
             __brina_to
@@ -1680,22 +1680,22 @@ const _: () = {
                 >(&__brina_head_2, __brina_slot_2.as_ref(), __brina_sel.want_nick())?;
             __brina_to
                 .field::<
-                    ::brina_proto::brina::SingleOf<::core::primitive::bool>,
+                    ::brina_proto::sheer::SingleOf<::core::primitive::bool>,
                     _,
                 >(&__brina_head_3, __brina_slot_3.as_ref(), __brina_sel.want_admin())?;
             ::core::result::Result::Ok(())
         }
     }
-    impl<'__brina_de> ::brina_proto::brina::PartialDecodeBody<'__brina_de, UserSelector>
+    impl<'__brina_de> ::brina_proto::sheer::PartialDecodeBody<'__brina_de, UserSelector>
     for PartialUserRef<'__brina_de> {
         const SINGLE_BODY: ::core::primitive::bool = true;
         #[allow(clippy::redundant_closure)]
         fn partial_decode_body(
-            __brina_r: &mut ::brina_proto::brina::Reader<'__brina_de>,
+            __brina_r: &mut ::brina_proto::sheer::Reader<'__brina_de>,
             __brina_sel: &UserSelector,
             __brina_cx: &mut ::brina_proto::context::DecodeCx<
                 '_,
-                ::brina_proto::brina::Brina,
+                ::brina_proto::sheer::Sheer,
             >,
         ) -> ::core::result::Result<Self, ::brina_proto::error::DecodeError> {
             let mut __brina_part = Self {
@@ -1703,9 +1703,9 @@ const _: () = {
                 name: ::core::option::Option::None,
                 nick: ::core::option::Option::None,
                 admin: ::core::option::Option::None,
-                __brina_meta: ::brina_proto::brina::Meta::new(),
+                __brina_meta: ::brina_proto::sheer::Meta::new(),
             };
-            ::brina_proto::brina::field::read_selected_fields_with_policy::<
+            ::brina_proto::sheer::field::read_selected_fields_with_policy::<
                 1usize,
                 _,
                 _,
@@ -1745,7 +1745,7 @@ const _: () = {
             ::core::result::Result::Ok(__brina_part)
         }
     }
-    ::brina_proto::brina_codec! {
+    ::brina_proto::sheer_codec! {
         message[] User; shape[] '__brina_a User = PartialUser, UserRef < '__brina_a >,
         PartialUserRef < '__brina_a >; read['__brina_a] '__brina_a User as User; write[]
         PartialUser as User; read_part['__brina_a] '__brina_a PartialUser as User;

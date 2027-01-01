@@ -13,13 +13,13 @@ use std::{
 };
 
 use brina_proto::{
-  brina::{Body, Brina, Context, Out, Reader, encoding::Fixed32, selector::decode},
   codec::{Decode, Encode},
   context::{Common, DecodeCx, SizeCx, WriteCx},
   error::{CompleteError, DecodeError, DecodeErrorKind, Incomplete, KeepError},
   limits::{Budget, Limits},
   marker::{BytesMarker, MapMarker, NullMarker, ScalarMarker, SetMarker, StringMarker, Wire},
   shape::{Complete, Encodable, IntoOwnedShape, Keep, Never, OwnedShape, Selectable, Shape},
+  sheer::{Body, Context, Out, Reader, Sheer, encoding::Fixed32, selector::decode},
 };
 use packvec::{
   Bytes, BytesMut, Utf8Bytes, Utf8BytesMut, Utf8Vec, Utf8VecMut, WritableSize,
@@ -115,8 +115,8 @@ fn within(memory: usize) -> Context {
   Context::default().with_common(Common::default().with_limits(limits))
 }
 
-fn read<T: Shape<Brina>>(bytes: &[u8], context: &Context) -> Result<T, DecodeError> {
-  <T as Decode<'_, Brina, <T as Encodable<Brina>>::Single>>::decode(
+fn read<T: Shape<Sheer>>(bytes: &[u8], context: &Context) -> Result<T, DecodeError> {
+  <T as Decode<'_, Sheer, <T as Encodable<Sheer>>::Single>>::decode(
     &mut Reader::new(bytes),
     &mut DecodeCx::new(context),
   )
@@ -124,7 +124,7 @@ fn read<T: Shape<Brina>>(bytes: &[u8], context: &Context) -> Result<T, DecodeErr
 
 /// Neither the owned decoder of `T` nor the borrowed one allocates before it refuses.
 #[track_caller]
-fn costs_nothing<T: Shape<Brina>>(bytes: &[u8]) {
+fn costs_nothing<T: Shape<Sheer>>(bytes: &[u8]) {
   let context = Context::default();
   let (owned, allocated) = counted(|| read::<T>(bytes, &context).err());
   assert!(owned.is_some());
@@ -218,7 +218,7 @@ fn the_budget_is_asked_first() {
 
   let context = within(0);
   let (view, allocated) = counted(|| {
-    <Vec<u32> as Shape<Brina>>::decode_ref(&mut Reader::new(&bytes), &mut DecodeCx::new(&context))
+    <Vec<u32> as Shape<Sheer>>::decode_ref(&mut Reader::new(&bytes), &mut DecodeCx::new(&context))
       .unwrap()
   });
   assert_eq!(view.len(), 1_000);
@@ -266,8 +266,8 @@ fn a_counted_text_pays_for_its_padding() {
   #[track_caller]
   fn check<T>()
   where
-    T: for<'de> Decode<'de, Brina, StringMarker> + PartialEq + core::fmt::Debug,
-    for<'a> &'a str: IntoOwnedShape<Brina, T>,
+    T: for<'de> Decode<'de, Sheer, StringMarker> + PartialEq + core::fmt::Debug,
+    for<'a> &'a str: IntoOwnedShape<Sheer, T>,
   {
     let text_buf = "a".repeat(2 * size_of::<usize>() + 3);
     for len in 0..=text_buf.len() {
@@ -323,7 +323,7 @@ fn a_counted_text_pays_for_its_padding() {
       // `IntoOwnedShape::to_owned_shape`: refuses one byte short at offset 0 with zero allocations;
       // accepts the exact padded size.
       let (refused, allocated) = counted(|| {
-        <&str as IntoOwnedShape<Brina, T>>::to_owned_shape(
+        <&str as IntoOwnedShape<Sheer, T>>::to_owned_shape(
           &text,
           &mut DecodeCx::new(&within(taken - 1)),
         )
@@ -337,7 +337,7 @@ fn a_counted_text_pays_for_its_padding() {
       assert_eq!(allocated, (0, 0), "{}: copy len {len}", type_name::<T>());
 
       let (ok, allocated) = counted(|| {
-        <&str as IntoOwnedShape<Brina, T>>::to_owned_shape(
+        <&str as IntoOwnedShape<Sheer, T>>::to_owned_shape(
           &text,
           &mut DecodeCx::new(&within(taken)),
         )
@@ -624,16 +624,16 @@ fn a_row_that_lacks_its_id() {
 #[test]
 fn a_small_value_is_written_without_an_allocation() {
   type List = Vec<Vec<u32>>;
-  type Marker = <List as Encodable<Brina>>::Single;
+  type Marker = <List as Encodable<Sheer>>::Single;
 
   let context = Context::default();
   let write = |list: &List| {
     let mut memory = [0; 256];
     let mut sizes = SizeCx::new(&context);
-    let len = <List as Encode<Brina, Marker>>::encoded_len(list, &mut sizes);
+    let len = <List as Encode<Sheer, Marker>>::encoded_len(list, &mut sizes);
     let mut cx = WriteCx::after(sizes).unwrap();
     let mut out = Out::new(&mut memory[..len]);
-    <List as Encode<Brina, Marker>>::encode(list, &mut out, &mut cx).unwrap();
+    <List as Encode<Sheer, Marker>>::encode(list, &mut out, &mut cx).unwrap();
     cx.finish().unwrap();
   };
   let list = vec![vec![7]; 15];
@@ -665,7 +665,7 @@ impl Order {
 }
 
 /// The bytes of `list` under `M`.
-fn written<M: Wire<Brina>, T: Encode<Brina, M>>(list: &T) -> Vec<u8> {
+fn written<M: Wire<Sheer>, T: Encode<Sheer, M>>(list: &T) -> Vec<u8> {
   let context = Context::default();
   let mut sizes = SizeCx::new(&context);
   let mut memory = vec![0; list.encoded_len(&mut sizes)];
@@ -680,8 +680,8 @@ fn written<M: Wire<Brina>, T: Encode<Brina, M>>(list: &T) -> Vec<u8> {
 #[track_caller]
 fn pays_for_what_it_takes<M, T>(bytes: &[u8], what: &str)
 where
-  M: Wire<Brina>,
-  T: for<'de> Decode<'de, Brina, M>,
+  M: Wire<Sheer>,
+  T: for<'de> Decode<'de, Sheer, M>,
 {
   let read = |context: &Context| {
     T::decode(&mut Reader::new(bytes), &mut DecodeCx::new(context)).map_err(|error| error.kind())
@@ -705,8 +705,8 @@ where
 #[track_caller]
 fn a_handle_pays<M, T>(inline: usize)
 where
-  M: Wire<Brina>,
-  T: for<'de> Decode<'de, Brina, M>,
+  M: Wire<Sheer>,
+  T: for<'de> Decode<'de, Sheer, M>,
 {
   for len in 0..=200 {
     // A text and a string of bytes are the same on the wire.
@@ -744,8 +744,8 @@ fn what_a_handle_pays() {
 #[track_caller]
 fn copy_is_refused<M, T>()
 where
-  M: Wire<Brina>,
-  T: for<'de> Decode<'de, Brina, M>,
+  M: Wire<Sheer>,
+  T: for<'de> Decode<'de, Sheer, M>,
 {
   let bytes = written::<BytesMarker, _>(&vec![b'a'; 100]);
   let context = Context::default();
@@ -787,7 +787,7 @@ fn a_refused_copy() {
 fn a_hash_table_pays_for_its_buckets() {
   use std::collections::{HashMap, HashSet};
 
-  use brina_proto::brina::encoding::Fixed8;
+  use brina_proto::sheer::encoding::Fixed8;
 
   type Key = ScalarMarker<u32, Fixed32>;
   type Byte = ScalarMarker<u8, Fixed8>;
@@ -916,13 +916,13 @@ fn completing_an_index_map() {
 mod full_table_repeats {
   use super::*;
   use brina_proto::{
-    brina::{
+    codec::Grow,
+    context::{DuplicateFieldPolicy, Flags},
+    sheer::{
       encoding::Varint,
       field::{list_form, map_form, read_fields},
       stream::StreamIds,
     },
-    codec::Grow,
-    context::{DuplicateFieldPolicy, Flags},
   };
 
   struct RefuseAfterGuard;
@@ -975,13 +975,13 @@ mod full_table_repeats {
 
   fn read_set_stream<S>(bytes: &[u8], context: &Context) -> Result<S, DecodeError>
   where
-    S: Encodable<Brina>
-      + for<'de> Decode<'de, Brina, SetMarker<U64Varint>>
-      + for<'de> Grow<'de, Brina, u64>,
+    S: Encodable<Sheer>
+      + for<'de> Decode<'de, Sheer, SetMarker<U64Varint>>
+      + for<'de> Grow<'de, Sheer, u64>,
   {
     const IDS: StreamIds = StreamIds::list::<U64Varint>(2);
     let mut cx = DecodeCx::new(context);
-    let mut slot = brina_proto::brina::field::Filling::Empty;
+    let mut slot = brina_proto::sheer::field::Filling::Empty;
     read_fields::<1, _, _>(
       &mut Reader::new(bytes),
       &mut cx,
@@ -993,20 +993,20 @@ mod full_table_repeats {
       |_, record| record.list::<SetMarker<U64Varint>, U64Varint, _, _>(&IDS, &mut slot),
     )?;
     Ok(
-      brina_proto::brina::field::close_container::<S, u64, _>(slot, 0, &mut cx)?
+      brina_proto::sheer::field::close_container::<S, u64, _>(slot, 0, &mut cx)?
         .expect("stream produced a set"),
     )
   }
 
   fn read_map_stream<M>(bytes: &[u8], context: &Context) -> Result<M, DecodeError>
   where
-    M: Encodable<Brina>
-      + for<'de> Decode<'de, Brina, MapMarker<U64Varint, U64Varint>>
-      + for<'de> Grow<'de, Brina, (u64, u64)>,
+    M: Encodable<Sheer>
+      + for<'de> Decode<'de, Sheer, MapMarker<U64Varint, U64Varint>>
+      + for<'de> Grow<'de, Sheer, (u64, u64)>,
   {
     const IDS: StreamIds = StreamIds::map(2);
     let mut cx = DecodeCx::new(context);
-    let mut slot = brina_proto::brina::field::Filling::Empty;
+    let mut slot = brina_proto::sheer::field::Filling::Empty;
     read_fields::<1, _, _>(
       &mut Reader::new(bytes),
       &mut cx,
@@ -1021,7 +1021,7 @@ mod full_table_repeats {
       },
     )?;
     Ok(
-      brina_proto::brina::field::close_container::<M, (u64, u64), _>(slot, 0, &mut cx)?
+      brina_proto::sheer::field::close_container::<M, (u64, u64), _>(slot, 0, &mut cx)?
         .expect("stream produced a map"),
     )
   }
@@ -1050,9 +1050,9 @@ mod full_table_repeats {
     len: impl Fn(&S) -> usize,
     has: impl Fn(&S, u64) -> bool,
   ) where
-    S: Encodable<Brina>
-      + for<'de> Decode<'de, Brina, SetMarker<U64Varint>>
-      + for<'de> Grow<'de, Brina, u64>,
+    S: Encodable<Sheer>
+      + for<'de> Decode<'de, Sheer, SetMarker<U64Varint>>
+      + for<'de> Grow<'de, Sheer, u64>,
   {
     let first_limit = least_limit(|m| read_set_stream::<S>(SET_THREE, &allowing_repeats(m)));
     let (base, (first_times, first_bytes)) =
@@ -1093,13 +1093,13 @@ mod full_table_repeats {
     // record and never grows the target table in `unite_sets`.
     let packed_zero = written::<SetMarker<U64Varint>, _>(&vec![0_u64]);
     let more_limit = least_limit(|m| {
-      <S as Decode<'_, Brina, SetMarker<U64Varint>>>::decode(
+      <S as Decode<'_, Sheer, SetMarker<U64Varint>>>::decode(
         &mut Reader::new(&packed_zero),
         &mut DecodeCx::new(&allowing_repeats(m)),
       )
     });
     let (_, (more_times, more_bytes)) = counted(|| {
-      <S as Decode<'_, Brina, SetMarker<U64Varint>>>::decode(
+      <S as Decode<'_, Sheer, SetMarker<U64Varint>>>::decode(
         &mut Reader::new(&packed_zero),
         &mut DecodeCx::new(&allowing_repeats(more_limit)),
       )
@@ -1108,7 +1108,7 @@ mod full_table_repeats {
     let ctx = allowing_repeats(more_limit);
     let (merged, merge_alloc) = counted(|| {
       let _guard = RefuseAfterGuard::arm(more_times);
-      <S as Decode<'_, Brina, SetMarker<U64Varint>>>::merge(
+      <S as Decode<'_, Sheer, SetMarker<U64Varint>>>::merge(
         set,
         &mut Reader::new(&packed_zero),
         &mut DecodeCx::new(&ctx),
@@ -1125,9 +1125,9 @@ mod full_table_repeats {
     len: impl Fn(&M) -> usize,
     get: impl Fn(&M, u64) -> Option<u64>,
   ) where
-    M: Encodable<Brina>
-      + for<'de> Decode<'de, Brina, MapMarker<U64Varint, U64Varint>>
-      + for<'de> Grow<'de, Brina, (u64, u64)>,
+    M: Encodable<Sheer>
+      + for<'de> Decode<'de, Sheer, MapMarker<U64Varint, U64Varint>>
+      + for<'de> Grow<'de, Sheer, (u64, u64)>,
   {
     let first_limit = least_limit(|m| read_map_stream::<M>(MAP_THREE, &allowing_repeats(m)));
     let (base, (first_times, first_bytes)) =
@@ -1169,13 +1169,13 @@ mod full_table_repeats {
     // the target table in `unite_maps`.
     let packed_zero_77 = written::<MapMarker<U64Varint, U64Varint>, _>(&vec![(0_u64, 77_u64)]);
     let more_limit = least_limit(|m| {
-      <M as Decode<'_, Brina, MapMarker<U64Varint, U64Varint>>>::decode(
+      <M as Decode<'_, Sheer, MapMarker<U64Varint, U64Varint>>>::decode(
         &mut Reader::new(&packed_zero_77),
         &mut DecodeCx::new(&allowing_repeats(m)),
       )
     });
     let (_, (more_times, more_bytes)) = counted(|| {
-      <M as Decode<'_, Brina, MapMarker<U64Varint, U64Varint>>>::decode(
+      <M as Decode<'_, Sheer, MapMarker<U64Varint, U64Varint>>>::decode(
         &mut Reader::new(&packed_zero_77),
         &mut DecodeCx::new(&allowing_repeats(more_limit)),
       )
@@ -1184,7 +1184,7 @@ mod full_table_repeats {
     let ctx = allowing_repeats(more_limit);
     let (merged, merge_alloc) = counted(|| {
       let _guard = RefuseAfterGuard::arm(more_times);
-      <M as Decode<'_, Brina, MapMarker<U64Varint, U64Varint>>>::merge(
+      <M as Decode<'_, Sheer, MapMarker<U64Varint, U64Varint>>>::merge(
         map,
         &mut Reader::new(&packed_zero_77),
         &mut DecodeCx::new(&ctx),
@@ -1377,14 +1377,14 @@ fn completing_a_map() {
 struct Text(&'static [u8]);
 
 impl Body for Text {
-  fn body_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+  fn body_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
     self.0.len()
   }
 
   fn encode_body(
     &self,
     out: &mut Out<'_>,
-    _: &mut WriteCx<'_, Brina>,
+    _: &mut WriteCx<'_, Sheer>,
   ) -> Result<(), brina_proto::error::EncodeError> {
     out.put(self.0)
   }
@@ -1394,7 +1394,7 @@ impl Body for Text {
 fn a_message_in_a_vector_is_one_allocation() {
   let context = Context::default();
   let message = Text(&[0x12, 0x02, b'h', b'i']);
-  let (bytes, (times, _)) = counted(|| brina_proto::brina::to_vec(&message, &context));
+  let (bytes, (times, _)) = counted(|| brina_proto::sheer::to_vec(&message, &context));
   assert_eq!((bytes.unwrap().as_slice(), times), (message.0, 1));
 }
 
@@ -1487,7 +1487,7 @@ fn numbers_to_vec_and_narrow_refusals() {
   let packed_wire = [0x0d, 0x03, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0];
   let ctx = Context::default();
   let packed =
-    <Numbers<'_, u32> as Decode<'_, Brina, ListMarker<ScalarMarker<u32, Fixed32>>>>::decode(
+    <Numbers<'_, u32> as Decode<'_, Sheer, ListMarker<ScalarMarker<u32, Fixed32>>>>::decode(
       &mut Reader::new(&packed_wire),
       &mut DecodeCx::new(&ctx),
     )
@@ -1626,12 +1626,12 @@ impl brina_proto::selector::Place for Tag2Place {
 #[test]
 fn shared_slices_stream_682_texts_linear_allocations() {
   use brina_proto::{
-    brina::{
+    codec::{Grow, Whole},
+    marker::ListMarker,
+    sheer::{
       field::{Filling, close_container, list_form, read_fields},
       stream::{StreamIds, list_len, write_list},
     },
-    codec::{Grow, Whole},
-    marker::ListMarker,
   };
 
   const COUNT: usize = 682;
@@ -1652,7 +1652,7 @@ fn shared_slices_stream_682_texts_linear_allocations() {
 
   fn run_stream<C>(wire: &[u8], ids: &StreamIds, context: &Context) -> Result<C, DecodeError>
   where
-    C: for<'de> Decode<'de, Brina, ListMarker<StringMarker>> + for<'a> Grow<'a, Brina, String>,
+    C: for<'de> Decode<'de, Sheer, ListMarker<StringMarker>> + for<'a> Grow<'a, Sheer, String>,
   {
     let mut cx = DecodeCx::new(context);
     let mut slot = Filling::Empty;
@@ -1747,19 +1747,19 @@ fn shared_slices_stream_682_texts_linear_allocations() {
 #[test]
 fn stream_100k_into_box_slice_and_bytes_under_default_limits() {
   use brina_proto::{
-    brina::{
+    codec::Whole,
+    sheer::{
       field::{Filling, close_container, list_form, read_fields},
       stream::{StreamIds, list_len, write_list},
     },
-    codec::Whole,
   };
 
   const COUNT: usize = if cfg!(miri) { 1_000 } else { 100_000 };
   let ctx = Context::default();
 
   // 100,000 `u32` streamed into `Box<[u32]>`.
-  type U32Single = <u32 as Encodable<Brina>>::Single;
-  type U32List = <Vec<u32> as Encodable<Brina>>::Single;
+  type U32Single = <u32 as Encodable<Sheer>>::Single;
+  type U32List = <Vec<u32> as Encodable<Sheer>>::Single;
   let u32_ids = StreamIds::list::<U32Single>(2);
   let numbers: Vec<u32> = (0..COUNT as u32).collect();
   let u32_wire = {
@@ -1794,8 +1794,8 @@ fn stream_100k_into_box_slice_and_bytes_under_default_limits() {
   #[cfg(feature = "bytes_1")]
   {
     use brina_proto::marker::ListMarker;
-    type U8Single = <u8 as Encodable<Brina>>::Single;
-    type U8List = ListMarker<<u8 as Encodable<Brina>>::Element>;
+    type U8Single = <u8 as Encodable<Sheer>>::Single;
+    type U8List = ListMarker<<u8 as Encodable<Sheer>>::Element>;
     let u8_ids = StreamIds::list::<U8Single>(2);
     let octets: Vec<u8> = (0..COUNT).map(|i| (i & 0xff) as u8).collect();
     let u8_wire = {

@@ -11,8 +11,13 @@
 use std::collections::BTreeMap;
 
 use brina_proto::{
-  brina::{
-    Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, Whole,
+  context::DecodeCx,
+  error::{CompleteError, DecodeError, KeepError},
+  limits::Budget,
+  narrow::{complete_field, keep_field},
+  shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
+  sheer::{
+    DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, Sheer, SingleOf, ValueOf, Whole,
     WriteFields,
     field::{
       Filling, Form, Head, close_container, close_list_partial_ref, close_list_ref,
@@ -22,11 +27,6 @@ use brina_proto::{
     },
     stream::StreamIds,
   },
-  context::DecodeCx,
-  error::{CompleteError, DecodeError, KeepError},
-  limits::Budget,
-  narrow::{complete_field, keep_field},
-  shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
 };
 use packvec::Utf8Bytes;
 
@@ -457,7 +457,7 @@ impl Thread {
   fn __read(
     old: Option<Self>,
     r: &mut Reader<'_>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut id = None;
@@ -540,14 +540,14 @@ impl Thread {
 }
 
 impl<'de> DecodeBody<'de> for Thread {
-  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     Self::__read(None, r, cx)
   }
 
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::__read(Some(self), r, cx)
   }
@@ -559,7 +559,7 @@ impl PartialThread {
     old: Option<Self>,
     r: &mut Reader<'_>,
     sel: &ThreadSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut id = None;
@@ -587,7 +587,7 @@ impl PartialThread {
       maybe = Filling::from_option(old_maybe);
       by_nick = Filling::from_option(old_by_nick);
     }
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -646,7 +646,7 @@ impl<'de> PartialDecodeBody<'de, ThreadSelector> for PartialThread {
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &ThreadSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::__read(None, r, sel, cx)
   }
@@ -655,14 +655,14 @@ impl<'de> PartialDecodeBody<'de, ThreadSelector> for PartialThread {
     self,
     r: &mut Reader<'de>,
     sel: &ThreadSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::__read(Some(self), r, sel, cx)
   }
 }
 
 impl<'a> DecodeBody<'a> for ThreadRef<'a> {
-  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut id = None;
     let mut owner = None;
@@ -718,7 +718,7 @@ impl<'a> PartialDecodeBody<'a, ThreadSelector> for PartialThreadRef<'a> {
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &ThreadSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut part = Self {
@@ -736,7 +736,7 @@ impl<'a> PartialDecodeBody<'a, ThreadSelector> for PartialThreadRef<'a> {
     let mut by_name = Filling::Empty;
     let mut maybe = Filling::Empty;
     let mut by_nick = Filling::Empty;
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -782,13 +782,13 @@ impl<'a> PartialDecodeBody<'a, ThreadSelector> for PartialThreadRef<'a> {
   }
 }
 
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   message [] Thread;
   shapes [] 'a Thread = PartialThread, ThreadRef<'a>, PartialThreadRef<'a>;
 }
 
-impl IntoOwnedShape<Brina, Thread> for ThreadRef<'_> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<Thread, DecodeError> {
+impl IntoOwnedShape<Sheer, Thread> for ThreadRef<'_> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<Thread, DecodeError> {
     Ok(Thread {
       id: IntoOwnedShape::to_owned_shape(&self.id, cx)?,
       owner: IntoOwnedShape::to_owned_shape(&self.owner, cx)?,
@@ -801,8 +801,8 @@ impl IntoOwnedShape<Brina, Thread> for ThreadRef<'_> {
   }
 }
 
-impl IntoOwnedShape<Brina, PartialThread> for PartialThreadRef<'_> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<PartialThread, DecodeError> {
+impl IntoOwnedShape<Sheer, PartialThread> for PartialThreadRef<'_> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<PartialThread, DecodeError> {
     Ok(PartialThread {
       id: IntoOwnedShape::to_owned_shape(&self.id, cx)?,
       owner: IntoOwnedShape::to_owned_shape(&self.owner, cx)?,

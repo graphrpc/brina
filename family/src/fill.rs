@@ -6,16 +6,16 @@ use core::fmt;
 
 use brina_proto::{
   alloc::{Allocator, DefaultIn, Global},
-  brina::{
-    Brina, Context, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf,
-    Whole, WriteFields,
-    field::{Form, Head, finish_field, finish_field_ref, null_element, read_fields},
-  },
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
   narrow::{complete_field, keep_field},
   shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
+  sheer::{
+    Context, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, Sheer, SingleOf, ValueOf,
+    Whole, WriteFields,
+    field::{Form, Head, finish_field, finish_field_ref, null_element, read_fields},
+  },
 };
 use packvec::Utf8Bytes;
 
@@ -302,7 +302,7 @@ impl<A: Allocator + Clone> Fill<A> {
   fn __read(
     old: Option<Self>,
     r: &mut Reader<'_>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut price = None;
@@ -339,7 +339,7 @@ impl<A: Allocator + Clone> Fill<A> {
 impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for Fill<A> {
   fn decode_body(
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::__read(None, r, cx)
   }
@@ -347,7 +347,7 @@ impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for Fill<A> {
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::__read(Some(self), r, cx)
   }
@@ -357,7 +357,7 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, FillSelector, A> for Part
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &FillSelector,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self {
       price: None,
@@ -371,9 +371,9 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, FillSelector, A> for Part
     mut self,
     r: &mut Reader<'de>,
     sel: &FillSelector,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -397,7 +397,7 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, FillSelector, A> for Part
 impl<'a, A: Allocator + Clone + 'a> DecodeBody<'a, A> for FillRef<'a, A> {
   const SINGLE_BODY: bool = true;
 
-  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut price = None;
     let mut note = None;
@@ -429,7 +429,7 @@ impl<'a, A: Allocator + Clone + 'a> PartialDecodeBody<'a, FillSelector, A>
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &FillSelector,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let mut part = Self {
       price: None,
@@ -437,7 +437,7 @@ impl<'a, A: Allocator + Clone + 'a> PartialDecodeBody<'a, FillSelector, A>
       tag: None,
       __meta: Meta::new(),
     };
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -456,7 +456,7 @@ impl<'a, A: Allocator + Clone + 'a> PartialDecodeBody<'a, FillSelector, A>
   }
 }
 
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   message [A: Allocator] Fill<A>;
   shapes [A: Allocator + Clone] in A: 'a
     Fill<A> = PartialFill<A>, FillRef<'a, A>, PartialFillRef<'a, A>;
@@ -469,9 +469,9 @@ impl<A: Allocator + Clone> Fill<A> {
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::brina::decode_in`].
+  /// Those of [`brina_proto::sheer::decode_in`].
   pub fn decode_in(input: &[u8], context: &Context, alloc: A) -> Result<Self, DecodeError> {
-    brina_proto::brina::decode_in(input, context, alloc)
+    brina_proto::sheer::decode_in(input, context, alloc)
   }
 }
 
@@ -483,14 +483,14 @@ where
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::brina::decode`].
+  /// Those of [`brina_proto::sheer::decode`].
   pub fn decode(input: &[u8], context: &Context) -> Result<Self, DecodeError> {
     Self::decode_in(input, context, Global)
   }
 }
 
-impl<A: Allocator, B: Allocator + Clone> IntoOwnedShape<Brina, Fill<B>, B> for FillRef<'_, A> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, B>) -> Result<Fill<B>, DecodeError> {
+impl<A: Allocator, B: Allocator + Clone> IntoOwnedShape<Sheer, Fill<B>, B> for FillRef<'_, A> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer, B>) -> Result<Fill<B>, DecodeError> {
     Ok(Fill {
       price: IntoOwnedShape::to_owned_shape(&self.price, cx)?,
       note: IntoOwnedShape::to_owned_shape(&self.note, cx)?,
@@ -499,10 +499,10 @@ impl<A: Allocator, B: Allocator + Clone> IntoOwnedShape<Brina, Fill<B>, B> for F
   }
 }
 
-impl<A: Allocator, B: Allocator + Clone> IntoOwnedShape<Brina, PartialFill<B>, B>
+impl<A: Allocator, B: Allocator + Clone> IntoOwnedShape<Sheer, PartialFill<B>, B>
   for PartialFillRef<'_, A>
 {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, B>) -> Result<PartialFill<B>, DecodeError> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer, B>) -> Result<PartialFill<B>, DecodeError> {
     Ok(PartialFill {
       price: IntoOwnedShape::to_owned_shape(&self.price, cx)?,
       note: IntoOwnedShape::to_owned_shape(&self.note, cx)?,

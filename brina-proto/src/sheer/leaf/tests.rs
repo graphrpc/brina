@@ -20,10 +20,6 @@ use packvec::typenum::U8 as Word;
 use packvec::{Bytes, BytesMut, Utf8Bytes, Utf8BytesMut, Utf8BytesN, Utf8Vec};
 
 use crate::{
-  brina::{
-    Brina, Context, Reader,
-    encoding::{Fixed8, Fixed16, Fixed32, Fixed64, Fixed128, Fixed256, Varint},
-  },
   codec::{Decode, Encode},
   context::DecodeCx,
   enumeration::Enum,
@@ -31,16 +27,20 @@ use crate::{
   marker::{BytesMarker, Leaf, ListMarker, NullMarker, ScalarMarker, StringMarker},
   numbers::Numbers,
   shape::{Encodable, IntoOwnedShape, Shape},
+  sheer::{
+    Context, Reader, Sheer,
+    encoding::{Fixed8, Fixed16, Fixed32, Fixed64, Fixed128, Fixed256, Varint},
+  },
   testing::{Single, borrow, read, read_within, refused, same, written, written_part},
 };
 
-type Element<T> = <T as Encodable<Brina>>::Element;
+type Element<T> = <T as Encodable<Sheer>>::Element;
 
 /// Every row behind an identifier and in a packed list.
 #[track_caller]
 fn limits<T>(value: T, single: &[u8], element: &[u8])
 where
-  T: Shape<Brina> + PartialEq + Debug + Copy + 'static,
+  T: Shape<Sheer> + PartialEq + Debug + Copy + 'static,
 {
   same(value, single);
   assert_eq!(written::<Element<T>, T>(&value), element);
@@ -157,8 +157,8 @@ fn more_encodings() {
   #[track_caller]
   fn each<M, T>(value: T, bytes: &[u8])
   where
-    M: for<'a> Leaf<Brina, Ref<'a> = T> + 'static,
-    T: Encode<Brina, M> + for<'de> Decode<'de, Brina, M> + PartialEq + Debug + Copy,
+    M: for<'a> Leaf<Sheer, Ref<'a> = T> + 'static,
+    T: Encode<Sheer, M> + for<'de> Decode<'de, Sheer, M> + PartialEq + Debug + Copy,
   {
     assert_eq!(written::<M, T>(&value), bytes);
     assert_eq!(read::<M, T>(bytes), Ok(value));
@@ -219,7 +219,7 @@ fn a_non_zero_is_its_integer() {
 #[track_caller]
 fn list<T>(value: Vec<T>, bytes: &[u8])
 where
-  T: Shape<Brina> + PartialEq + Debug + Clone + 'static,
+  T: Shape<Sheer> + PartialEq + Debug + Clone + 'static,
 {
   same::<Vec<T>>(value, bytes);
   for end in 0..bytes.len() {
@@ -486,7 +486,7 @@ impl Enum for Color {
       .find(|value| value.number() == number)
   }
 }
-crate::enum_leaf!(Color: Brina);
+crate::enum_leaf!(Color: Sheer);
 
 /// A closed enum with numbers that have a sign.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -518,7 +518,7 @@ impl Enum for Level {
       .find(|value| value.number() == number)
   }
 }
-crate::enum_leaf!(Level: Brina);
+crate::enum_leaf!(Level: Sheer);
 
 /// Three open enums, which differ in the type of their numbers.
 macro_rules! open_enum {
@@ -551,7 +551,7 @@ macro_rules! open_enum {
         })
       }
     }
-    crate::enum_leaf!($name: Brina);
+    crate::enum_leaf!($name: Sheer);
   };
 }
 open_enum!(Code: u32);
@@ -620,7 +620,7 @@ impl Enum for Format {
     }
   }
 }
-crate::enum_leaf!(Format: Brina);
+crate::enum_leaf!(Format: Sheer);
 
 /// An enum with a variant named `Raw` compiles under `enum_leaf!` and round-trips.
 #[test]
@@ -659,14 +659,14 @@ fn a_bool_in_a_list_is_0_or_1() {
 #[test]
 fn packvec_lists_under_list_marker() {
   use crate::{
-    brina::{
-      field::{At, list_form, read_fields},
-      stream::{StreamIds, list_len, write_list},
-    },
     codec::{EachRef, PartialDecode, Whole},
     context::{Common, DuplicateFieldPolicy},
     limits::{Budget, Limits},
     shape::{Complete, Keep},
+    sheer::{
+      field::{At, list_form, read_fields},
+      stream::{StreamIds, list_len, write_list},
+    },
     testing::both_ways,
   };
   use packvec::DefaultSize;
@@ -730,12 +730,12 @@ fn packvec_lists_under_list_marker() {
   let context = Context::default();
   let merged = {
     let cx = &mut DecodeCx::new(&context);
-    let first = <packvec::Vec<u32, DefaultSize> as Decode<'_, Brina, FixedU32>>::decode(
+    let first = <packvec::Vec<u32, DefaultSize> as Decode<'_, Sheer, FixedU32>>::decode(
       &mut Reader::new(&fixed_bytes),
       cx,
     )
     .unwrap();
-    <packvec::Vec<u32, DefaultSize> as Decode<'_, Brina, FixedU32>>::merge(
+    <packvec::Vec<u32, DefaultSize> as Decode<'_, Sheer, FixedU32>>::merge(
       first,
       &mut Reader::new(&fixed_bytes),
       cx,
@@ -745,7 +745,7 @@ fn packvec_lists_under_list_marker() {
   assert_eq!(merged.as_slice(), [1, 300, 7, 1, 300, 7]);
   let shared_err = {
     let cx = &mut DecodeCx::new(&context);
-    <packvec::Vec<u32, DefaultSize> as Decode<'_, Brina, FixedU32>>::merge(
+    <packvec::Vec<u32, DefaultSize> as Decode<'_, Sheer, FixedU32>>::merge(
       pv.clone(),
       &mut Reader::new(&fixed_bytes),
       cx,
@@ -762,13 +762,13 @@ fn packvec_lists_under_list_marker() {
   let partial_merged = {
     let cx = &mut DecodeCx::new(&context);
     let first =
-      <packvec::Vec<u32, DefaultSize> as PartialDecode<'_, Brina, FixedU32>>::partial_decode(
+      <packvec::Vec<u32, DefaultSize> as PartialDecode<'_, Sheer, FixedU32>>::partial_decode(
         &mut Reader::new(&fixed_bytes),
         &(),
         cx,
       )
       .unwrap();
-    <packvec::Vec<u32, DefaultSize> as PartialDecode<'_, Brina, FixedU32>>::partial_merge(
+    <packvec::Vec<u32, DefaultSize> as PartialDecode<'_, Sheer, FixedU32>>::partial_merge(
       first,
       &mut Reader::new(&fixed_bytes),
       &(),
@@ -796,7 +796,7 @@ fn packvec_lists_under_list_marker() {
     .with_common(Common::default().with_duplicates(DuplicateFieldPolicy::ProtobufMerge));
   let twice = [streamed.as_slice(), streamed.as_slice()].concat();
   let mut cx = DecodeCx::new(&merging);
-  let mut slot = crate::brina::field::Filling::Empty;
+  let mut slot = crate::sheer::field::Filling::Empty;
   read_fields::<1, _, _>(
     &mut Reader::new(&twice),
     &mut cx,
@@ -809,14 +809,14 @@ fn packvec_lists_under_list_marker() {
       record.container(
         &ids,
         &mut slot,
-        <packvec::Vec<u32, DefaultSize> as Decode<'_, Brina, FixedU32>>::decode,
-        <u32 as Decode<'_, Brina, Single<u32>>>::decode,
-        <u32 as Decode<'_, Brina, Single<u32>>>::null,
+        <packvec::Vec<u32, DefaultSize> as Decode<'_, Sheer, FixedU32>>::decode,
+        <u32 as Decode<'_, Sheer, Single<u32>>>::decode,
+        <u32 as Decode<'_, Sheer, Single<u32>>>::null,
       )
     },
   )
   .unwrap();
-  let closed = crate::brina::field::close_container::<packvec::Vec<u32, DefaultSize>, u32, _>(
+  let closed = crate::sheer::field::close_container::<packvec::Vec<u32, DefaultSize>, u32, _>(
     slot, 0, &mut cx,
   )
   .unwrap()
@@ -848,12 +848,12 @@ fn bytes_crate_as_bytes_and_list() {
   use bytes_1::Bytes as ByteBuf;
 
   use crate::{
-    brina::{
+    codec::{EachRef, PartialDecode, Whole},
+    context::{Common, DuplicateFieldPolicy},
+    sheer::{
       field::{At, list_form, read_fields},
       stream::{StreamIds, list_len, write_list},
     },
-    codec::{EachRef, PartialDecode, Whole},
-    context::{Common, DuplicateFieldPolicy},
     testing::both_ways,
   };
 
@@ -890,20 +890,20 @@ fn bytes_crate_as_bytes_and_list() {
   let context = Context::default();
   let cx = &mut DecodeCx::new(&context);
   // Merging onto a static `Bytes` does not abort or rely on uniqueness.
-  let merged = <ByteBuf as Decode<'_, Brina, FixedU8>>::merge(
+  let merged = <ByteBuf as Decode<'_, Sheer, FixedU8>>::merge(
     sample.clone(),
     &mut Reader::new(&list_bytes),
     cx,
   )
   .unwrap();
   assert_eq!(merged.as_ref(), [1, 2, 3, 1, 2, 3].as_slice());
-  let partial = <ByteBuf as PartialDecode<'_, Brina, FixedU8>>::partial_decode(
+  let partial = <ByteBuf as PartialDecode<'_, Sheer, FixedU8>>::partial_decode(
     &mut Reader::new(&list_bytes),
     &(),
     cx,
   )
   .unwrap();
-  let partial = <ByteBuf as PartialDecode<'_, Brina, FixedU8>>::partial_merge(
+  let partial = <ByteBuf as PartialDecode<'_, Sheer, FixedU8>>::partial_merge(
     partial,
     &mut Reader::new(&list_bytes),
     &(),
@@ -930,7 +930,7 @@ fn bytes_crate_as_bytes_and_list() {
     .with_common(Common::default().with_duplicates(DuplicateFieldPolicy::ProtobufMerge));
   let twice = [streamed.as_slice(), streamed.as_slice()].concat();
   let mut stream_cx = DecodeCx::new(&merging);
-  let mut slot = crate::brina::field::Filling::Empty;
+  let mut slot = crate::sheer::field::Filling::Empty;
   read_fields::<1, _, _>(
     &mut Reader::new(&twice),
     &mut stream_cx,
@@ -943,14 +943,14 @@ fn bytes_crate_as_bytes_and_list() {
       record.container(
         &ids,
         &mut slot,
-        <ByteBuf as Decode<'_, Brina, FixedU8>>::decode,
-        <u8 as Decode<'_, Brina, Single<u8>>>::decode,
-        <u8 as Decode<'_, Brina, Single<u8>>>::null,
+        <ByteBuf as Decode<'_, Sheer, FixedU8>>::decode,
+        <u8 as Decode<'_, Sheer, Single<u8>>>::decode,
+        <u8 as Decode<'_, Sheer, Single<u8>>>::null,
       )
     },
   )
   .unwrap();
-  let closed = crate::brina::field::close_container::<ByteBuf, u8, _>(slot, 0, &mut stream_cx)
+  let closed = crate::sheer::field::close_container::<ByteBuf, u8, _>(slot, 0, &mut stream_cx)
     .unwrap()
     .unwrap();
   assert_eq!(closed.as_ref(), [1, 2, 3, 1, 2, 3].as_slice());
@@ -1039,7 +1039,7 @@ fn cower_texts_and_bytes() {
 fn half_floats() {
   use half_2::f16;
 
-  use crate::brina::encoding::{Fixed16, Varint};
+  use crate::sheer::encoding::{Fixed16, Varint};
 
   // Singular encoding: varint of the 16 IEEE 754 bits.
   same(f16::from_f32(0.0), &[0x00]);
@@ -1090,7 +1090,7 @@ fn uuids() {
 
   use uuid_1::Uuid;
 
-  use crate::brina::{encoding::Fixed128, field::Head};
+  use crate::sheer::{encoding::Fixed128, field::Head};
 
   const RAW: [u8; 16] = [
     0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff,

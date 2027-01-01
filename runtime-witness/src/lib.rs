@@ -5,8 +5,8 @@
 mod tests {
   use brina_family::user::{PartialUserRef, User, UserIndex, UserRef, UserSelector};
   use brina_proto::{
-    brina::{self, Context},
     error::EncodeError,
+    sheer::{self, Context},
   };
   use compio::{
     buf::BufResult,
@@ -98,9 +98,9 @@ mod tests {
     server.await.unwrap().unwrap();
     assert_eq!(bytes, b"\x08\xac\x02\x12\x03Ada\x1a\x03bee\x20\x01");
     let context = Context::default();
-    let loan: UserRef<'_> = brina::decode(&bytes, &context).unwrap();
+    let loan: UserRef<'_> = sheer::decode(&bytes, &context).unwrap();
     let selector = UserSelector::of(&[UserIndex::Name]);
-    let part: PartialUserRef<'_> = brina::partial_decode(&bytes, &selector, &context).unwrap();
+    let part: PartialUserRef<'_> = sheer::partial_decode(&bytes, &selector, &context).unwrap();
     compio::time::sleep(Duration::from_millis(1)).await;
     assert_eq!(loan.name(), "Ada");
     assert_eq!(

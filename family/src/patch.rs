@@ -12,8 +12,14 @@ use core::fmt;
 
 use brina_proto::{
   alloc::{Allocator, DefaultIn, Global},
-  brina::{
-    Brina, Context, DecodeBody, Key, Meta, NULL, PartialDecodeBody, Pass, Reader, SingleOf,
+  context::DecodeCx,
+  error::{CompleteError, DecodeError, KeepError},
+  limits::Budget,
+  narrow::{complete_field, complete_presence, into_partial_presence, keep_field, keep_presence},
+  numbers::Numbers,
+  shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
+  sheer::{
+    Context, DecodeBody, Key, Meta, NULL, PartialDecodeBody, Pass, Reader, Sheer, SingleOf,
     ValueOf, Whole, WriteFields,
     field::{
       Filling, Form, Head, close_presence_container, close_presence_list_partial_ref,
@@ -22,12 +28,6 @@ use brina_proto::{
     },
     stream::StreamIds,
   },
-  context::DecodeCx,
-  error::{CompleteError, DecodeError, KeepError},
-  limits::Budget,
-  narrow::{complete_field, complete_presence, into_partial_presence, keep_field, keep_presence},
-  numbers::Numbers,
-  shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
 };
 use packvec::Utf8Bytes;
 use vitrina::Presence;
@@ -429,10 +429,10 @@ impl<A: Allocator + Clone> Patch<A> {
   ///
   /// # Errors
   ///
-  /// As for [`brina_proto::brina::decode_in`].
+  /// As for [`brina_proto::sheer::decode_in`].
   #[inline]
   pub fn decode_in(input: &[u8], context: &Context, alloc: A) -> Result<Self, DecodeError> {
-    brina_proto::brina::decode_in(input, context, alloc)
+    brina_proto::sheer::decode_in(input, context, alloc)
   }
 
   /// `old` is what an earlier body of the message gave.
@@ -440,7 +440,7 @@ impl<A: Allocator + Clone> Patch<A> {
   fn __read(
     old: Option<Self>,
     r: &mut Reader<'_>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut count = Presence::Absent;
@@ -496,7 +496,7 @@ where
   ///
   /// # Errors
   ///
-  /// As for [`brina_proto::brina::decode`].
+  /// As for [`brina_proto::sheer::decode`].
   #[inline]
   pub fn decode(input: &[u8], context: &Context) -> Result<Self, DecodeError> {
     Self::decode_in(input, context, Global)
@@ -506,7 +506,7 @@ where
 impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for Patch<A> {
   fn decode_body(
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::__read(None, r, cx)
   }
@@ -514,7 +514,7 @@ impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for Patch<A> {
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::__read(Some(self), r, cx)
   }
@@ -524,7 +524,7 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, PatchSelector, A> for Par
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &PatchSelector,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self {
       count: Presence::Absent,
@@ -540,11 +540,11 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, PatchSelector, A> for Par
     mut self,
     r: &mut Reader<'de>,
     sel: &PatchSelector,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut marks = Filling::from_presence(core::mem::take(&mut self.marks));
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -576,7 +576,7 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, PatchSelector, A> for Par
 }
 
 impl<'a, A: Allocator + Clone + 'a> DecodeBody<'a, A> for PatchRef<'a, A> {
-  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut count = Presence::Absent;
     let mut bio = Presence::Absent;
@@ -615,7 +615,7 @@ impl<'a, A: Allocator + Clone + 'a> PartialDecodeBody<'a, PatchSelector, A>
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &PatchSelector,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut part = Self {
@@ -627,7 +627,7 @@ impl<'a, A: Allocator + Clone + 'a> PartialDecodeBody<'a, PatchSelector, A>
       __meta: Meta::new(),
     };
     let mut marks = Presence::Absent;
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -658,16 +658,16 @@ impl<'a, A: Allocator + Clone + 'a> PartialDecodeBody<'a, PatchSelector, A>
   }
 }
 
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   message [A: Allocator + Clone] Patch<A>;
   shapes [A: Allocator + Clone] in A: 'a
     Patch<A> = PartialPatch<A>, PatchRef<'a, A>, PartialPatchRef<'a, A>;
 }
 
-impl<A: Allocator + Clone, B: Allocator + Clone> IntoOwnedShape<Brina, Patch<B>, B>
+impl<A: Allocator + Clone, B: Allocator + Clone> IntoOwnedShape<Sheer, Patch<B>, B>
   for PatchRef<'_, A>
 {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, B>) -> Result<Patch<B>, DecodeError> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer, B>) -> Result<Patch<B>, DecodeError> {
     Ok(Patch {
       count: self.count,
       bio: match self.bio {
@@ -690,12 +690,12 @@ impl<A: Allocator + Clone, B: Allocator + Clone> IntoOwnedShape<Brina, Patch<B>,
   }
 }
 
-impl<A: Allocator + Clone, B: Allocator + Clone> IntoOwnedShape<Brina, PartialPatch<B>, B>
+impl<A: Allocator + Clone, B: Allocator + Clone> IntoOwnedShape<Sheer, PartialPatch<B>, B>
   for PartialPatchRef<'_, A>
 {
   fn to_owned_shape(
     &self,
-    cx: &mut DecodeCx<'_, Brina, B>,
+    cx: &mut DecodeCx<'_, Sheer, B>,
   ) -> Result<PartialPatch<B>, DecodeError> {
     Ok(PartialPatch {
       count: self.count,

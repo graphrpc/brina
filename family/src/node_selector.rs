@@ -8,8 +8,13 @@ use std::vec::Vec;
 
 use brina_proto::{
   alloc::{Allocator, Global},
-  brina::{
-    Brina, Out, Reader,
+  context::DecodeCx,
+  error::{DecodeError, EncodeError, MergeError},
+  limits::{Budget, Limits},
+  selector::{InPlace, Merge, MergeRef, Part, Selector, TryCloneIn},
+  shape::Message,
+  sheer::{
+    Out, Reader, Sheer,
     selector::{
       ReadSelector, UnknownPart, WireSelector,
       by_type::{
@@ -18,11 +23,6 @@ use brina_proto::{
       },
     },
   },
-  context::DecodeCx,
-  error::{DecodeError, EncodeError, MergeError},
-  limits::{Budget, Limits},
-  selector::{InPlace, Merge, MergeRef, Part, Selector, TryCloneIn},
-  shape::Message,
 };
 
 use crate::numeric::{
@@ -484,7 +484,7 @@ impl<A: Allocator + Clone> NodeSelector<A> {
     id: u32,
     row: Row,
     at: usize,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<&mut Entry, DecodeError> {
     if self.entries.is_none() {
       self.entries = Some(cx.budget().list());
@@ -979,7 +979,7 @@ impl<A: Allocator + Clone> ReadSelector<A> for NodeSelector<A> {
     &mut self,
     r: &mut Reader<'_>,
     unknown: &mut UnknownPart<A>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     read_interface(self, r, unknown, cx)
   }
@@ -1002,7 +1002,7 @@ impl<A: Allocator + Clone> ReadInterface<A> for NodeSelector<A> {
     id: u32,
     r: &mut Reader<'_>,
     unknown: &mut UnknownPart<A>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     let row = match id {
       ALPHA => Row::Alpha(AlphaSelector::ALL),
@@ -1022,7 +1022,7 @@ impl<A: Allocator + Clone> ReadInterface<A> for NodeSelector<A> {
     id: u32,
     all: bool,
     at: usize,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     self.append(
       id,

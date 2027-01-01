@@ -4,13 +4,13 @@ use brina_family::{
   numeric::{Alpha, Beta},
 };
 use brina_proto::{
-  brina::{Brina, Context, Out, Pass, Projection, Reader, Whole, WriteFields, field::Head, to_vec},
   codec::Decode,
   context::{Common, DecodeCx, SizeCx, WriteCx},
   error::{CompleteError, DecodeErrorKind, EncodeError},
   limits::{Budget, Limits},
   marker::UnionMarker,
   shape::{Complete, IntoOwnedShape, Shape},
+  sheer::{Context, Out, Pass, Projection, Reader, Sheer, Whole, WriteFields, field::Head, to_vec},
 };
 use numbered_common::*;
 use packvec::Bytes;
@@ -52,12 +52,12 @@ fn projection_of_everything_does_not_select_unknown_members() {
 #[test]
 fn selected_map_matches_projection_for_unknown_union_member_values() {
   use brina_proto::{
-    brina::{
+    selector::Want,
+    sheer::{
       SingleOf,
       field_encoder::{FieldWriter, Unnamed},
       stream::StreamIds,
     },
-    selector::Want,
   };
   use std::collections::BTreeMap;
 
@@ -133,10 +133,10 @@ fn union_known_members_and_shapes_agree() {
     let selected: PartialMedia = part::<MediaMarker, _>(&bytes, &MediaSelector::ALL, &cx).unwrap();
     assert_eq!(write::<MediaMarker, _>(&selected, &cx).unwrap(), bytes);
     let mut r = Reader::new(&bytes);
-    let lent = <Media as Shape<Brina>>::decode_ref(&mut r, &mut DecodeCx::new(&cx)).unwrap();
+    let lent = <Media as Shape<Sheer>>::decode_ref(&mut r, &mut DecodeCx::new(&cx)).unwrap();
     assert_eq!(write::<MediaMarker, _>(&lent, &cx).unwrap(), bytes);
     let mut r = Reader::new(&bytes);
-    let lent_part = <Media as Shape<Brina>>::decode_partial_ref(
+    let lent_part = <Media as Shape<Sheer>>::decode_partial_ref(
       &mut r,
       &MediaSelector::ALL,
       &mut DecodeCx::new(&cx),
@@ -178,10 +178,10 @@ fn unknown_union_capture_projection_and_completion() {
   );
   let mut r = Reader::new(&bytes);
   let borrowed: MediaRef<'_> =
-    <Media as Shape<Brina>>::decode_ref(&mut r, &mut DecodeCx::new(&cx)).unwrap();
+    <Media as Shape<Sheer>>::decode_ref(&mut r, &mut DecodeCx::new(&cx)).unwrap();
   assert!(matches!(borrowed, MediaRef::Unknown(7, [8, 1])));
   let mut r = Reader::new(&bytes);
-  let borrowed: PartialMediaRef<'_> = <Media as Shape<Brina>>::decode_partial_ref(
+  let borrowed: PartialMediaRef<'_> = <Media as Shape<Sheer>>::decode_partial_ref(
     &mut r,
     &MediaSelector::ALL,
     &mut DecodeCx::new(&cx),
@@ -284,8 +284,8 @@ fn capture_of_an_empty_unknown_body_is_distinct() {
 #[test]
 fn duplicated_union_values_replace_under_merge() {
   use brina_proto::{
-    brina::field::{Form, read_fields},
     context::DuplicateFieldPolicy,
+    sheer::field::{Form, read_fields},
   };
   let cx = Context::default()
     .with_common(Common::default().with_duplicates(DuplicateFieldPolicy::ProtobufMerge));
@@ -311,7 +311,7 @@ fn duplicated_union_values_replace_under_merge() {
     input.extend_from_slice(&first);
     input.push(0x32);
     input.extend_from_slice(&second);
-    let classify = |key: brina_proto::brina::Key| {
+    let classify = |key: brina_proto::sheer::Key| {
       (key.identifier() == 0x32).then_some((ParentIndex::Media, Form::Value))
     };
     let mut reader = Reader::new(&input);
@@ -344,7 +344,7 @@ fn duplicated_union_values_replace_under_merge() {
 #[test]
 fn discriminator_refusals_have_distinct_kinds_and_offsets() {
   use brina_family::closed_media::{ClosedMedia, PartialClosedMediaRef};
-  use brina_proto::brina::field::{Form, read_fields};
+  use brina_proto::sheer::field::{Form, read_fields};
   let cx = Context::default();
   for (input, kind, offset) in [
     (&[1_u8, 0][..], DecodeErrorKind::InvalidTag, 1),
@@ -371,7 +371,7 @@ fn discriminator_refusals_have_distinct_kinds_and_offsets() {
     field.extend_from_slice(input);
     let mut reader = Reader::new(&field);
     let mut value: Option<Media> = None;
-    let classify = |key: brina_proto::brina::Key| {
+    let classify = |key: brina_proto::sheer::Key| {
       (key.identifier() == 0x32).then_some((ParentIndex::Media, Form::Value))
     };
     let error = read_fields::<1, _, _>(
@@ -456,7 +456,7 @@ fn union_allocator_refusal_does_not_use_global_heap() {
   let err = heap::without_heap(|| {
     let mut reader = Reader::new(&input);
     let mut context = DecodeCx::new_in(&cx, &denied);
-    <Media<&heap::Arena> as Decode<Brina, UnionMarker<Media<&heap::Arena>>, _>>::decode(
+    <Media<&heap::Arena> as Decode<Sheer, UnionMarker<Media<&heap::Arena>>, _>>::decode(
       &mut reader,
       &mut context,
     )
@@ -471,34 +471,34 @@ impl brina_proto::shape::Selectable for UserUnion {
   type Selector = brina_family::user::UserSelector;
   type Null = brina_proto::shape::Never;
 }
-impl brina_proto::brina::Body for UserUnion {
-  fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
-    1 + brina_proto::brina::Body::body_len(&self.0, cx)
+impl brina_proto::sheer::Body for UserUnion {
+  fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
+    1 + brina_proto::sheer::Body::body_len(&self.0, cx)
   }
-  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     out.varint32(2)?;
-    brina_proto::brina::Body::encode_body(&self.0, out, cx)
+    brina_proto::sheer::Body::encode_body(&self.0, out, cx)
   }
 }
-impl brina_proto::brina::PartialBody<brina_family::user::UserSelector> for UserUnion {
+impl brina_proto::sheer::PartialBody<brina_family::user::UserSelector> for UserUnion {
   fn partial_body_len(
     &self,
     sel: &brina_family::user::UserSelector,
-    cx: &mut SizeCx<'_, Brina>,
+    cx: &mut SizeCx<'_, Sheer>,
   ) -> usize {
-    1 + brina_proto::brina::PartialBody::partial_body_len(&self.0, sel, cx)
+    1 + brina_proto::sheer::PartialBody::partial_body_len(&self.0, sel, cx)
   }
   fn partial_encode_body(
     &self,
     sel: &brina_family::user::UserSelector,
     out: &mut Out<'_>,
-    cx: &mut WriteCx<'_, Brina>,
+    cx: &mut WriteCx<'_, Sheer>,
   ) -> Result<(), EncodeError> {
     out.varint32(2)?;
-    brina_proto::brina::PartialBody::partial_encode_body(&self.0, sel, out, cx)
+    brina_proto::sheer::PartialBody::partial_encode_body(&self.0, sel, out, cx)
   }
 }
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   numbered message [] UserUnion as [] UserUnion, UnionMarker;
 }
 #[test]
@@ -689,8 +689,8 @@ impl Whole for ChoiceContainer {
 impl WriteFields<()> for ChoiceContainer {
   fn write_fields<P: Pass>(&self, _: &(), to: &mut P) -> Result<(), P::Stop> {
     use brina_proto::{
-      brina::{SingleOf, stream::StreamIds},
       selector::Want,
+      sheer::{SingleOf, stream::StreamIds},
     };
     use std::collections::BTreeMap;
     use vitrina::Presence;
@@ -809,11 +809,11 @@ mod allocated_borrowed_union {
   };
   use brina_proto::{
     alloc::{Allocator, Global},
-    brina::{Body, DecodeBody, PartialBody, PartialDecodeBody},
     error::{CompleteError, DecodeError, KeepError},
     limits::Budget,
     selector::{Selector, Want},
     shape::{Complete, IntoOwnedShape, Keep, Never, OwnedShape, Selectable},
+    sheer::{Body, DecodeBody, PartialBody, PartialDecodeBody},
   };
   use packvec::Bytes;
 
@@ -927,18 +927,18 @@ mod allocated_borrowed_union {
   macro_rules! choice_body {
     ([$($g:tt)*] $shape:ty) => {
       impl<$($g)*> Body for $shape {
-        fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+        fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
           let Self::Trade(v) = self;
           1 + v.body_len(cx)
         }
-        fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+        fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
           let Self::Trade(v) = self;
           out.varint32(1)?;
           v.encode_body(out, cx)
         }
       }
       impl<$($g)*, B: Allocator + Clone> PartialBody<ChoiceSelector<B>> for $shape {
-        fn partial_body_len(&self, sel: &ChoiceSelector<B>, cx: &mut SizeCx<'_, Brina>) -> usize {
+        fn partial_body_len(&self, sel: &ChoiceSelector<B>, cx: &mut SizeCx<'_, Sheer>) -> usize {
           let Self::Trade(v) = self;
           1 + match sel.want_trade() {
             Want::All => v.body_len(cx),
@@ -950,7 +950,7 @@ mod allocated_borrowed_union {
           &self,
           sel: &ChoiceSelector<B>,
           out: &mut Out<'_>,
-          cx: &mut WriteCx<'_, Brina>,
+          cx: &mut WriteCx<'_, Sheer>,
         ) -> Result<(), EncodeError> {
           let Self::Trade(v) = self;
           out.varint32(1)?;
@@ -971,7 +971,7 @@ mod allocated_borrowed_union {
   impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for Choice<A> {
     fn decode_body(
       r: &mut Reader<'de>,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       match r.varint32()? {
@@ -987,7 +987,7 @@ mod allocated_borrowed_union {
     fn partial_decode_body(
       r: &mut Reader<'de>,
       sel: &ChoiceSelector<B>,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       match r.varint32()? {
@@ -1006,7 +1006,7 @@ mod allocated_borrowed_union {
   impl<'de, A: Allocator + Clone + 'de> DecodeBody<'de, A> for ChoiceRef<'de, A> {
     fn decode_body(
       r: &mut Reader<'de>,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       match r.varint32()? {
@@ -1022,7 +1022,7 @@ mod allocated_borrowed_union {
     fn partial_decode_body(
       r: &mut Reader<'de>,
       sel: &ChoiceSelector<B>,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       match r.varint32()? {
@@ -1038,24 +1038,24 @@ mod allocated_borrowed_union {
     }
   }
 
-  impl<A: Allocator + Clone> IntoOwnedShape<Brina, Choice<A>, A> for ChoiceRef<'_, A> {
-    fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Choice<A>, DecodeError> {
+  impl<A: Allocator + Clone> IntoOwnedShape<Sheer, Choice<A>, A> for ChoiceRef<'_, A> {
+    fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Choice<A>, DecodeError> {
       let Self::Trade(v) = self;
       Ok(Choice::Trade(v.to_owned_shape(cx)?))
     }
   }
 
-  impl<A: Allocator + Clone> IntoOwnedShape<Brina, PartialChoice<A>, A> for PartialChoiceRef<'_, A> {
+  impl<A: Allocator + Clone> IntoOwnedShape<Sheer, PartialChoice<A>, A> for PartialChoiceRef<'_, A> {
     fn to_owned_shape(
       &self,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<PartialChoice<A>, DecodeError> {
       let Self::Trade(v) = self;
       Ok(PartialChoice::Trade(v.to_owned_shape(cx)?))
     }
   }
 
-  brina_proto::brina_codec! {
+  brina_proto::sheer_codec! {
     numbered message [A: Allocator + Clone,] Choice<A> as [B: Allocator + Clone,] Choice<B>, UnionMarker;
     numbered shapes [A: Allocator + Clone,] borrowed [A: Allocator + Clone,] in A: 'a
       Choice<A> = PartialChoice<A>, ChoiceRef<'a, A>, PartialChoiceRef<'a, A>
@@ -1113,11 +1113,11 @@ mod saved_bookmark_union {
   };
   use brina_proto::{
     alloc::{Allocator, Global},
-    brina::{Body, DecodeBody, PartialBody, PartialDecodeBody},
     error::{CompleteError, DecodeError, KeepError},
     limits::Budget,
     selector::Want,
     shape::{Complete, IntoOwnedShape, Keep, Never, OwnedShape, Selectable, Shape},
+    sheer::{Body, DecodeBody, PartialBody, PartialDecodeBody},
   };
   use packvec::Utf8Bytes;
 
@@ -1139,14 +1139,14 @@ mod saved_bookmark_union {
 
   pub enum SavedRef<'a, A: Allocator = Global>
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
     Bookmark(BookmarkRef<'a, A>),
   }
 
   impl<A: Allocator + Clone> core::fmt::Debug for SavedRef<'_, A>
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
       let Self::Bookmark(v) = self;
@@ -1156,7 +1156,7 @@ mod saved_bookmark_union {
 
   impl<A: Allocator + Clone> Clone for SavedRef<'_, A>
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
     fn clone(&self) -> Self {
       let Self::Bookmark(v) = self;
@@ -1166,14 +1166,14 @@ mod saved_bookmark_union {
 
   pub enum PartialSavedRef<'a, A: Allocator = Global>
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
     Bookmark(PartialBookmarkRef<'a, A>),
   }
 
   impl<A: Allocator + Clone> core::fmt::Debug for PartialSavedRef<'_, A>
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
       let Self::Bookmark(v) = self;
@@ -1183,7 +1183,7 @@ mod saved_bookmark_union {
 
   impl<A: Allocator + Clone> Clone for PartialSavedRef<'_, A>
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
     fn clone(&self) -> Self {
       let Self::Bookmark(v) = self;
@@ -1240,7 +1240,7 @@ mod saved_bookmark_union {
 
   impl<A: Allocator + Clone> Keep<SavedSelector> for PartialSavedRef<'_, A>
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
     fn keep(&mut self, sel: &SavedSelector, budget: &mut Budget) -> Result<(), KeepError> {
       let Self::Bookmark(v) = self;
@@ -1255,18 +1255,18 @@ mod saved_bookmark_union {
   macro_rules! saved_body {
     ([$($g:tt)*] $ty:ty $(where $($w:tt)*)?) => {
       impl<$($g)*> Body for $ty $(where $($w)*)? {
-        fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+        fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
           let Self::Bookmark(v) = self;
           1usize.saturating_add(v.body_len(cx))
         }
-        fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+        fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
           let Self::Bookmark(v) = self;
           out.varint32(1)?;
           v.encode_body(out, cx)
         }
       }
       impl<$($g)*> PartialBody<SavedSelector> for $ty $(where $($w)*)? {
-        fn partial_body_len(&self, sel: &SavedSelector, cx: &mut SizeCx<'_, Brina>) -> usize {
+        fn partial_body_len(&self, sel: &SavedSelector, cx: &mut SizeCx<'_, Sheer>) -> usize {
           let Self::Bookmark(v) = self;
           1usize.saturating_add(match sel.want_bookmark() {
             Want::All => v.body_len(cx),
@@ -1278,7 +1278,7 @@ mod saved_bookmark_union {
           &self,
           sel: &SavedSelector,
           out: &mut Out<'_>,
-          cx: &mut WriteCx<'_, Brina>,
+          cx: &mut WriteCx<'_, Sheer>,
         ) -> Result<(), EncodeError> {
           let Self::Bookmark(v) = self;
           out.varint32(1)?;
@@ -1293,16 +1293,16 @@ mod saved_bookmark_union {
   }
   saved_body!([A: Allocator] Saved<A>);
   saved_body!([A: Allocator] PartialSaved<A>);
-  saved_body!([A: Allocator + Clone] SavedRef<'_, A> where Url: Shape<Brina, A>);
-  saved_body!([A: Allocator + Clone] PartialSavedRef<'_, A> where Url: Shape<Brina, A>);
+  saved_body!([A: Allocator + Clone] SavedRef<'_, A> where Url: Shape<Sheer, A>);
+  saved_body!([A: Allocator + Clone] PartialSavedRef<'_, A> where Url: Shape<Sheer, A>);
 
   impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for Saved<A>
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
     fn decode_body(
       r: &mut Reader<'de>,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       match r.varint32()? {
@@ -1314,12 +1314,12 @@ mod saved_bookmark_union {
 
   impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, SavedSelector, A> for PartialSaved<A>
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
     fn partial_decode_body(
       r: &mut Reader<'de>,
       sel: &SavedSelector,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       match r.varint32()? {
@@ -1335,11 +1335,11 @@ mod saved_bookmark_union {
 
   impl<'de, A: Allocator + Clone + 'de> DecodeBody<'de, A> for SavedRef<'de, A>
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
     fn decode_body(
       r: &mut Reader<'de>,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       match r.varint32()? {
@@ -1352,12 +1352,12 @@ mod saved_bookmark_union {
   impl<'de, A: Allocator + Clone + 'de> PartialDecodeBody<'de, SavedSelector, A>
     for PartialSavedRef<'de, A>
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
     fn partial_decode_body(
       r: &mut Reader<'de>,
       sel: &SavedSelector,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       match r.varint32()? {
@@ -1371,34 +1371,34 @@ mod saved_bookmark_union {
     }
   }
 
-  impl<A: Allocator + Clone> IntoOwnedShape<Brina, Saved<A>, A> for SavedRef<'_, A>
+  impl<A: Allocator + Clone> IntoOwnedShape<Sheer, Saved<A>, A> for SavedRef<'_, A>
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
-    fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Saved<A>, DecodeError> {
+    fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Saved<A>, DecodeError> {
       let Self::Bookmark(v) = self;
       Ok(Saved::Bookmark(v.to_owned_shape(cx)?))
     }
   }
 
-  impl<A: Allocator + Clone> IntoOwnedShape<Brina, PartialSaved<A>, A> for PartialSavedRef<'_, A>
+  impl<A: Allocator + Clone> IntoOwnedShape<Sheer, PartialSaved<A>, A> for PartialSavedRef<'_, A>
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
     fn to_owned_shape(
       &self,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<PartialSaved<A>, DecodeError> {
       let Self::Bookmark(v) = self;
       Ok(PartialSaved::Bookmark(v.to_owned_shape(cx)?))
     }
   }
 
-  brina_proto::brina_codec! {
+  brina_proto::sheer_codec! {
     numbered message [A: Allocator + Clone,] Saved<A> as [B: Allocator + Clone,] Saved<B>, UnionMarker;
     numbered shapes [A: Allocator + Clone,] borrowed [A: Allocator + Clone + 'a,] in A: 'a
       Saved<A> = PartialSaved<A>, SavedRef<'a, A>, PartialSavedRef<'a, A>
-      as [B: Allocator + Clone,] Saved<B>, UnionMarker where [Url: Shape<Brina, A>];
+      as [B: Allocator + Clone,] Saved<B>, UnionMarker where [Url: Shape<Sheer, A>];
   }
 
   fn round_trip_in<A: Allocator + Clone>(
@@ -1408,7 +1408,7 @@ mod saved_bookmark_union {
     alloc: A,
   ) -> (Vec<u8>, Vec<u8>)
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
     type Marker = UnionMarker<Saved<Global>>;
     let whole: Saved<A> = read_in::<Marker, _, _>(bytes, cx, alloc.clone()).unwrap();
@@ -1455,10 +1455,10 @@ mod single_shape_and_mixed_macro_lines {
   use super::*;
   use brina_proto::{
     alloc::Allocator,
-    brina::{Body, DecodeBody, PartialBody, PartialDecodeBody, SingleOf},
     error::DecodeError,
     selector::Want,
     shape::{Never, Selectable},
+    sheer::{Body, DecodeBody, PartialBody, PartialDecodeBody, SingleOf},
   };
 
   brina_proto::message_selector! {
@@ -1478,29 +1478,29 @@ mod single_shape_and_mixed_macro_lines {
   }
 
   impl Body for Loan<'_> {
-    fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+    fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
       let Self::Text(text) = self;
       1usize.saturating_add(match text {
-        Some(s) => brina_proto::codec::Encode::<Brina, SingleOf<&str>>::encoded_len(s, cx),
+        Some(s) => brina_proto::codec::Encode::<Sheer, SingleOf<&str>>::encoded_len(s, cx),
         None => 0,
       })
     }
     fn encode_body(
       &self,
       out: &mut Out<'_>,
-      cx: &mut WriteCx<'_, Brina>,
+      cx: &mut WriteCx<'_, Sheer>,
     ) -> Result<(), EncodeError> {
       let Self::Text(text) = self;
       out.varint32(1)?;
       match text {
-        Some(s) => brina_proto::codec::Encode::<Brina, SingleOf<&str>>::encode(s, out, cx),
+        Some(s) => brina_proto::codec::Encode::<Sheer, SingleOf<&str>>::encode(s, out, cx),
         None => Ok(()),
       }
     }
   }
 
   impl PartialBody<LoanSelector> for Loan<'_> {
-    fn partial_body_len(&self, sel: &LoanSelector, cx: &mut SizeCx<'_, Brina>) -> usize {
+    fn partial_body_len(&self, sel: &LoanSelector, cx: &mut SizeCx<'_, Sheer>) -> usize {
       match sel.want_text() {
         Want::None => 1,
         Want::All | Want::Part(()) => self.body_len(cx),
@@ -1510,7 +1510,7 @@ mod single_shape_and_mixed_macro_lines {
       &self,
       sel: &LoanSelector,
       out: &mut Out<'_>,
-      cx: &mut WriteCx<'_, Brina>,
+      cx: &mut WriteCx<'_, Sheer>,
     ) -> Result<(), EncodeError> {
       match sel.want_text() {
         Want::None => out.varint32(1),
@@ -1522,12 +1522,12 @@ mod single_shape_and_mixed_macro_lines {
   impl<'de: 'a, 'a, A> DecodeBody<'de, A> for Loan<'a> {
     fn decode_body(
       r: &mut Reader<'de>,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       match r.varint32()? {
         1 => Ok(Self::Text(Some(brina_proto::codec::Decode::<
-          Brina,
+          Sheer,
           SingleOf<&'a str>,
           A,
         >::decode(r, cx)?))),
@@ -1540,18 +1540,18 @@ mod single_shape_and_mixed_macro_lines {
     fn partial_decode_body(
       r: &mut Reader<'de>,
       sel: &LoanSelector,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       match r.varint32()? {
         1 => match sel.want_text() {
           Want::None => {
             let _: &'de str =
-              brina_proto::codec::Decode::<Brina, SingleOf<&'de str>, A>::decode(r, cx)?;
+              brina_proto::codec::Decode::<Sheer, SingleOf<&'de str>, A>::decode(r, cx)?;
             Ok(Self::Text(None))
           }
           Want::All | Want::Part(()) => Ok(Self::Text(Some(brina_proto::codec::Decode::<
-            Brina,
+            Sheer,
             SingleOf<&'a str>,
             A,
           >::decode(r, cx)?))),
@@ -1578,23 +1578,23 @@ mod single_shape_and_mixed_macro_lines {
   }
 
   impl Body for Wrap {
-    fn body_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+    fn body_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
       0
     }
-    fn encode_body(&self, _: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+    fn encode_body(&self, _: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
       Ok(())
     }
   }
 
   impl PartialBody<()> for Wrap {
-    fn partial_body_len(&self, _: &(), _: &mut SizeCx<'_, Brina>) -> usize {
+    fn partial_body_len(&self, _: &(), _: &mut SizeCx<'_, Sheer>) -> usize {
       0
     }
     fn partial_encode_body(
       &self,
       _: &(),
       _: &mut Out<'_>,
-      _: &mut WriteCx<'_, Brina>,
+      _: &mut WriteCx<'_, Sheer>,
     ) -> Result<(), EncodeError> {
       Ok(())
     }
@@ -1602,7 +1602,7 @@ mod single_shape_and_mixed_macro_lines {
 
   // Ordinary `message` line stands behind `numbered` lines, and `Loan<'a>` gets `Encode`,
   // `Decode`, and `PartialDecode` without `single_use_lifetimes` warnings.
-  brina_proto::brina_codec! {
+  brina_proto::sheer_codec! {
     numbered message ['a] Loan<'a> as [] Loan<'a>, UnionMarker;
     numbered read ['de: 'a, 'a] 'de Loan<'a> as Loan<'a>, UnionMarker;
     numbered read_part ['de: 'a, 'a] 'de Loan<'a> as Loan<'a>, UnionMarker;
@@ -1618,12 +1618,12 @@ mod single_shape_and_mixed_macro_lines {
   impl<'de: 'a, 'a, A: Allocator> DecodeBody<'de, A> for AnyAllocLoan<'a> {
     fn decode_body(
       r: &mut Reader<'de>,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       match r.varint32()? {
         1 => Ok(Self(brina_proto::codec::Decode::<
-          Brina,
+          Sheer,
           SingleOf<&'a str>,
           A,
         >::decode(r, cx)?)),
@@ -1635,12 +1635,12 @@ mod single_shape_and_mixed_macro_lines {
     fn partial_decode_body(
       r: &mut Reader<'de>,
       _: &(),
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       Self::decode_body(r, cx)
     }
   }
-  brina_proto::brina_codec! {
+  brina_proto::sheer_codec! {
     numbered read ['de: 'a, 'a,] for [A] where [A: Allocator] in A: 'de AnyAllocLoan<'a> as AnyAllocLoan<'a>, UnionMarker;
     numbered read_part ['de: 'a, 'a,] for [A] where [A: Allocator] in A: 'de AnyAllocLoan<'a> as AnyAllocLoan<'a>, UnionMarker;
   }
@@ -1685,12 +1685,12 @@ mod open_media_with_url_plain_shapes_where {
   use brina_family::Url;
   use brina_proto::{
     alloc::{Allocator, Global},
-    brina::{Body, DecodeBody, PartialBody, PartialDecodeBody, SingleOf},
     codec::{Decode, Encode},
     error::{CompleteError, DecodeError, Incomplete, KeepError},
     limits::Budget,
     selector::Want,
     shape::{Complete, IntoOwnedShape, Keep, Never, OwnedShape, Selectable, Shape},
+    sheer::{Body, DecodeBody, PartialBody, PartialDecodeBody, SingleOf},
   };
 
   brina_proto::message_selector! {
@@ -1842,10 +1842,10 @@ mod open_media_with_url_plain_shapes_where {
   }
 
   impl<A: Allocator> Body for Media<A> {
-    fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+    fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
       match self {
         Self::Link(l) => {
-          1usize.saturating_add(Encode::<Brina, SingleOf<Url>>::encoded_len(&l.url, cx))
+          1usize.saturating_add(Encode::<Sheer, SingleOf<Url>>::encoded_len(&l.url, cx))
         }
         Self::Unknown(n, b) => {
           varint_len(*n).saturating_add(if cx.projects() { 0 } else { b.len() })
@@ -1855,12 +1855,12 @@ mod open_media_with_url_plain_shapes_where {
     fn encode_body(
       &self,
       out: &mut Out<'_>,
-      cx: &mut WriteCx<'_, Brina>,
+      cx: &mut WriteCx<'_, Sheer>,
     ) -> Result<(), EncodeError> {
       match self {
         Self::Link(l) => {
           out.varint32(1)?;
-          Encode::<Brina, SingleOf<Url>>::encode(&l.url, out, cx)
+          Encode::<Sheer, SingleOf<Url>>::encode(&l.url, out, cx)
         }
         Self::Unknown(n, b) => {
           valid_unknown(*n)?;
@@ -1872,11 +1872,11 @@ mod open_media_with_url_plain_shapes_where {
   }
 
   impl<A: Allocator> PartialBody<LinkSelector> for Media<A> {
-    fn partial_body_len(&self, sel: &LinkSelector, cx: &mut SizeCx<'_, Brina>) -> usize {
+    fn partial_body_len(&self, sel: &LinkSelector, cx: &mut SizeCx<'_, Sheer>) -> usize {
       match self {
         Self::Link(l) => 1usize.saturating_add(match sel.want_url() {
           Want::None => 0,
-          Want::All | Want::Part(()) => Encode::<Brina, SingleOf<Url>>::encoded_len(&l.url, cx),
+          Want::All | Want::Part(()) => Encode::<Sheer, SingleOf<Url>>::encoded_len(&l.url, cx),
         }),
         Self::Unknown(n, _) => varint_len(*n),
       }
@@ -1885,14 +1885,14 @@ mod open_media_with_url_plain_shapes_where {
       &self,
       sel: &LinkSelector,
       out: &mut Out<'_>,
-      cx: &mut WriteCx<'_, Brina>,
+      cx: &mut WriteCx<'_, Sheer>,
     ) -> Result<(), EncodeError> {
       match self {
         Self::Link(l) => {
           out.varint32(1)?;
           match sel.want_url() {
             Want::None => Ok(()),
-            Want::All | Want::Part(()) => Encode::<Brina, SingleOf<Url>>::encode(&l.url, out, cx),
+            Want::All | Want::Part(()) => Encode::<Sheer, SingleOf<Url>>::encode(&l.url, out, cx),
           }
         }
         Self::Unknown(n, _) => {
@@ -1904,24 +1904,24 @@ mod open_media_with_url_plain_shapes_where {
   }
 
   impl<A: Allocator> Body for PartialMedia<A> {
-    fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+    fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
       self.partial_body_len(&LinkSelector::ALL, cx)
     }
     fn encode_body(
       &self,
       out: &mut Out<'_>,
-      cx: &mut WriteCx<'_, Brina>,
+      cx: &mut WriteCx<'_, Sheer>,
     ) -> Result<(), EncodeError> {
       self.partial_encode_body(&LinkSelector::ALL, out, cx)
     }
   }
 
   impl<A: Allocator> PartialBody<LinkSelector> for PartialMedia<A> {
-    fn partial_body_len(&self, sel: &LinkSelector, cx: &mut SizeCx<'_, Brina>) -> usize {
+    fn partial_body_len(&self, sel: &LinkSelector, cx: &mut SizeCx<'_, Sheer>) -> usize {
       match self {
         Self::Link(l) => 1usize.saturating_add(match (sel.want_url(), &l.url) {
           (Want::All | Want::Part(()), Some(u)) => {
-            Encode::<Brina, SingleOf<Url>>::encoded_len(u, cx)
+            Encode::<Sheer, SingleOf<Url>>::encoded_len(u, cx)
           }
           _ => 0,
         }),
@@ -1932,14 +1932,14 @@ mod open_media_with_url_plain_shapes_where {
       &self,
       sel: &LinkSelector,
       out: &mut Out<'_>,
-      cx: &mut WriteCx<'_, Brina>,
+      cx: &mut WriteCx<'_, Sheer>,
     ) -> Result<(), EncodeError> {
       match self {
         Self::Link(l) => {
           out.varint32(1)?;
           match (sel.want_url(), &l.url) {
             (Want::All | Want::Part(()), Some(u)) => {
-              Encode::<Brina, SingleOf<Url>>::encode(u, out, cx)
+              Encode::<Sheer, SingleOf<Url>>::encode(u, out, cx)
             }
             _ => Ok(()),
           }
@@ -1953,10 +1953,10 @@ mod open_media_with_url_plain_shapes_where {
   }
 
   impl Body for MediaRef<'_> {
-    fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+    fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
       match self {
         Self::Link(l) => {
-          1usize.saturating_add(Encode::<Brina, SingleOf<&str>>::encoded_len(&l.url, cx))
+          1usize.saturating_add(Encode::<Sheer, SingleOf<&str>>::encoded_len(&l.url, cx))
         }
         Self::Unknown(n, b) => {
           varint_len(*n).saturating_add(if cx.projects() { 0 } else { b.len() })
@@ -1966,12 +1966,12 @@ mod open_media_with_url_plain_shapes_where {
     fn encode_body(
       &self,
       out: &mut Out<'_>,
-      cx: &mut WriteCx<'_, Brina>,
+      cx: &mut WriteCx<'_, Sheer>,
     ) -> Result<(), EncodeError> {
       match self {
         Self::Link(l) => {
           out.varint32(1)?;
-          Encode::<Brina, SingleOf<&str>>::encode(&l.url, out, cx)
+          Encode::<Sheer, SingleOf<&str>>::encode(&l.url, out, cx)
         }
         Self::Unknown(n, b) => {
           valid_unknown(*n)?;
@@ -1983,11 +1983,11 @@ mod open_media_with_url_plain_shapes_where {
   }
 
   impl PartialBody<LinkSelector> for MediaRef<'_> {
-    fn partial_body_len(&self, sel: &LinkSelector, cx: &mut SizeCx<'_, Brina>) -> usize {
+    fn partial_body_len(&self, sel: &LinkSelector, cx: &mut SizeCx<'_, Sheer>) -> usize {
       match self {
         Self::Link(l) => 1usize.saturating_add(match sel.want_url() {
           Want::None => 0,
-          Want::All | Want::Part(()) => Encode::<Brina, SingleOf<&str>>::encoded_len(&l.url, cx),
+          Want::All | Want::Part(()) => Encode::<Sheer, SingleOf<&str>>::encoded_len(&l.url, cx),
         }),
         Self::Unknown(n, _) => varint_len(*n),
       }
@@ -1996,14 +1996,14 @@ mod open_media_with_url_plain_shapes_where {
       &self,
       sel: &LinkSelector,
       out: &mut Out<'_>,
-      cx: &mut WriteCx<'_, Brina>,
+      cx: &mut WriteCx<'_, Sheer>,
     ) -> Result<(), EncodeError> {
       match self {
         Self::Link(l) => {
           out.varint32(1)?;
           match sel.want_url() {
             Want::None => Ok(()),
-            Want::All | Want::Part(()) => Encode::<Brina, SingleOf<&str>>::encode(&l.url, out, cx),
+            Want::All | Want::Part(()) => Encode::<Sheer, SingleOf<&str>>::encode(&l.url, out, cx),
           }
         }
         Self::Unknown(n, _) => {
@@ -2015,24 +2015,24 @@ mod open_media_with_url_plain_shapes_where {
   }
 
   impl Body for PartialMediaRef<'_> {
-    fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+    fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
       self.partial_body_len(&LinkSelector::ALL, cx)
     }
     fn encode_body(
       &self,
       out: &mut Out<'_>,
-      cx: &mut WriteCx<'_, Brina>,
+      cx: &mut WriteCx<'_, Sheer>,
     ) -> Result<(), EncodeError> {
       self.partial_encode_body(&LinkSelector::ALL, out, cx)
     }
   }
 
   impl PartialBody<LinkSelector> for PartialMediaRef<'_> {
-    fn partial_body_len(&self, sel: &LinkSelector, cx: &mut SizeCx<'_, Brina>) -> usize {
+    fn partial_body_len(&self, sel: &LinkSelector, cx: &mut SizeCx<'_, Sheer>) -> usize {
       match self {
         Self::Link(l) => 1usize.saturating_add(match (sel.want_url(), l.url) {
           (Want::All | Want::Part(()), Some(u)) => {
-            Encode::<Brina, SingleOf<&str>>::encoded_len(&u, cx)
+            Encode::<Sheer, SingleOf<&str>>::encoded_len(&u, cx)
           }
           _ => 0,
         }),
@@ -2043,14 +2043,14 @@ mod open_media_with_url_plain_shapes_where {
       &self,
       sel: &LinkSelector,
       out: &mut Out<'_>,
-      cx: &mut WriteCx<'_, Brina>,
+      cx: &mut WriteCx<'_, Sheer>,
     ) -> Result<(), EncodeError> {
       match self {
         Self::Link(l) => {
           out.varint32(1)?;
           match (sel.want_url(), l.url) {
             (Want::All | Want::Part(()), Some(u)) => {
-              Encode::<Brina, SingleOf<&str>>::encode(&u, out, cx)
+              Encode::<Sheer, SingleOf<&str>>::encode(&u, out, cx)
             }
             _ => Ok(()),
           }
@@ -2065,17 +2065,17 @@ mod open_media_with_url_plain_shapes_where {
 
   impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for Media<A>
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
     fn decode_body(
       r: &mut Reader<'de>,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       match r.varint32()? {
         0 => Err(DecodeError::new(DecodeErrorKind::InvalidTag, at)),
         1 => Ok(Self::Link(Link {
-          url: Decode::<Brina, SingleOf<Url>, A>::decode(r, cx)?,
+          url: Decode::<Sheer, SingleOf<Url>, A>::decode(r, cx)?,
         })),
         n => {
           let at = r.offset();
@@ -2090,12 +2090,12 @@ mod open_media_with_url_plain_shapes_where {
 
   impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, LinkSelector, A> for PartialMedia<A>
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
     fn partial_decode_body(
       r: &mut Reader<'de>,
       sel: &LinkSelector,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       match r.varint32()? {
@@ -2103,10 +2103,10 @@ mod open_media_with_url_plain_shapes_where {
         1 => {
           let url = match sel.want_url() {
             Want::None => {
-              let _: &str = Decode::<Brina, SingleOf<&str>, A>::decode(r, cx)?;
+              let _: &str = Decode::<Sheer, SingleOf<&str>, A>::decode(r, cx)?;
               None
             }
-            Want::All | Want::Part(()) => Some(Decode::<Brina, SingleOf<Url>, A>::decode(r, cx)?),
+            Want::All | Want::Part(()) => Some(Decode::<Sheer, SingleOf<Url>, A>::decode(r, cx)?),
           };
           Ok(Self::Link(PartialLink { url }))
         }
@@ -2115,7 +2115,7 @@ mod open_media_with_url_plain_shapes_where {
           let body = if cx
             .context()
             .flags()
-            .contains(brina_proto::brina::Flags::CAPTURE_UNSELECTED)
+            .contains(brina_proto::sheer::Flags::CAPTURE_UNSELECTED)
           {
             Some(IntoOwnedShape::to_owned_shape(&raw, cx)?)
           } else {
@@ -2129,17 +2129,17 @@ mod open_media_with_url_plain_shapes_where {
 
   impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for MediaRef<'de>
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
     fn decode_body(
       r: &mut Reader<'de>,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       match r.varint32()? {
         0 => Err(DecodeError::new(DecodeErrorKind::InvalidTag, at)),
         1 => Ok(Self::Link(LinkRef {
-          url: Decode::<Brina, SingleOf<&'de str>, A>::decode(r, cx)?,
+          url: Decode::<Sheer, SingleOf<&'de str>, A>::decode(r, cx)?,
         })),
         n => Ok(Self::Unknown(n, r.take(r.rest().len())?)),
       }
@@ -2148,12 +2148,12 @@ mod open_media_with_url_plain_shapes_where {
 
   impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, LinkSelector, A> for PartialMediaRef<'de>
   where
-    Url: Shape<Brina, A>,
+    Url: Shape<Sheer, A>,
   {
     fn partial_decode_body(
       r: &mut Reader<'de>,
       sel: &LinkSelector,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       match r.varint32()? {
@@ -2161,11 +2161,11 @@ mod open_media_with_url_plain_shapes_where {
         1 => {
           let url = match sel.want_url() {
             Want::None => {
-              let _: &str = Decode::<Brina, SingleOf<&str>, A>::decode(r, cx)?;
+              let _: &str = Decode::<Sheer, SingleOf<&str>, A>::decode(r, cx)?;
               None
             }
             Want::All | Want::Part(()) => {
-              Some(Decode::<Brina, SingleOf<&'de str>, A>::decode(r, cx)?)
+              Some(Decode::<Sheer, SingleOf<&'de str>, A>::decode(r, cx)?)
             }
           };
           Ok(Self::Link(PartialLinkRef { url }))
@@ -2175,8 +2175,8 @@ mod open_media_with_url_plain_shapes_where {
     }
   }
 
-  impl<A: Allocator + Clone> IntoOwnedShape<Brina, Media<A>, A> for MediaRef<'_> {
-    fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Media<A>, DecodeError> {
+  impl<A: Allocator + Clone> IntoOwnedShape<Sheer, Media<A>, A> for MediaRef<'_> {
+    fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Media<A>, DecodeError> {
       Ok(match self {
         Self::Link(l) => Media::Link(Link {
           url: Url::new(l.url),
@@ -2186,10 +2186,10 @@ mod open_media_with_url_plain_shapes_where {
     }
   }
 
-  impl<A: Allocator + Clone> IntoOwnedShape<Brina, PartialMedia<A>, A> for PartialMediaRef<'_> {
+  impl<A: Allocator + Clone> IntoOwnedShape<Sheer, PartialMedia<A>, A> for PartialMediaRef<'_> {
     fn to_owned_shape(
       &self,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<PartialMedia<A>, DecodeError> {
       Ok(match self {
         Self::Link(l) => PartialMedia::Link(PartialLink {
@@ -2200,7 +2200,7 @@ mod open_media_with_url_plain_shapes_where {
           if cx
             .context()
             .flags()
-            .contains(brina_proto::brina::Flags::CAPTURE_UNSELECTED)
+            .contains(brina_proto::sheer::Flags::CAPTURE_UNSELECTED)
           {
             Some(IntoOwnedShape::to_owned_shape(b, cx)?)
           } else {
@@ -2211,11 +2211,11 @@ mod open_media_with_url_plain_shapes_where {
     }
   }
 
-  brina_proto::brina_codec! {
+  brina_proto::sheer_codec! {
     numbered message [A: Allocator + Clone,] Media<A> as [B: Allocator + Clone,] Media<B>, UnionMarker;
     numbered shapes [A: Allocator + Clone,] in A: 'a
       Media<A> = PartialMedia<A>, MediaRef<'a>, PartialMediaRef<'a>
-      as [B: Allocator + Clone,] Media<B>, UnionMarker where [Url: Shape<Brina, A>];
+      as [B: Allocator + Clone,] Media<B>, UnionMarker where [Url: Shape<Sheer, A>];
   }
 
   #[test]

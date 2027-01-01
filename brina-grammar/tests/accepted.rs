@@ -43,7 +43,7 @@ fn field_codecs_and_equivalent_type_words() {
   let expected: syn::Path = syn::parse_str("api::Target<fn(A, B) -> C, Pair<X, Y>>").unwrap();
   assert_eq!(message.options().equivalent().unwrap().value(), &expected);
 
-  let src = "#[brina(flavors(brina, json))] struct S { #[brina(tag = 1, json(equivalent = User))] id: u32 }";
+  let src = "#[brina(flavors(sheer, json))] struct S { #[brina(tag = 1, json(equivalent = User))] id: u32 }";
   let ItemModel::Message(message) = model(src) else {
     panic!("message");
   };
@@ -222,7 +222,7 @@ fn each_accepted_field() {
 
 #[test]
 fn json_is_kept_as_it_was_written() {
-  let src = "#[brina(flavors(brina, json))] struct S { \
+  let src = "#[brina(flavors(sheer, json))] struct S { \
              #[brina(tag = 12, json(name = \"createdAt\", alias = \"created_at\"))] created: i64 }";
   assert_eq!(first_field(src), "12 _ json[name,alias]");
 }
@@ -269,7 +269,7 @@ fn a_message_and_its_options() {
     panic!("not a message");
   };
   let options = message.options();
-  assert!(options.flavors().brina() && !options.flavors().json());
+  assert!(options.flavors().sheer() && !options.flavors().json());
   assert!(options.lazy().is_some());
   assert_eq!(options.unknown_inline().map(|size| *size.value()), Some(64));
   assert_eq!(options.id().map(|id| *id.value()), Some(7));
@@ -765,7 +765,7 @@ fn a_new_tag_below_another_is_no_refusal() {
 
 #[test]
 fn what_stands_in_json_is_kept_as_it_was_written() {
-  let src = "#[brina(flavors(brina, json))] struct S { \
+  let src = "#[brina(flavors(sheer, json))] struct S { \
              #[brina(tag = 1, json(reserved(x), implementors(y)))] a: u32 }";
   assert_eq!(first_field(src), "1 _ json[reserved,implementors]");
   let ItemModel::Message(message) = model(src) else {
@@ -1102,7 +1102,7 @@ fn allocator_and_needs_on_messages_interfaces_and_unions() {
   );
 
   // Inside `json(..)`, `allocator` and `needs` are ordinary json words (including keywords).
-  let json_src = "#[brina(flavors(brina, json))] struct S { \
+  let json_src = "#[brina(flavors(sheer, json))] struct S { \
                   #[brina(tag = 1, json(allocator = x, needs(y)))] a: u32 }";
   assert_eq!(first_field(json_src), "1 _ json[allocator,needs]");
   let ItemModel::Message(json_msg) = model(json_src) else {

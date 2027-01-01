@@ -4,9 +4,9 @@ use brina_family::{
   user::{PartialUser, PartialUserField, PartialUserRef, User, UserIndex, UserSelector},
 };
 use brina_proto::{
-  brina::{self, Context, Projection},
   error::DecodeErrorKind,
   selector::Selector,
+  sheer::{self, Context, Projection},
 };
 use std::{
   future::{Future, ready},
@@ -81,7 +81,7 @@ fn conditions_narrow_only_and_drive_both_directions() {
     nick: Some("bee".into()),
     admin: true,
   };
-  let body = brina::to_vec(&user, &cx).unwrap();
+  let body = sheer::to_vec(&user, &cx).unwrap();
   let wanted = UserSelector::of(&[UserIndex::Id, UserIndex::Name, UserIndex::Nick]);
   let (polls, drops) = (AtomicUsize::new(0), AtomicUsize::new(0));
   let joined = wanted
@@ -124,9 +124,9 @@ fn conditions_narrow_only_and_drive_both_directions() {
   assert_eq!(output, b"\x08\x07\x1a\x03bee");
   assert_eq!(
     output,
-    brina::to_vec(&Projection::new(&user, &allowed), &cx).unwrap()
+    sheer::to_vec(&Projection::new(&user, &allowed), &cx).unwrap()
   );
-  let result: PartialUser = brina::partial_decode(&body, &allowed, &cx).unwrap();
+  let result: PartialUser = sheer::partial_decode(&body, &allowed, &cx).unwrap();
   assert_eq!(
     (result.id, result.name, result.nick.as_deref(), result.admin),
     (Some(7), None, Some("bee"), None)
@@ -182,7 +182,7 @@ fn denied_frames_are_checked_without_decoding_or_allocation() {
   )
   .unwrap();
   let valid_frame = [0x12, 1, 0xff, 8, 7];
-  let partial: PartialUserRef<'_> = brina::partial_decode(&valid_frame, &allowed, &cx).unwrap();
+  let partial: PartialUserRef<'_> = sheer::partial_decode(&valid_frame, &allowed, &cx).unwrap();
   assert_eq!(partial.id(), Some(7));
   assert!(partial.name().is_none());
   let arena = heap::Arena::granting(0);
@@ -196,7 +196,7 @@ fn denied_frames_are_checked_without_decoding_or_allocation() {
   });
   assert_eq!(arena.asked(), 0);
   let truncated = [0x12, 2, 0xff];
-  let error = brina::partial_decode::<PartialUserRef<'_>, _>(&truncated, &allowed, &cx)
+  let error = sheer::partial_decode::<PartialUserRef<'_>, _>(&truncated, &allowed, &cx)
     .err()
     .unwrap();
   assert_eq!(error.kind(), DecodeErrorKind::UnexpectedEnd);
