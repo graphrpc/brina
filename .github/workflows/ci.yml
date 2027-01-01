@@ -47,6 +47,8 @@ jobs:
         run: cargo fmt --manifest-path fuzz/Cargo.toml -- --check
       - name: cargo fmt --manifest-path runtime-witness/Cargo.toml -- --check
         run: cargo fmt --manifest-path runtime-witness/Cargo.toml -- --check
+      - name: cargo fmt --manifest-path no-std-witness/Cargo.toml -- --check
+        run: cargo fmt --manifest-path no-std-witness/Cargo.toml -- --check
 
   # Each feature alone, none of them and all of them. `--keep-going` reports every combination that
   # fails, and not only the first.
@@ -140,6 +142,9 @@ jobs:
       - name: cargo test --manifest-path runtime-witness/Cargo.toml
         if: matrix.toolchain == 'stable'
         run: cargo test --manifest-path runtime-witness/Cargo.toml
+      - name: cargo test --manifest-path no-std-witness/Cargo.toml
+        if: matrix.toolchain == 'stable'
+        run: cargo test --manifest-path no-std-witness/Cargo.toml
 
   # On the host `std` can be linked whether or not the crate asks for it. These targets have none, so
   # a crate that links it does not build. The first has no compare-and-swap either.
@@ -170,6 +175,8 @@ jobs:
         run: cargo build -p brina-proto --target ${{ matrix.target }} --no-default-features
       - name: cargo build -p brina-proto --no-default-features --features alloc
         run: cargo build -p brina-proto --target ${{ matrix.target }} --no-default-features --features alloc
+      - name: cargo build --manifest-path no-std-witness/Cargo.toml --lib
+        run: cargo build --manifest-path no-std-witness/Cargo.toml --lib --target ${{ matrix.target }}
 
   cross:
     name: cross (${{ matrix.target }})
