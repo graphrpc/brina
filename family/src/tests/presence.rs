@@ -1,7 +1,8 @@
 //! Hand-derived wire vectors, four shapes, selectors, policies, and OOM sweeps for `Patch`
 //! (`vitrina::Presence` fields).
 
-use brina_proto::{
+use packvec::Utf8Bytes;
+use swan_proto::{
   alloc::Global,
   context::{
     Common, DecodeCx,
@@ -16,7 +17,6 @@ use brina_proto::{
     partial_decode_in, to_vec,
   },
 };
-use packvec::Utf8Bytes;
 use vitrina::Presence;
 
 use super::{bytes, digits, hex, under};

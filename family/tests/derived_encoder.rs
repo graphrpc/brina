@@ -1,54 +1,54 @@
 #![deny(unsafe_code)]
 
-use brina_derive::Brina;
-use brina_family::user::{User as FamilyUser, UserRef as FamilyUserRef};
-use brina_proto::sheer::{self, Context};
 use packvec::Utf8Bytes;
+use swan_derive::Swan;
+use swan_family::user::{User as FamilyUser, UserRef as FamilyUserRef};
+use swan_proto::sheer::{self, Context};
 
-#[derive(Debug, Clone, PartialEq, Brina)]
+#[derive(Debug, Clone, PartialEq, Swan)]
 struct DerivedUser {
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   id: u32,
-  #[brina(tag = 2)]
+  #[swan(tag = 2)]
   name: Utf8Bytes,
-  #[brina(tag = 3)]
+  #[swan(tag = 3)]
   nick: Option<Utf8Bytes>,
-  #[brina(tag = 4)]
+  #[swan(tag = 4)]
   admin: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Brina)]
-#[brina(equivalent = DerivedUser)]
+#[derive(Debug, Clone, PartialEq, Swan)]
+#[swan(equivalent = DerivedUser)]
 struct DerivedUserView<'a> {
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   id: u32,
-  #[brina(tag = 2)]
+  #[swan(tag = 2)]
   name: &'a str,
-  #[brina(tag = 3)]
+  #[swan(tag = 3)]
   nick: Option<&'a str>,
-  #[brina(tag = 4)]
+  #[swan(tag = 4)]
   admin: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Brina)]
-#[brina(shapes(owned, borrowed))]
+#[derive(Debug, Clone, PartialEq, Swan)]
+#[swan(shapes(owned, borrowed))]
 struct WholeLoanChild {
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   code: u32,
-  #[brina(tag = 2)]
+  #[swan(tag = 2)]
   label: Utf8Bytes,
 }
 
-#[derive(Debug, Clone, PartialEq, Brina)]
-#[brina(field_codecs)]
+#[derive(Debug, Clone, PartialEq, Swan)]
+#[swan(field_codecs)]
 struct Envelope {
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   hand: FamilyUser,
-  #[brina(tag = 2)]
+  #[swan(tag = 2)]
   derived: DerivedUser,
-  #[brina(tag = 3)]
+  #[swan(tag = 3)]
   view_slot: DerivedUser,
-  #[brina(tag = 4)]
+  #[swan(tag = 4)]
   whole_loan: WholeLoanChild,
 }
 

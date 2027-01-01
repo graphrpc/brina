@@ -1,6 +1,10 @@
 //! Budgeted union of a known row and a nested common field.
-use brina_family::{node_selector::NodeSelector, page::PageSelector};
-use brina_proto::{
+use core::{
+  fmt,
+  hash::{Hash, Hasher},
+};
+use swan_family::{node_selector::NodeSelector, page::PageSelector};
+use swan_proto::{
   alloc::{Allocator, Global},
   context::DecodeCx,
   error::{DecodeError, DecodeErrorKind, EncodeError, MergeError},
@@ -14,24 +18,20 @@ use brina_proto::{
     },
   },
 };
-use core::{
-  fmt,
-  hash::{Hash, Hasher},
-};
-#[path = "../../brina-proto/tests/allocators/heap.rs"]
+#[path = "../../swan-proto/tests/allocators/heap.rs"]
 #[allow(dead_code)]
 mod heap;
 
-brina_proto::message_selector! { tagged BSelector [; A] BIndex 1 { x want_x set_x set_x_in: () = X 0, } }
-brina_proto::message_selector! {
+swan_proto::message_selector! { tagged BSelector [; A] BIndex 1 { x want_x set_x set_x_in: () = X 0, } }
+swan_proto::message_selector! {
   tagged ChildSelector [; A] ChildIndex 1 {
     a want_a set_a set_a_in: () = A 0,
     c want_c set_c set_c_in: () = C 1,
     b want_b set_b set_b_in: BSelector<A> = B 2,
   }
 }
-brina_proto::message_selector! { tagged CommonSelector [; A] CommonIndex 1 { child want_child set_child set_child_in: ChildSelector<A> = Child 0, } }
-brina_proto::message_selector! {
+swan_proto::message_selector! { tagged CommonSelector [; A] CommonIndex 1 { child want_child set_child set_child_in: ChildSelector<A> = Child 0, } }
+swan_proto::message_selector! {
   tagged KnownSelector [; A] KnownIndex 1 {
     child want_child set_child set_child_in: ChildSelector<A> = Child 0,
     own want_own set_own set_own_in: () = Own 1,
@@ -465,8 +465,8 @@ fn nested_known_groupings_survive_wire_intermediates() {
   assert_eq!(left, other);
 }
 
-brina_proto::message_selector! { tagged CopyLeaf [; A] CopyLeafIndex 1 { value want_value set_value set_value_in: () = Value 0, } }
-brina_proto::message_selector! {
+swan_proto::message_selector! { tagged CopyLeaf [; A] CopyLeafIndex 1 { value want_value set_value set_value_in: () = Value 0, } }
+swan_proto::message_selector! {
   tagged CopyChain [S; A] CopyChainIndex 1 {
     value want_value set_value set_value_in: S = Value 0,
     next want_next set_next set_next_in: CopyChain<S, A> = Next 1,
@@ -539,20 +539,20 @@ impl<A> Merge<A> for Refusal {
     Err(MergeError::MemoryLimit)
   }
 }
-impl<A> brina_proto::selector::MergeRef<A> for Refusal {
+impl<A> swan_proto::selector::MergeRef<A> for Refusal {
   fn merge_ref(&mut self, other: &Self, _: &mut Budget<A>) -> Result<(), MergeError> {
     self.0 |= other.0;
     Err(MergeError::MemoryLimit)
   }
 }
-impl<A> brina_proto::selector::TryCloneIn<A> for Refusal {
+impl<A> swan_proto::selector::TryCloneIn<A> for Refusal {
   type Output = Self;
   fn try_clone_into(&self, output: &mut Self, _: &mut Budget<A>) -> Result<(), MergeError> {
     *output = *self;
     Ok(())
   }
 }
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   RefusingParent [S; A] RefusingIndex 1 {
     before want_before set_before set_before_in: () = Before 0,
     child want_child set_child set_child_in: S = Child 1,
@@ -562,7 +562,7 @@ brina_proto::message_selector! {
 
 #[test]
 fn refusal_commits_processed_fields_and_normalizes_all() {
-  use brina_proto::selector::MergeRef;
+  use swan_proto::selector::MergeRef;
   for borrowed in [false, true] {
     let arena = heap::Arena::new();
     let mut left = RefusingParent::<Refusal, &heap::Arena>::none();
@@ -590,9 +590,7 @@ fn refusal_commits_processed_fields_and_normalizes_all() {
     assert!(!left.contains(RefusingIndex::After));
   }
 }
-impl<A: Allocator + Clone, B: Allocator + Clone> brina_proto::selector::TryCloneIn<B>
-  for Nested<A>
-{
+impl<A: Allocator + Clone, B: Allocator + Clone> swan_proto::selector::TryCloneIn<B> for Nested<A> {
   type Output = Nested<B>;
   fn try_clone_into(
     &self,

@@ -4,7 +4,8 @@
 
 use core::any::TypeId;
 
-use brina_proto::{
+use packvec::{Bytes, Utf8Bytes};
+use swan_proto::{
   alloc::{Allocator, Global},
   context::DecodeCx,
   narrow::narrow,
@@ -16,7 +17,6 @@ use brina_proto::{
     partial_decode_in, selector, to_vec,
   },
 };
-use packvec::{Bytes, Utf8Bytes};
 
 use super::{bytes, under};
 use crate::{
@@ -74,7 +74,7 @@ fn sample_bookmark() -> Bookmark {
   Bookmark {
     id: 7,
     label: Utf8Bytes::copy_from_str(LONG),
-    url: Url::new("https://example.com/brina"),
+    url: Url::new("https://example.com/swan"),
     tags: vec![
       Utf8Bytes::copy_from_str("rust"),
       Utf8Bytes::copy_from_str(LONG),
@@ -202,7 +202,7 @@ fn default_allocator_inference() {
 #[test]
 fn marked_five_round_trip_and_cross_allocator() {
   let context = Context::default();
-  let merging = under(brina_proto::context::DuplicateFieldPolicy::ProtobufMerge);
+  let merging = under(swan_proto::context::DuplicateFieldPolicy::ProtobufMerge);
   let a1: &Global = &Global;
   let a2: &&Global = &a1;
 
@@ -343,14 +343,14 @@ fn marked_five_round_trip_and_cross_allocator() {
     full_part_a1,
     &all_a2,
     &trade_sel_a2,
-    &mut brina_proto::limits::Budget::default(),
+    &mut swan_proto::limits::Budget::default(),
   )
   .unwrap();
   assert_eq!(bytes(&narrowed, &context), projected);
   let mut kept_pref: PartialTradeRef<'_, &Global> =
     partial_decode_in(&trade_body, &all_a2, &context, a1).unwrap();
   kept_pref
-    .keep(&trade_sel_a2, &mut brina_proto::limits::Budget::default())
+    .keep(&trade_sel_a2, &mut swan_proto::limits::Budget::default())
     .unwrap();
   assert_eq!(bytes(&kept_pref, &context), projected);
 
@@ -429,7 +429,7 @@ fn marked_five_round_trip_and_cross_allocator() {
   let bm_in_a1 = Bookmark {
     id: 7,
     label: Utf8Bytes::copy_from_str_in(LONG, a1),
-    url: Url::new("https://example.com/brina"),
+    url: Url::new("https://example.com/swan"),
     tags: bm_tags_a1,
   };
   assert_eq!(bytes(&bm_in_a1, &context), bookmark_body);
@@ -578,7 +578,7 @@ fn allocator_only_debug_and_partial_eq() {
 mod non_default_golden {
   use core::fmt;
 
-  use brina_proto::{
+  use swan_proto::{
     alloc::{Allocator, DefaultIn, Global},
     context::DecodeCx,
     error::{CompleteError, DecodeError, KeepError},
@@ -631,19 +631,19 @@ mod non_default_golden {
     __meta: Meta<'a, A>,
   }
 
-  brina_proto::borrowed_shape! {
+  swan_proto::borrowed_shape! {
     ['a, A: Allocator + Clone] LedgerRef<'a, A> as "LedgerRef" {
       ids -> &Numbers<'a, u32, A> = lend,
     }
   }
 
-  brina_proto::borrowed_shape! {
+  swan_proto::borrowed_shape! {
     ['a, A: Allocator + Clone] PartialLedgerRef<'a, A> as "PartialLedgerRef" {
       ids -> Option<&Numbers<'a, u32, A>> = as_ref,
     }
   }
 
-  brina_proto::message_selector! {
+  swan_proto::message_selector! {
     /// Selector for [`Ledger`].
     tagged pub LedgerSelector [] LedgerIndex 1 {
       ids want_ids set_ids: <Vec<u32> as Selectable>::Selector = Ids 0,
@@ -698,7 +698,7 @@ mod non_default_golden {
     }
   }
 
-  brina_proto::message_parts! {
+  swan_proto::message_parts! {
     [] in Named: Ledger<Named>, PartialLedger<Named>;
     [A: Allocator + Clone] in A: Ledger<A>, PartialLedger<A> {
       ids,
@@ -796,7 +796,7 @@ mod non_default_golden {
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       let mut ids = Filling::Empty;
-      brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+      swan_proto::sheer::field::read_selected_fields::<1, _, _>(
         r,
         cx,
         field_of,
@@ -843,7 +843,7 @@ mod non_default_golden {
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       let mut ids = Filling::Empty;
-      brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+      swan_proto::sheer::field::read_selected_fields::<1, _, _>(
         r,
         cx,
         field_of,
@@ -861,7 +861,7 @@ mod non_default_golden {
     }
   }
 
-  brina_proto::sheer_codec! {
+  swan_proto::sheer_codec! {
     message [A: Allocator] Ledger<A>;
     shapes [A: Allocator + Clone] in A: 'a
       Ledger<A> = PartialLedger<A>, LedgerRef<'a, A>, PartialLedgerRef<'a, A>;
@@ -869,7 +869,7 @@ mod non_default_golden {
 
   impl<A: Allocator + Clone> Ledger<A> {
     pub fn decode_in(input: &[u8], context: &Context, alloc: A) -> Result<Self, DecodeError> {
-      brina_proto::sheer::decode_in(input, context, alloc)
+      swan_proto::sheer::decode_in(input, context, alloc)
     }
   }
 
@@ -942,7 +942,7 @@ fn bookmark_shape_under_global() {
 /// `Price` owns no memory and decodes/completes under allocators that do not implement `Clone`.
 #[test]
 fn price_decodes_and_completes_under_non_clone_allocator() {
-  use brina_proto::{
+  use swan_proto::{
     codec::{Decode, Encode, PartialDecode},
     context::{SizeCx, WriteCx},
     marker::ObjectMarker,
@@ -1001,7 +1001,7 @@ fn price_decodes_and_completes_under_non_clone_allocator() {
 /// `into_partial` and `complete` without allocating.
 #[test]
 fn sheet_of_url_reuses_vectors_on_partial_roundtrip() {
-  use brina_proto::{
+  use swan_proto::{
     limits::{Budget, Limits},
     shape::Complete,
   };

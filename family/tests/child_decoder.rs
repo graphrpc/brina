@@ -3,11 +3,20 @@
   clippy::forget_non_drop,
   reason = "tests deliberately abandon and forget non-Drop child cursors"
 )]
-use brina_family::{
+use core::{
+  future::{Future, poll_fn},
+  pin::pin,
+  task::{Context as TaskContext, Poll, Waker},
+};
+use std::{
+  collections::BTreeMap,
+  panic::{AssertUnwindSafe, catch_unwind},
+};
+use swan_family::{
   sheet::{PartialSheetField, Sheet, SheetField, SheetIndex, SheetSelector},
   user::{PartialUser, PartialUserField, User, UserField, UserIndex, UserSelector},
 };
-use brina_proto::{
+use swan_proto::{
   alloc::Global,
   codec::Decode,
   context::{
@@ -24,17 +33,8 @@ use brina_proto::{
     stream::StreamIds,
   },
 };
-use core::{
-  future::{Future, poll_fn},
-  pin::pin,
-  task::{Context as TaskContext, Poll, Waker},
-};
-use std::{
-  collections::BTreeMap,
-  panic::{AssertUnwindSafe, catch_unwind},
-};
 
-#[path = "../../brina-proto/tests/allocators/heap.rs"]
+#[path = "../../swan-proto/tests/allocators/heap.rs"]
 #[allow(dead_code)]
 mod heap;
 
@@ -588,16 +588,16 @@ fn child_cursor_reads_whole_and_selected_maps() {
   outer.extend_from_slice(&inner_body);
   let cx = Context::default();
 
-  let classify_map = |key: brina_proto::sheer::Key| {
+  let classify_map = |key: swan_proto::sheer::Key| {
     if key.tag() == 5 {
       map_form(key).map(|form| (MapField::Entries, form))
     } else {
       None
     }
   };
-  let classify_parent = |key: brina_proto::sheer::Key| {
+  let classify_parent = |key: swan_proto::sheer::Key| {
     if key.tag() == 3 {
-      Some((SheetIndex::First, brina_proto::sheer::field::Form::Value))
+      Some((SheetIndex::First, swan_proto::sheer::field::Form::Value))
     } else {
       None
     }
@@ -778,7 +778,7 @@ impl<'de, A> Decode<'de, Sheer, SingleOf<u32>, A> for PanickingDropU32 {
 
 #[test]
 fn caught_panic_in_slot_drop_poisons_field_decoder() {
-  use brina_proto::context::DuplicateFieldPolicy;
+  use swan_proto::context::DuplicateFieldPolicy;
   // Input 1: repeated `id` under LastWins and ProtobufMerge where dropping the replaced value
   // panics before the second record is decoded.
   let repeated = [
