@@ -170,7 +170,7 @@ pub(crate) fn check<S: Clone>(
     ItemKind::Union => Some(Carrier::Members),
     ItemKind::Enum => None,
   };
-  let brina = options.flavors.brina();
+  let sheer = options.flavors.sheer();
   let rust = options.front == Front::Rust;
   let first = items
     .iter()
@@ -179,7 +179,7 @@ pub(crate) fn check<S: Clone>(
   for one in items {
     // After a refused `flavors` nobody knows which number is due.
     if matches!(one.number, Number::Missing) && !options.flavors_refused {
-      if brina {
+      if sheer {
         let kind = if carrier == Some(Carrier::Fields) {
           RefusalKind::MissingTag(one.name.clone(), rust)
         } else {
@@ -203,7 +203,7 @@ pub(crate) fn check<S: Clone>(
     }
   }
   if let Some(carrier) = carrier
-    && !brina
+    && !sheer
     && !items.is_empty()
     && first.is_none()
     && let Some(word) = &options.reserved_at

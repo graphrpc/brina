@@ -4,16 +4,16 @@
 use proc_macro2::TokenStream;
 use syn::Path;
 
-mod brina;
-mod brina_default;
-mod brina_shapes;
-mod brina_types;
 mod emit;
 mod equivalent;
 mod error;
 mod field_codecs;
 mod names;
 mod plan;
+mod sheer;
+mod sheer_default;
+mod sheer_shapes;
+mod sheer_types;
 mod syntax;
 mod types;
 

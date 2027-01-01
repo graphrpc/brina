@@ -523,7 +523,7 @@ impl<S: Clone> Reader<'_, S> {
 
   /// Refuses a word about the binary form where the type has no binary flavor.
   pub(crate) fn binary(&mut self, entry: &Entry<S>) -> bool {
-    if self.flavors.brina() {
+    if self.flavors.sheer() {
       return true;
     }
     let word = entry.word().value().clone();

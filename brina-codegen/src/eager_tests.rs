@@ -52,7 +52,7 @@ mod owned {
   include!("../tests/golden/eager/owned.rs");
   #[test]
   fn tokens_and_codec() {
-    let cx = brina_proto::brina::Context::default();
+    let cx = brina_proto::sheer::Context::default();
     compare(
       Shapes::whole(false),
       include_str!("../tests/golden/eager/owned.rs"),
@@ -63,10 +63,10 @@ mod owned {
       nick: None,
       admin: true,
     };
-    let bytes = brina_proto::brina::to_vec(&value, &cx).unwrap();
+    let bytes = brina_proto::sheer::to_vec(&value, &cx).unwrap();
     assert_eq!(bytes, [8, 7, 18, 1, b'a', 32, 1]);
     assert_eq!(
-      brina_proto::brina::decode::<User>(&bytes, &cx).unwrap(),
+      brina_proto::sheer::decode::<User>(&bytes, &cx).unwrap(),
       value
     );
   }
@@ -84,13 +84,13 @@ mod borrowed {
   include!("../tests/golden/eager/borrowed.rs");
   #[test]
   fn tokens_and_codec() {
-    let cx = brina_proto::brina::Context::default();
+    let cx = brina_proto::sheer::Context::default();
     compare(
       Shapes::whole(true),
       include_str!("../tests/golden/eager/borrowed.rs"),
     );
     let body = [8, 7, 18, 1, b'a', 32, 1];
-    let loan = brina_proto::brina::decode::<UserRef<'_>>(&body, &cx).unwrap();
+    let loan = brina_proto::sheer::decode::<UserRef<'_>>(&body, &cx).unwrap();
     assert_eq!((loan.id(), loan.name(), loan.admin()), (7, "a", true));
     assert_eq!(loan.name().as_ptr(), body[4..].as_ptr());
   }
@@ -108,14 +108,14 @@ mod partial {
   include!("../tests/golden/eager/partial.rs");
   #[test]
   fn tokens_and_codec() {
-    let cx = brina_proto::brina::Context::default();
+    let cx = brina_proto::sheer::Context::default();
     compare(
       Shapes::try_new(true, false, true, false).unwrap(),
       include_str!("../tests/golden/eager/partial.rs"),
     );
     let body = [8, 7, 18, 1, b'a', 32, 1];
     let wanted = UserSelector::of(&[UserIndex::Name]);
-    let part: PartialUser = brina_proto::brina::partial_decode(&body, &wanted, &cx).unwrap();
+    let part: PartialUser = brina_proto::sheer::partial_decode(&body, &wanted, &cx).unwrap();
     assert_eq!(
       (part.id, part.name.as_deref(), part.admin),
       (None, Some("a"), None)
@@ -135,14 +135,14 @@ mod partial_borrowed {
   include!("../tests/golden/eager/partial_borrowed.rs");
   #[test]
   fn tokens_and_codec() {
-    let cx = brina_proto::brina::Context::default();
+    let cx = brina_proto::sheer::Context::default();
     compare(
       Shapes::try_new(true, true, true, true).unwrap(),
       include_str!("../tests/golden/eager/partial_borrowed.rs"),
     );
     let body = [8, 7, 18, 1, b'a', 32, 1];
     let wanted = UserSelector::of(&[UserIndex::Name]);
-    let part: PartialUserRef<'_> = brina_proto::brina::partial_decode(&body, &wanted, &cx).unwrap();
+    let part: PartialUserRef<'_> = brina_proto::sheer::partial_decode(&body, &wanted, &cx).unwrap();
     assert_eq!(
       (part.id(), part.name(), part.admin()),
       (None, Some("a"), None)

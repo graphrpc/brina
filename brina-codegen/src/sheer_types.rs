@@ -1,4 +1,4 @@
-//! Brina field types exposed by the plan.
+//! Sheer field types exposed by the plan.
 use crate::{EmitOptions, FlavorFieldNames};
 use syn::Type;
 

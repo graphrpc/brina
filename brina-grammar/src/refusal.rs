@@ -393,7 +393,7 @@ impl fmt::Display for RefusalKind {
   fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     match self {
       Self::UnknownWord(word, place) => write!(f, "unknown word `{word}`. {}", place.takes()),
-      Self::BareName => f.write_str("brina has no `name`. A name in JSON is `json(name = \"..\")`"),
+      Self::BareName => f.write_str("sheer has no `name`. A name in JSON is `json(name = \"..\")`"),
       Self::InlineInRust(size) => {
         f.write_str("the field's type says how much it holds inline. Write `packvec::BytesN<")?;
         match size {
@@ -496,7 +496,7 @@ impl fmt::Display for RefusalKind {
         }
       }
       Self::NoJsonFlavor => {
-        f.write_str("this type has no json flavor. Write `flavors(brina, json)`")
+        f.write_str("this type has no json flavor. Write `flavors(sheer, json)`")
       }
       Self::NoBinaryFlavor(word) => write!(
         f,
@@ -758,7 +758,7 @@ impl fmt::Display for RefusalKind {
         TypeWordFault::ShapesOffMessage => "`shapes` belongs to a message",
         TypeWordFault::DenyUnknownFieldsOffMessage => "`deny_unknown_fields` belongs to a message",
       }),
-      Self::UnknownFlavor => f.write_str("the flavors are `brina` and `json`"),
+      Self::UnknownFlavor => f.write_str("the flavors are `sheer` and `json`"),
       Self::HandleSize(size) => handle_size(*size, f),
       Self::PresenceOffInput => f.write_str("only an input says whether a field was given"),
       Self::NameClash(name) => write!(f, "both would give a type the name `{name}`"),

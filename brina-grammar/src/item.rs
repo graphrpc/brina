@@ -574,7 +574,7 @@ impl<S: Clone> Refusals<'_, S> {
 
   /// A word about the binary form, which a type without a binary flavor does not take.
   fn binary(&mut self, flavors: Flavors, entry: &Entry<S>) -> bool {
-    if flavors.brina() {
+    if flavors.sheer() {
       return true;
     }
     let word = entry.word().value().clone();
@@ -633,7 +633,7 @@ impl<S> TypeCx<S> {
       front: Front::Rust,
       kind,
       name,
-      flavors: Flavors::BRINA,
+      flavors: Flavors::SHEER,
       borrows,
     }
   }
@@ -885,10 +885,10 @@ fn flavors<S: Clone>(entry: &Entry<S>, out: &mut Refusals<'_, S>) -> Flavors {
     out.word(RefusalKind::UnknownFlavor, entry);
     return Flavors::default();
   }
-  let (mut brina, mut json) = (false, false);
+  let (mut sheer, mut json) = (false, false);
   for word in words {
     let slot = match word.word().value().as_str() {
-      "brina" => &mut brina,
+      "sheer" => &mut sheer,
       "json" => &mut json,
       _ => {
         out.word(RefusalKind::UnknownFlavor, word);
@@ -902,8 +902,8 @@ fn flavors<S: Clone>(entry: &Entry<S>, out: &mut Refusals<'_, S>) -> Flavors {
     out.bare(word);
   }
   // A list with no flavor in it has been refused, and the fields are read as if it were not there.
-  if brina || json {
-    Flavors::of(brina, json)
+  if sheer || json {
+    Flavors::of(sheer, json)
   } else {
     Flavors::default()
   }
@@ -992,7 +992,7 @@ fn read_type<'e, S: Clone>(
     .map_or(cx.flavors, |entry| flavors(entry, &mut out));
   let flavors_refused = out.0.len() > before;
   let flavors = if flavors_refused {
-    Flavors::BRINA.with(Flavors::JSON)
+    Flavors::SHEER.with(Flavors::JSON)
   } else {
     listed
   };

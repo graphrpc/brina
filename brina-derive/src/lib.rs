@@ -86,7 +86,7 @@ fn main() {
 
 ```compile_fail
 use brina_derive::Brina;
-use brina_proto::brina::Context;
+use brina_proto::sheer::Context;
 
 #[derive(Brina)]
 struct Target {
@@ -151,7 +151,7 @@ fn main() {}
 ```compile_fail
 #![deny(unused_must_use)]
 use brina_derive::Brina;
-use brina_proto::brina::Context;
+use brina_proto::sheer::Context;
 
 #[derive(Brina)]
 #[brina(field_codecs)]
@@ -170,7 +170,7 @@ fn main() {
 ```compile_fail
 #![deny(unused_must_use)]
 use brina_derive::Brina;
-use brina_proto::{brina::Context, selector::Selector};
+use brina_proto::{selector::Selector, sheer::Context};
 
 #[derive(Brina)]
 #[brina(field_codecs)]
