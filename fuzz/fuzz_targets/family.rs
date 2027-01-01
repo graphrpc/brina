@@ -7,7 +7,9 @@
 
 #![no_main]
 
-use brina_family::{
+use libfuzzer_sys::fuzz_target;
+use packvec::Utf8Bytes;
+use swan_family::{
   comment::{Comment, CommentRef, CommentSelector, PartialComment, PartialCommentRef},
   event::{Event, EventSelector},
   page::{Page, PageRef, PageSelector, PartialPage, PartialPageRef},
@@ -16,7 +18,7 @@ use brina_family::{
   tree::{PartialTree, PartialTreeRef, Tree, TreeRef, TreeSelector},
   user::{PartialUser, PartialUserRef, User, UserRef, UserSelector},
 };
-use brina_proto::{
+use swan_proto::{
   context::{Common, DuplicateFieldPolicy},
   error::DecodeErrorKind,
   sheer::{
@@ -25,8 +27,6 @@ use brina_proto::{
     to_vec,
   },
 };
-use libfuzzer_sys::fuzz_target;
-use packvec::Utf8Bytes;
 
 /// The selector that `pick` names among those of `selectors`, each as it is on the wire.
 fn choose<S: ReadSelector>(selectors: &[&[u8]], pick: u8) -> S {

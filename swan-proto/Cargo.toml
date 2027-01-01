@@ -1,11 +1,11 @@
 [package]
-name = "brina-proto"
+name = "swan-proto"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "The traits and codecs of brina, which turns Rust values into bytes and back."
+description = "The traits and codecs of swan, which turns Rust values into bytes and back."
 keywords = ["codec", "encoding", "serialization", "zero-copy", "no-std"]
 categories = ["encoding", "no-std", "no-std::no-alloc"]
 readme = "../README.md"

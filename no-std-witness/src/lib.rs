@@ -1,103 +1,103 @@
 #![no_std]
 #![deny(missing_docs)]
 
-//! Verifies that `#[derive(Brina)]` compiles and runs every heap-free form when `brina-proto` is
+//! Verifies that `#[derive(Swan)]` compiles and runs every heap-free form when `swan-proto` is
 //! built with neither `std` nor `alloc`.
 
-use brina_derive::Brina;
+use swan_derive::Swan;
 
 /// Scalar message with all four eager shapes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
 pub struct Scalar {
   /// Identifier.
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   pub id: u32,
   /// Signed delta.
-  #[brina(tag = 2)]
+  #[swan(tag = 2)]
   pub delta: i64,
   /// Active flag.
-  #[brina(tag = 3)]
+  #[swan(tag = 3)]
   pub flag: bool,
 }
 
 /// Owned-only atomic scalar message.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
-#[brina(shapes(owned))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
+#[swan(shapes(owned))]
 pub struct AtomicScalar {
   /// Identifier.
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   pub id: u32,
 }
 
 /// Owned and partial shapes with an optional scalar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
-#[brina(shapes(owned, partial))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
+#[swan(shapes(owned, partial))]
 pub struct PartialOnly {
   /// Identifier.
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   pub id: u32,
   /// Optional counter.
-  #[brina(tag = 2)]
+  #[swan(tag = 2)]
   pub count: Option<u32>,
 }
 
 /// Owned and partial shapes with field codecs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
-#[brina(shapes(owned, partial), field_codecs)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
+#[swan(shapes(owned, partial), field_codecs)]
 pub struct FieldCodecPartial {
   /// Identifier.
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   pub id: u32,
   /// Optional counter.
-  #[brina(tag = 2)]
+  #[swan(tag = 2)]
   pub count: Option<u32>,
 }
 
 /// Default four shapes with field codecs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
-#[brina(field_codecs)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
+#[swan(field_codecs)]
 pub struct FieldCodecFull {
   /// Identifier.
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   pub id: u32,
   /// Active flag.
-  #[brina(tag = 2)]
+  #[swan(tag = 2)]
   pub flag: bool,
 }
 
 /// Any-allocator scalar message with all four shapes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
-#[brina(allocator)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
+#[swan(allocator)]
 pub struct AnyAllocFull {
   /// Identifier.
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   pub id: u32,
   /// Signed delta.
-  #[brina(tag = 2)]
+  #[swan(tag = 2)]
   pub delta: i64,
 }
 
 /// Any-allocator scalar message with owned and partial shapes and an optional scalar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
-#[brina(allocator, shapes(owned, partial))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
+#[swan(allocator, shapes(owned, partial))]
 pub struct AnyAllocPartial {
   /// Identifier.
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   pub id: u32,
   /// Optional counter.
-  #[brina(tag = 2)]
+  #[swan(tag = 2)]
   pub count: Option<u32>,
 }
 
 /// Message with defaults, reservations, and `deny_unknown_fields`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
-#[brina(deny_unknown_fields, reserved(2, 5))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
+#[swan(deny_unknown_fields, reserved(2, 5))]
 pub struct Configured {
   /// Identifier with a default.
-  #[brina(tag = 1, default = Self::initial_id)]
+  #[swan(tag = 1, default = Self::initial_id)]
   pub id: u32,
   /// Flag with a free-function default.
-  #[brina(tag = 3, default = default_flag)]
+  #[swan(tag = 3, default = default_flag)]
   pub flag: bool,
 }
 
@@ -112,135 +112,135 @@ fn default_flag() -> bool {
 }
 
 /// Optional scalar message with all four default shapes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
 pub struct OptionalScalarDefault {
   /// Optional counter.
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   pub count: Option<u32>,
 }
 
 /// Nested default-shape scalar message with all four default shapes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
 pub struct NestedDefault {
   /// Nested child.
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   pub child: Scalar,
   /// Optional scalar beside the nested child.
-  #[brina(tag = 2)]
+  #[swan(tag = 2)]
   pub count: Option<u32>,
 }
 
 /// Nested owned-only scalar message.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
-#[brina(shapes(owned))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
+#[swan(shapes(owned))]
 pub struct NestedOwned {
   /// Nested child.
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   pub child: AtomicScalar,
 }
 
 /// Nested owned and partial scalar message.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
-#[brina(shapes(owned, partial))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
+#[swan(shapes(owned, partial))]
 pub struct NestedPartial {
   /// Nested child.
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   pub child: PartialOnly,
 }
 
 /// Equivalent owned representation of [`Scalar`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
-#[brina(equivalent = Scalar)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
+#[swan(equivalent = Scalar)]
 pub struct ScalarAlt {
   /// Identifier.
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   pub id: u32,
   /// Signed delta.
-  #[brina(tag = 2)]
+  #[swan(tag = 2)]
   pub delta: i64,
   /// Active flag.
-  #[brina(tag = 3)]
+  #[swan(tag = 3)]
   pub flag: bool,
 }
 
 /// Borrowing declaration with lendable references.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
 pub struct Borrowed<'a> {
   /// Identifier.
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   pub id: u32,
   /// Borrowed UTF-8 text.
-  #[brina(tag = 2)]
+  #[swan(tag = 2)]
   pub text: &'a str,
   /// Borrowed bytes.
-  #[brina(tag = 3, bytes)]
+  #[swan(tag = 3, bytes)]
   pub raw: &'a [u8],
   /// Optional borrowed UTF-8 text.
-  #[brina(tag = 4)]
+  #[swan(tag = 4)]
   pub opt_text: Option<&'a str>,
   /// Optional borrowed bytes.
-  #[brina(tag = 5, nullable(bytes))]
+  #[swan(tag = 5, nullable(bytes))]
   pub opt_raw: Option<&'a [u8]>,
 }
 
 /// Write-only borrowing declaration with an unlendable reference.
-#[derive(Debug, PartialEq, Eq, Brina)]
+#[derive(Debug, PartialEq, Eq, Swan)]
 pub struct WriteOnly<'a> {
   /// Mutable text reference.
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   pub text: &'a mut str,
 }
 
 /// Closed numbered enum.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
-#[brina(repr = u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
+#[swan(repr = u8)]
 pub enum ClosedEnum {
   /// First variant.
-  #[brina(number = 1)]
+  #[swan(number = 1)]
   One,
   /// Second variant.
-  #[brina(number = 2)]
+  #[swan(number = 2)]
   Two,
 }
 
 /// Open numbered enum.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
 #[non_exhaustive]
-#[brina(repr = i32)]
+#[swan(repr = i32)]
 pub enum OpenEnum {
   /// Zero variant.
-  #[brina(number = 0)]
+  #[swan(number = 0)]
   Zero,
   /// Unknown value.
-  #[brina(unknown)]
+  #[swan(unknown)]
   Other(i32),
 }
 
 /// Borrowed numeric list shape available without heap features.
-pub type Values<'a> = <u32 as brina_proto::shape::Shape<brina_proto::sheer::Sheer>>::ListRef<'a>;
+pub type Values<'a> = <u32 as swan_proto::shape::Shape<swan_proto::sheer::Sheer>>::ListRef<'a>;
 
 /// Borrowed nullable numeric list shape available without heap features.
 pub type NullableValues<'a> =
-  <u32 as brina_proto::shape::Shape<brina_proto::sheer::Sheer>>::NullListRef<'a>;
+  <u32 as swan_proto::shape::Shape<swan_proto::sheer::Sheer>>::NullListRef<'a>;
 
 /// Borrowed `Option<u32>` list shape available without heap features.
 pub type OptionValues<'a> =
-  <Option<u32> as brina_proto::shape::Shape<brina_proto::sheer::Sheer>>::ListRef<'a>;
+  <Option<u32> as swan_proto::shape::Shape<swan_proto::sheer::Sheer>>::ListRef<'a>;
 
 /// Borrowed enum list shape available without heap features.
 pub type EnumValues<'a> =
-  <ClosedEnum as brina_proto::shape::Shape<brina_proto::sheer::Sheer>>::ListRef<'a>;
+  <ClosedEnum as swan_proto::shape::Shape<swan_proto::sheer::Sheer>>::ListRef<'a>;
 
 /// Resolved heap-free borrowed list views.
 pub struct HeaplessNumberLists<'a> {
   /// Plain `u32` values.
-  pub values: brina_proto::numbers::Numbers<'a, u32>,
+  pub values: swan_proto::numbers::Numbers<'a, u32>,
   /// Nullable `u32` values.
-  pub nullable: brina_proto::numbers::Numbers<'a, Option<u32>>,
+  pub nullable: swan_proto::numbers::Numbers<'a, Option<u32>>,
   /// `Option<u32>` values.
-  pub optional: brina_proto::numbers::Numbers<'a, Option<u32>>,
+  pub optional: swan_proto::numbers::Numbers<'a, Option<u32>>,
   /// Enum values.
-  pub enums: brina_proto::numbers::Numbers<'a, ClosedEnum>,
+  pub enums: swan_proto::numbers::Numbers<'a, ClosedEnum>,
 }
 
 /// Confirms numeric and enum `Shape` list views resolve to `Numbers` without heap features.
@@ -250,8 +250,8 @@ pub fn assert_heapless_number_list_types<'a>(
   optional: OptionValues<'a>,
   enums: EnumValues<'a>,
 ) -> HeaplessNumberLists<'a> {
-  let _: <u32 as brina_proto::shape::Shape<brina_proto::sheer::Sheer>>::PartialListRef<'a> = values;
-  let _: <u32 as brina_proto::shape::Shape<brina_proto::sheer::Sheer>>::NullPartialListRef<'a> =
+  let _: <u32 as swan_proto::shape::Shape<swan_proto::sheer::Sheer>>::PartialListRef<'a> = values;
+  let _: <u32 as swan_proto::shape::Shape<swan_proto::sheer::Sheer>>::NullPartialListRef<'a> =
     nullable;
   HeaplessNumberLists {
     values,
@@ -265,7 +265,7 @@ pub fn assert_heapless_number_list_types<'a>(
 mod tests {
   use core::mem::MaybeUninit;
 
-  use brina_proto::{
+  use swan_proto::{
     enumeration::Enum,
     shape::IntoOwnedShape,
     sheer::{Context, decode, encode, partial_decode},
@@ -290,7 +290,7 @@ mod tests {
     assert_eq!(borrowed.id(), 42);
     assert_eq!(borrowed.delta(), -9);
     assert!(borrowed.flag());
-    let mut dcx = brina_proto::context::DecodeCx::new(&cx);
+    let mut dcx = swan_proto::context::DecodeCx::new(&cx);
     assert_eq!(borrowed.to_owned_shape(&mut dcx).unwrap(), scalar);
 
     let alt: ScalarAlt = decode(bytes, &cx).unwrap();
@@ -410,11 +410,11 @@ mod tests {
     assert_eq!(ClosedEnum::from_number(1), Some(ClosedEnum::One));
     assert_eq!(OpenEnum::from_number(99), Some(OpenEnum::Other(99)));
 
-    let nums: Values<'_> = brina_proto::numbers::Numbers::from_slice(&[10, 20, 30]);
+    let nums: Values<'_> = swan_proto::numbers::Numbers::from_slice(&[10, 20, 30]);
     let opt_nums: OptionValues<'_> =
-      brina_proto::numbers::Numbers::from_slice(&[Some(1), None, Some(3)]);
+      swan_proto::numbers::Numbers::from_slice(&[Some(1), None, Some(3)]);
     let enum_nums: EnumValues<'_> =
-      brina_proto::numbers::Numbers::from_slice(&[ClosedEnum::One, ClosedEnum::Two]);
+      swan_proto::numbers::Numbers::from_slice(&[ClosedEnum::One, ClosedEnum::Two]);
     let resolved = assert_heapless_number_list_types(nums, opt_nums.clone(), opt_nums, enum_nums);
     assert_eq!(resolved.values.len(), 3);
     assert_eq!(resolved.values.get(1), Some(20));

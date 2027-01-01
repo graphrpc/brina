@@ -2,7 +2,8 @@
 //! type User { id: u32! = 1   name: string! = 2   nick: string = 3   admin: bool! = 4 }
 //! ```
 
-use brina_proto::{
+use packvec::Utf8Bytes;
+use swan_proto::{
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
@@ -14,7 +15,6 @@ use brina_proto::{
     field::{Form, Head, finish_field, finish_field_ref, null_element, read_fields},
   },
 };
-use packvec::Utf8Bytes;
 
 /// Somebody.
 #[derive(Debug, Clone, PartialEq)]
@@ -60,7 +60,7 @@ pub struct PartialUserRef<'a> {
   __meta: Meta<'a>,
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a] UserRef<'a> as "UserRef" {
     /// The number of the user.
     id -> u32 = copy,
@@ -73,7 +73,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a] PartialUserRef<'a> as "PartialUserRef" {
     /// The number of the user. `None` where it was not wanted, and where it was not there.
     id -> Option<u32> = copy,
@@ -86,7 +86,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// What is wanted of a [`User`].
   tagged pub UserSelector [] UserIndex 1 {
     id want_id set_id: <u32 as Selectable>::Selector = Id 0,
@@ -150,7 +150,7 @@ impl Complete for User {
   }
 }
 
-brina_proto::message_parts! {
+swan_proto::message_parts! {
   [] User, PartialUser {
     id, name, nick, admin,
   }
@@ -388,7 +388,7 @@ impl<'de> PartialDecodeBody<'de, UserSelector> for PartialUser {
     sel: &UserSelector,
     cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -455,7 +455,7 @@ impl<'a> PartialDecodeBody<'a, UserSelector> for PartialUserRef<'a> {
       admin: None,
       __meta: Meta::new(),
     };
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -473,7 +473,7 @@ impl<'a> PartialDecodeBody<'a, UserSelector> for PartialUserRef<'a> {
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   message [] User;
   shapes [] 'a User = PartialUser, UserRef<'a>, PartialUserRef<'a>;
   read ['a] 'a UserRef<'a> as User;

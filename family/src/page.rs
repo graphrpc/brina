@@ -5,7 +5,7 @@
 //! }
 //! ```
 
-use brina_proto::{
+use swan_proto::{
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
@@ -75,7 +75,7 @@ pub struct PartialPageRef<'a, T: Param<Scope, Sheer> + 'a> {
   __meta: Meta<'a>,
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a, T: Param<Scope, Sheer> + 'a] PageRef<'a, T> as "PageRef" {
     /// What stands on the page.
     items -> &T::ListRef<'a> = lend,
@@ -88,7 +88,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a, T: Param<Scope, Sheer> + 'a] PartialPageRef<'a, T> as "PartialPageRef" {
     /// What stands on the page. `None` where it was not wanted, and where it was not there.
     items -> Option<&T::PartialListRef<'a>> = as_ref,
@@ -101,7 +101,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// What is wanted of a [`Page`].
   tagged pub PageSelector [S] PageIndex 1 {
     items want_items set_items: S = Items 0,
@@ -165,7 +165,7 @@ impl<T: CompleteArg<Scope>> Complete for Page<T> {
   }
 }
 
-brina_proto::message_parts! {
+swan_proto::message_parts! {
   [T: CompleteArg<Scope>] Page<T>, PartialPage<T> {
     items, maybe, first, feed,
   }
@@ -437,7 +437,7 @@ impl<'de, T: Param<Scope, Sheer>> PartialDecodeBody<'de, PageSelector<T::Selecto
     let at = r.offset();
     let mut items = Filling::from_option(self.items.take());
     let mut feed = Filling::from_option(self.feed.take());
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of::<T>(key),
@@ -517,7 +517,7 @@ impl<'a, T: Param<Scope, Sheer> + 'a> PartialDecodeBody<'a, PageSelector<T::Sele
     };
     let mut items = Filling::Empty;
     let mut feed = Filling::Empty;
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of::<T>(key),
@@ -539,7 +539,7 @@ impl<'a, T: Param<Scope, Sheer> + 'a> PartialDecodeBody<'a, PageSelector<T::Sele
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   message [T: EncodeParam<Scope, Sheer>] Page<T>;
   shapes [T: Param<Scope, Sheer>] 'a Page<T> = PartialPage<T>, PageRef<'a, T>, PartialPageRef<'a, T>;
 }

@@ -1,5 +1,5 @@
 [package]
-name = "brina-codegen"
+name = "swan-codegen"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,9 +14,9 @@ syn = { version = "3", features = ["full", "extra-traits", "visit", "visit-mut"]
 vitrina-codegen = "=0.1.6"
 
 [dev-dependencies]
-brina-proto = { path = "../brina-proto" }
 packvec.workspace = true
 prettyplease = "0.3"
+swan-proto = { path = "../swan-proto" }
 
 [lints]
 workspace = true

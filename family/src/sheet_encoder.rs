@@ -1,7 +1,8 @@
 //! A field-by-field writer for `Sheet`.
 use super::Sheet;
 use crate::{NonNull, Scope};
-use brina_proto::{
+use core::{future::Future, marker::PhantomData};
+use swan_proto::{
   alloc::Allocator,
   codec::EachRef,
   error::EncodeError,
@@ -13,7 +14,6 @@ use brina_proto::{
   },
   source::Source,
 };
-use core::{future::Future, marker::PhantomData};
 
 type PendingField<P, Fut, V, M> = More<P, Fut, V, Field<M>>;
 type PendingFeed<P, Fut, V, T, E> = More<P, Fut, V, Stream<SingleOf<T>, E>>;

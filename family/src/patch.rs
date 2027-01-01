@@ -10,7 +10,8 @@
 
 use core::fmt;
 
-use brina_proto::{
+use packvec::Utf8Bytes;
+use swan_proto::{
   alloc::{Allocator, DefaultIn, Global},
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
@@ -29,7 +30,6 @@ use brina_proto::{
     stream::StreamIds,
   },
 };
-use packvec::Utf8Bytes;
 use vitrina::Presence;
 
 use crate::price::{PartialPrice, PartialPriceRef, Price, PriceRef};
@@ -129,7 +129,7 @@ pub struct PartialPatchRef<'a, A: Allocator = Global> {
   __meta: Meta<'a, A>,
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a, A: Allocator + Clone] PatchRef<'a, A> as "PatchRef" {
     /// A three-state scalar.
     count -> Presence<u32> = copy,
@@ -144,7 +144,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a, A: Allocator + Clone] PartialPatchRef<'a, A> as "PartialPatchRef" {
     /// A three-state scalar.
     count -> Presence<u32> = copy,
@@ -159,7 +159,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// What is wanted of a [`Patch`].
   tagged pub PatchSelector [] PatchIndex 1 {
     count want_count set_count: <u32 as Selectable>::Selector = Count 0,
@@ -226,7 +226,7 @@ impl<A: Allocator + Clone> Complete<A> for Patch<A> {
   }
 }
 
-brina_proto::message_parts! {
+swan_proto::message_parts! {
   [] in Global: Patch<Global>, PartialPatch<Global>;
   [A: Allocator + Clone] in A: Patch<A>, PartialPatch<A> {
     count, bio, plain, price, marks,
@@ -429,10 +429,10 @@ impl<A: Allocator + Clone> Patch<A> {
   ///
   /// # Errors
   ///
-  /// As for [`brina_proto::sheer::decode_in`].
+  /// As for [`swan_proto::sheer::decode_in`].
   #[inline]
   pub fn decode_in(input: &[u8], context: &Context, alloc: A) -> Result<Self, DecodeError> {
-    brina_proto::sheer::decode_in(input, context, alloc)
+    swan_proto::sheer::decode_in(input, context, alloc)
   }
 
   /// `old` is what an earlier body of the message gave.
@@ -496,7 +496,7 @@ where
   ///
   /// # Errors
   ///
-  /// As for [`brina_proto::sheer::decode`].
+  /// As for [`swan_proto::sheer::decode`].
   #[inline]
   pub fn decode(input: &[u8], context: &Context) -> Result<Self, DecodeError> {
     Self::decode_in(input, context, Global)
@@ -544,7 +544,7 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, PatchSelector, A> for Par
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut marks = Filling::from_presence(core::mem::take(&mut self.marks));
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -627,7 +627,7 @@ impl<'a, A: Allocator + Clone + 'a> PartialDecodeBody<'a, PatchSelector, A>
       __meta: Meta::new(),
     };
     let mut marks = Presence::Absent;
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -658,7 +658,7 @@ impl<'a, A: Allocator + Clone + 'a> PartialDecodeBody<'a, PatchSelector, A>
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   message [A: Allocator + Clone] Patch<A>;
   shapes [A: Allocator + Clone] in A: 'a
     Patch<A> = PartialPatch<A>, PatchRef<'a, A>, PartialPatchRef<'a, A>;

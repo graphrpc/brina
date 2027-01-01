@@ -2,7 +2,7 @@
 //! type Tree<T> { value: T = 1   kids: [Tree<T>!]! = 2   next: Tree<T> = 3 }    # `value` is a `Box<T>` in Rust
 //! ```
 
-use brina_proto::{
+use swan_proto::{
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
@@ -65,7 +65,7 @@ pub struct PartialTreeRef<'a, T: Param<Scope, Sheer> + 'a> {
   __meta: Meta<'a>,
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a, T: Param<Scope, Sheer> + 'a] TreeRef<'a, T> as "TreeRef" {
     /// What stands in the node.
     value -> &T::Ref<'a> = lend,
@@ -76,7 +76,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a, T: Param<Scope, Sheer> + 'a] PartialTreeRef<'a, T> as "PartialTreeRef" {
     /// What stands in the node. `None` where it was not wanted, and where it was not there.
     value -> Option<&T::PartialRefValue<'a>> = as_deref,
@@ -87,7 +87,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// What is wanted of a [`Tree`].
   tagged pub TreeSelector [S] TreeIndex 1 {
     value want_value set_value: S = Value 0,
@@ -148,7 +148,7 @@ impl<T: CompleteArg<Scope>> Complete for Tree<T> {
   }
 }
 
-brina_proto::message_parts! {
+swan_proto::message_parts! {
   [T: CompleteArg<Scope>] Tree<T>, PartialTree<T> {
     value, kids, next,
   }
@@ -392,7 +392,7 @@ impl<'de, T: Param<Scope, Sheer>> PartialDecodeBody<'de, TreeSelector<T::Selecto
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut kids = Filling::from_option(self.kids.take());
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of::<T>(key),
@@ -460,7 +460,7 @@ impl<'a, T: Param<Scope, Sheer> + 'a> PartialDecodeBody<'a, TreeSelector<T::Sele
       __meta: Meta::new(),
     };
     let mut kids = Filling::Empty;
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of::<T>(key),
@@ -482,7 +482,7 @@ impl<'a, T: Param<Scope, Sheer> + 'a> PartialDecodeBody<'a, TreeSelector<T::Sele
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   message [T: EncodeParam<Scope, Sheer>] Tree<T>;
   shapes [T: Param<Scope, Sheer>] 'a Tree<T> = PartialTree<T>, TreeRef<'a, T>, PartialTreeRef<'a, T>;
 }

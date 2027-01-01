@@ -5,11 +5,11 @@
 
 mod counting;
 
-use brina_proto::{
+use libfuzzer_sys::fuzz_target;
+use swan_proto::{
   error::DecodeError,
   sheer::{Reader, WireType},
 };
-use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
   let before = counting::calls();

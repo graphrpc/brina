@@ -10,7 +10,8 @@
 
 use std::collections::BTreeMap;
 
-use brina_proto::{
+use packvec::Utf8Bytes;
+use swan_proto::{
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
@@ -28,7 +29,6 @@ use brina_proto::{
     stream::StreamIds,
   },
 };
-use packvec::Utf8Bytes;
 
 use crate::{
   comment::{Comment, CommentRef, PartialComment, PartialCommentRef},
@@ -97,7 +97,7 @@ pub struct PartialThreadRef<'a> {
   __meta: Meta<'a>,
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a] ThreadRef<'a> as "ThreadRef" {
     /// The number of the thread.
     id -> u32 = copy,
@@ -116,7 +116,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a] PartialThreadRef<'a> as "PartialThreadRef" {
     /// The number of the thread. `None` where it was not wanted, and where it was not there.
     id -> Option<u32> = copy,
@@ -135,7 +135,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// What is wanted of a [`Thread`].
   tagged pub ThreadSelector [] ThreadIndex 1 {
     id want_id set_id: <u32 as Selectable>::Selector = Id 0,
@@ -216,7 +216,7 @@ impl Complete for Thread {
   }
 }
 
-brina_proto::message_parts! {
+swan_proto::message_parts! {
   [] Thread, PartialThread {
     id, owner, users, comments, by_name, maybe, by_nick,
   }
@@ -587,7 +587,7 @@ impl PartialThread {
       maybe = Filling::from_option(old_maybe);
       by_nick = Filling::from_option(old_by_nick);
     }
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -736,7 +736,7 @@ impl<'a> PartialDecodeBody<'a, ThreadSelector> for PartialThreadRef<'a> {
     let mut by_name = Filling::Empty;
     let mut maybe = Filling::Empty;
     let mut by_nick = Filling::Empty;
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -782,7 +782,7 @@ impl<'a> PartialDecodeBody<'a, ThreadSelector> for PartialThreadRef<'a> {
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   message [] Thread;
   shapes [] 'a Thread = PartialThread, ThreadRef<'a>, PartialThreadRef<'a>;
 }

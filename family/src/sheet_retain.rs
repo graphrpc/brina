@@ -1,11 +1,11 @@
 //! Conditions that narrow a sheet selection.
 use super::{SheetIndex, SheetSelector};
-use brina_proto::{
+use core::future::Future;
+use swan_proto::{
   alloc::Allocator,
   selector::Selector,
   sheer::fetch::{self, More, Nil, RetainJoin, Retains, Runs},
 };
-use core::future::Future;
 
 impl<S: Selector, A: Allocator + Clone> fetch::RetainField<SheetSelector<S, A>> for SheetIndex {
   fn remove(&self, selector: &mut SheetSelector<S, A>) {

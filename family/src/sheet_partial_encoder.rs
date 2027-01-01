@@ -1,7 +1,8 @@
 //! A selected field-by-field writer for `Sheet`.
 use super::{Sheet, SheetSelector};
 use crate::{NonNull, Scope};
-use brina_proto::{
+use core::{future::Future, marker::PhantomData};
+use swan_proto::{
   alloc::{Allocator, Global},
   codec::{EachRef, PartialEncode},
   error::EncodeError,
@@ -13,7 +14,6 @@ use brina_proto::{
     field_encoder::{FieldWriter, LengthMemory, Place, Space, Unnamed},
   },
 };
-use core::{future::Future, marker::PhantomData};
 
 type PendingSelected<'s, P, Fut, V, M> = More<P, Fut, V, SelectedField<'s, M>>;
 type PendingFeed<'s, P, Fut, V, T, E> = More<P, Fut, V, SelectedStream<'s, SingleOf<T>, E>>;

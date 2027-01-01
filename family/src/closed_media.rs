@@ -6,7 +6,7 @@ use crate::{
     PartialBeta, PartialBetaRef,
   },
 };
-use brina_proto::{
+use swan_proto::{
   alloc::Allocator,
   context::{DecodeCx, SizeCx, WriteCx},
   error::{CompleteError, DecodeError, DecodeErrorKind, EncodeError, KeepError},
@@ -179,7 +179,7 @@ impl<A> IntoOwnedShape<Sheer, PartialClosedMedia, A> for PartialClosedMediaRef<'
     })
   }
 }
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   numbered message [] ClosedMedia as [] ClosedMedia, UnionMarker;
   numbered shapes [] for [A: Allocator + Clone,] in A: 'a ClosedMedia = PartialClosedMedia, ClosedMediaRef<'a>, PartialClosedMediaRef<'a> as [] ClosedMedia, UnionMarker;
 }

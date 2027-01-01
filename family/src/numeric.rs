@@ -1,6 +1,6 @@
 //! Small numeric messages used as members of a union and an interface.
 
-use brina_proto::{
+use swan_proto::{
   alloc::Allocator,
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
@@ -37,17 +37,17 @@ macro_rules! numeric_message {
     /// A partial numeric message borrowed from an input.
     pub struct $lent_partial<'a> { $($field: Option<u32>,)+ __meta: Meta<'a> }
 
-    brina_proto::borrowed_shape! {
+    swan_proto::borrowed_shape! {
       ['a] $lent<'a> as $lent_name {
         $( $field -> u32 = copy, )+
       }
     }
-    brina_proto::borrowed_shape! {
+    swan_proto::borrowed_shape! {
       ['a] $lent_partial<'a> as $lent_partial_name {
         $( $field -> Option<u32> = copy, )+
       }
     }
-    brina_proto::message_selector! {
+    swan_proto::message_selector! {
       /// A selector over this message's declared tags.
       tagged inside pub $selector [] $index 1 {
         $( $field $want $set: () = $variant $place, )+
@@ -82,7 +82,7 @@ macro_rules! numeric_message {
         Self::complete(partial, budget)
       }
     }
-    brina_proto::message_parts! {
+    swan_proto::message_parts! {
       [] $name, $partial;
       for [A: Allocator + Clone] in A { $($field,)+ }
     }
@@ -186,7 +186,7 @@ macro_rules! numeric_message {
         Ok(result)
       }
     }
-    brina_proto::sheer_codec! {
+    swan_proto::sheer_codec! {
       message [] $name;
       shapes [] for [A: Allocator + Clone] in A: 'a $name = $partial, $lent<'a>, $lent_partial<'a>;
       read ['a,] for [A: Allocator + Clone] in A: 'a $lent<'a> as $name;

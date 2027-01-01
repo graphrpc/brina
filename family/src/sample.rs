@@ -10,7 +10,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use brina_proto::{
+use packvec::Utf8Bytes;
+use swan_proto::{
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
@@ -28,7 +29,6 @@ use brina_proto::{
     stream::StreamIds,
   },
 };
-use packvec::Utf8Bytes;
 
 /// Each container of leaves, in both deliveries.
 #[derive(Debug, Clone, PartialEq)]
@@ -98,7 +98,7 @@ pub struct PartialSampleRef<'a> {
   __meta: Meta<'a>,
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a] SampleRef<'a> as "SampleRef" {
     /// The number of the sample.
     id -> u32 = copy,
@@ -119,7 +119,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a] PartialSampleRef<'a> as "PartialSampleRef" {
     /// The number of the sample. `None` where it was not wanted, and where it was not there.
     id -> Option<u32> = copy,
@@ -140,7 +140,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// What is wanted of a [`Sample`].
   tagged pub SampleSelector [] SampleIndex 2 {
     id want_id set_id: <u32 as Selectable>::Selector = Id 0,
@@ -224,7 +224,7 @@ impl Complete for Sample {
   }
 }
 
-brina_proto::message_parts! {
+swan_proto::message_parts! {
   [] Sample, PartialSample {
     id, name, sizes, notes, counts, marks, rows, on,
   }
@@ -576,7 +576,7 @@ impl<'de> PartialDecodeBody<'de, SampleSelector> for PartialSample {
     let mut counts = Filling::from_option(self.counts.take());
     let mut marks = Filling::from_option(self.marks.take());
     let mut rows = Filling::from_option(self.rows.take());
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -684,7 +684,7 @@ impl<'a> PartialDecodeBody<'a, SampleSelector> for PartialSampleRef<'a> {
     let mut counts = Filling::Empty;
     let mut marks = Filling::Empty;
     let mut rows = Filling::Empty;
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -730,7 +730,7 @@ impl<'a> PartialDecodeBody<'a, SampleSelector> for PartialSampleRef<'a> {
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   message [] Sample;
   shapes [] 'a Sample = PartialSample, SampleRef<'a>, PartialSampleRef<'a>;
 }

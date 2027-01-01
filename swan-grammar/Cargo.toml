@@ -1,20 +1,20 @@
 [package]
-name = "brina-grammar"
+name = "swan-grammar"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "The `#[brina(..)]` attribute grammar, shared by the derive and by a schema compiler."
+description = "The `#[swan(..)]` attribute grammar, shared by the derive and by a schema compiler."
 keywords = ["codec", "attribute", "parser", "derive"]
 categories = ["development-tools::procedural-macro-helpers", "parser-implementations"]
-# Not published before the rest of brina is.
+# Not published before the rest of swan is.
 publish = false
 
 [dependencies]
-brina-codegen = { path = "../brina-codegen" }
 proc-macro2 = "1"
 quote = "1"
+swan-codegen = { path = "../swan-codegen" }
 syn = { version = "3", features = ["full", "extra-traits"] }
 
 [dev-dependencies]

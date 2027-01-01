@@ -5,7 +5,7 @@
 //! }
 //! ```
 
-use brina_proto::{
+use swan_proto::{
   context::DecodeCx,
   error::DecodeError,
   marker::{BytesMarker, Marker},
@@ -35,7 +35,7 @@ pub struct Event<'a, 'b> {
   pub note: Option<&'b str>,
 }
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// What is wanted of an [`Event`].
   tagged pub EventSelector [] EventIndex 1 {
     id want_id set_id: <u32 as Selectable>::Selector = Id 0,
@@ -181,7 +181,7 @@ impl<'de: 'a + 'b, 'a, 'b> DecodeBody<'de> for Event<'a, 'b> {
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   message ['a, 'b] Event<'a, 'b>;
   read ['de: 'a + 'b, 'a, 'b] 'de Event<'a, 'b> as Event<'a, 'b>;
 }

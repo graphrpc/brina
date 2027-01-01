@@ -4,7 +4,8 @@
 
 use core::fmt;
 
-use brina_proto::{
+use packvec::Utf8Bytes;
+use swan_proto::{
   alloc::{Allocator, DefaultIn, Global},
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
@@ -17,7 +18,6 @@ use brina_proto::{
     field::{Form, Head, finish_field, finish_field_ref, null_element, read_fields},
   },
 };
-use packvec::Utf8Bytes;
 
 use crate::price::{PartialPrice, PartialPriceRef, Price, PriceRef};
 
@@ -91,7 +91,7 @@ pub struct PartialFillRef<'a, A: Allocator = Global> {
   __meta: Meta<'a, A>,
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a, A: Allocator] FillRef<'a, A> as "FillRef" {
     /// The execution price.
     price -> &PriceRef<'a> = lend,
@@ -102,7 +102,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a, A: Allocator] PartialFillRef<'a, A> as "PartialFillRef" {
     /// The execution price. `None` where it was not wanted, and where it was not there.
     price -> Option<&PartialPriceRef<'a>> = as_ref,
@@ -113,7 +113,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// What is wanted of a [`Fill`].
   tagged pub FillSelector [] FillIndex 1 {
     price want_price set_price: <Price as Selectable>::Selector = Price 0,
@@ -174,7 +174,7 @@ impl<A: Allocator + Clone> Complete<A> for Fill<A> {
   }
 }
 
-brina_proto::message_parts! {
+swan_proto::message_parts! {
   [] Fill, PartialFill;
   [A: Allocator + Clone] in A: Fill<A>, PartialFill<A> {
     price, note, tag,
@@ -373,7 +373,7 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, FillSelector, A> for Part
     sel: &FillSelector,
     cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -437,7 +437,7 @@ impl<'a, A: Allocator + Clone + 'a> PartialDecodeBody<'a, FillSelector, A>
       tag: None,
       __meta: Meta::new(),
     };
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -456,7 +456,7 @@ impl<'a, A: Allocator + Clone + 'a> PartialDecodeBody<'a, FillSelector, A>
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   message [A: Allocator] Fill<A>;
   shapes [A: Allocator + Clone] in A: 'a
     Fill<A> = PartialFill<A>, FillRef<'a, A>, PartialFillRef<'a, A>;
@@ -469,9 +469,9 @@ impl<A: Allocator + Clone> Fill<A> {
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::sheer::decode_in`].
+  /// Those of [`swan_proto::sheer::decode_in`].
   pub fn decode_in(input: &[u8], context: &Context, alloc: A) -> Result<Self, DecodeError> {
-    brina_proto::sheer::decode_in(input, context, alloc)
+    swan_proto::sheer::decode_in(input, context, alloc)
   }
 }
 
@@ -483,7 +483,7 @@ where
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::sheer::decode`].
+  /// Those of [`swan_proto::sheer::decode`].
   pub fn decode(input: &[u8], context: &Context) -> Result<Self, DecodeError> {
     Self::decode_in(input, context, Global)
   }

@@ -7,7 +7,9 @@ use crate::{
     PartialAlphaRef, PartialBeta, PartialBetaRef, PartialNodeFields, PartialNodeFieldsRef,
   },
 };
-use brina_proto::{
+use core::fmt;
+use packvec::Bytes;
+use swan_proto::{
   alloc::{Allocator, Global},
   context::{DecodeCx, SizeCx, WriteCx},
   error::{CompleteError, DecodeError, EncodeError, Incomplete, KeepError},
@@ -16,8 +18,6 @@ use brina_proto::{
   shape::{Complete, IntoOwnedShape, Keep, Never, OwnedShape, Selectable},
   sheer::{Body, DecodeBody, Out, PartialBody, PartialDecodeBody, Reader, Sheer},
 };
-use core::fmt;
-use packvec::Bytes;
 
 /// The interface's common fields.
 pub type Node = NodeFields;
@@ -575,7 +575,7 @@ impl<A: Allocator + Clone> IntoOwnedShape<Sheer, PartialNodeDispatch<A>, A>
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   numbered message [A: Allocator + Clone,] NodeDispatch<A> as [B: Allocator + Clone,] NodeDispatch<B>, InterfaceMarker;
   numbered shapes [A: Allocator + Clone,] in A: 'a NodeDispatch<A> = PartialNodeDispatch<A>, NodeDispatchRef<'a>, PartialNodeDispatchRef<'a> as [B: Allocator + Clone,] NodeDispatch<B>, InterfaceMarker;
 }

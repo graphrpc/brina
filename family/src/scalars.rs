@@ -11,7 +11,8 @@
 //! enum Shade { 0  1  … }            # open, its numbers are `i8`
 //! ```
 
-use brina_proto::{
+use packvec::Bytes;
+use swan_proto::{
   context::DecodeCx,
   enumeration::Enum,
   error::{CompleteError, DecodeError, Incomplete, KeepError},
@@ -31,7 +32,6 @@ use brina_proto::{
     stream::StreamIds,
   },
 };
-use packvec::Bytes;
 
 /// A colour. It is closed: a number that it does not list is refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,7 +75,7 @@ impl Enum for Color {
   }
 }
 
-brina_proto::enum_leaf!(Color: Sheer);
+swan_proto::enum_leaf!(Color: Sheer);
 
 /// A shade. It is open: it keeps every number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,7 +110,7 @@ impl Enum for Shade {
   }
 }
 
-brina_proto::enum_leaf!(Shade: Sheer);
+swan_proto::enum_leaf!(Shade: Sheer);
 
 /// One field for each kind of leaf.
 #[derive(Debug, Clone, PartialEq)]
@@ -216,7 +216,7 @@ pub struct PartialScalarsRef<'a> {
   __meta: Meta<'a>,
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a] ScalarsRef<'a> as "ScalarsRef" {
     /// A small number.
     small -> Option<u8> = copy,
@@ -249,7 +249,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a] PartialScalarsRef<'a> as "PartialScalarsRef" {
     /// A small number. `None` where it was not wanted, and where it was not there.
     small -> Option<u8> = copy,
@@ -282,7 +282,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// What is wanted of a [`Scalars`].
   tagged pub ScalarsSelector [] ScalarsIndex 2 {
     small want_small set_small: <Option<u8> as Selectable>::Selector = Small 0,
@@ -376,7 +376,7 @@ impl Complete for Scalars {
   }
 }
 
-brina_proto::message_parts! {
+swan_proto::message_parts! {
   [] Scalars, PartialScalars {
     small, signed, long, wide, half, real, letter, color, shade, blob, id, digest, stamp,
     steps,
@@ -850,7 +850,7 @@ impl<'de> PartialDecodeBody<'de, ScalarsSelector> for PartialScalars {
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut steps = Filling::from_option(self.steps.take());
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -1006,7 +1006,7 @@ impl<'a> PartialDecodeBody<'a, ScalarsSelector> for PartialScalarsRef<'a> {
       __meta: Meta::new(),
     };
     let mut steps = Filling::Empty;
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -1052,7 +1052,7 @@ impl<'a> PartialDecodeBody<'a, ScalarsSelector> for PartialScalarsRef<'a> {
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   message [] Scalars;
   shapes [] 'a Scalars = PartialScalars, ScalarsRef<'a>, PartialScalarsRef<'a>;
 }

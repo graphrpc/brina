@@ -1,7 +1,7 @@
 //! Conditions that narrow a user selection.
 use super::{UserIndex, UserSelector};
-use brina_proto::sheer::fetch::{self, More, Nil, RetainJoin, Retains, Runs};
 use core::future::Future;
+use swan_proto::sheer::fetch::{self, More, Nil, RetainJoin, Retains, Runs};
 
 impl fetch::RetainField<UserSelector> for UserIndex {
   fn remove(&self, selector: &mut UserSelector) {

@@ -1,7 +1,7 @@
 //! A `Global`-only leaf type representing an external type whose memory cannot be directed to a
 //! caller's allocator.
 
-use brina_proto::{
+use swan_proto::{
   codec::{Decode, Encode, PartialDecode, PartialEncode},
   context::{DecodeCx, SizeCx, WriteCx},
   error::{CompleteError, DecodeError, EncodeError, KeepError},
@@ -11,7 +11,7 @@ use brina_proto::{
   sheer::{Out, Reader, Sheer, WireType},
 };
 
-/// A URL backed by a [`String`], read under [`Global`](brina_proto::alloc::Global) alone.
+/// A URL backed by a [`String`], read under [`Global`](swan_proto::alloc::Global) alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Url(String);
 

@@ -7,7 +7,8 @@
 
 use core::fmt;
 
-use brina_proto::{
+use packvec::{Bytes, Utf8Bytes};
+use swan_proto::{
   alloc::{Allocator, DefaultIn, Global},
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
@@ -26,7 +27,6 @@ use brina_proto::{
     stream::StreamIds,
   },
 };
-use packvec::{Bytes, Utf8Bytes};
 
 use crate::fill::{Fill, FillRef, PartialFill, PartialFillRef};
 
@@ -134,7 +134,7 @@ pub struct PartialTradeRef<'a, A: Allocator = Global> {
   __meta: Meta<'a, A>,
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a, A: Allocator + Clone] TradeRef<'a, A> as "TradeRef" {
     /// The number of the trade.
     id -> u32 = copy,
@@ -151,7 +151,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a, A: Allocator + Clone] PartialTradeRef<'a, A> as "PartialTradeRef" {
     /// The number of the trade. `None` where it was not wanted, and where it was not there.
     id -> Option<u32> = copy,
@@ -168,7 +168,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// What is wanted of a [`Trade`].
   tagged pub TradeSelector [; A] TradeIndex 1 {
     id want_id set_id set_id_in: <u32 as Selectable>::Selector = Id 0,
@@ -238,7 +238,7 @@ impl<A: Allocator + Clone> Complete<A> for Trade<A> {
   }
 }
 
-brina_proto::message_parts! {
+swan_proto::message_parts! {
   [] Trade, PartialTrade;
   [A: Allocator + Clone] in A: Trade<A>, PartialTrade<A> {
     id, fills, marks, tags, raw, next,
@@ -568,7 +568,7 @@ impl<'de, A: Allocator + Clone, __S: Allocator + Clone>
     let mut fills = Filling::from_option(self.fills.take());
     let mut marks = Filling::from_option(self.marks.take());
     let mut tags = Filling::from_option(self.tags.take());
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -663,7 +663,7 @@ impl<'a, A: Allocator + Clone + 'a, __S: Allocator + Clone>
     let mut fills = Filling::Empty;
     let mut marks = Filling::Empty;
     let mut tags = Filling::Empty;
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -698,7 +698,7 @@ impl<'a, A: Allocator + Clone + 'a, __S: Allocator + Clone>
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   message [A: Allocator + Clone,] Trade<A> as [__S: Allocator + Clone] Trade<__S>;
   shapes [A: Allocator + Clone,] in A: 'a
     Trade<A> = PartialTrade<A>, TradeRef<'a, A>, PartialTradeRef<'a, A>
@@ -714,9 +714,9 @@ impl<A: Allocator + Clone> Trade<A> {
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::sheer::decode_in`].
+  /// Those of [`swan_proto::sheer::decode_in`].
   pub fn decode_in(input: &[u8], context: &Context, alloc: A) -> Result<Self, DecodeError> {
-    brina_proto::sheer::decode_in(input, context, alloc)
+    swan_proto::sheer::decode_in(input, context, alloc)
   }
 }
 
@@ -728,7 +728,7 @@ where
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::sheer::decode`].
+  /// Those of [`swan_proto::sheer::decode`].
   pub fn decode(input: &[u8], context: &Context) -> Result<Self, DecodeError> {
     Self::decode_in(input, context, Global)
   }

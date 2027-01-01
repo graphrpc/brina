@@ -3,17 +3,17 @@
 
 #[cfg(test)]
 mod tests {
-  use brina_family::user::{PartialUserRef, User, UserIndex, UserRef, UserSelector};
-  use brina_proto::{
-    error::EncodeError,
-    sheer::{self, Context},
-  };
   use compio::{
     buf::BufResult,
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
   };
   use std::{cell::Cell, rc::Rc, time::Duration};
+  use swan_family::user::{PartialUserRef, User, UserIndex, UserRef, UserSelector};
+  use swan_proto::{
+    error::EncodeError,
+    sheer::{self, Context},
+  };
 
   #[derive(Debug)]
   struct BorrowedError<'a>(&'a str);
@@ -185,7 +185,7 @@ mod tests {
 
   #[compio::test]
   async fn compio_selected_response_and_partial_loop() {
-    use brina_family::user::PartialUserField;
+    use swan_family::user::PartialUserField;
     let drops = Rc::new(Cell::new(0));
     let database = Rc::new(LocalDatabase {
       error: "down".into(),
@@ -247,7 +247,7 @@ mod tests {
 
   #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
   async fn tokio_selected_response_and_partial_loop() {
-    use brina_family::user::PartialUserField;
+    use swan_family::user::PartialUserField;
     let task = tokio::spawn(async move {
       let context = Context::default();
       let database = String::from("db");

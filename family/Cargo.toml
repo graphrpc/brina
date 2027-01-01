@@ -1,21 +1,21 @@
 [package]
-name = "brina-family"
+name = "swan-family"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Messages written by hand as the generator of brina will write them."
+description = "Messages written by hand as the generator of swan will write them."
 # It is a reference and a corpus, and nobody depends on it.
 publish = false
 
 [dependencies]
-brina-proto = { path = "../brina-proto" }
 packvec.workspace = true
+swan-proto = { path = "../swan-proto" }
 vitrina.workspace = true
 
 [dev-dependencies]
-brina-derive = { path = "../brina-derive" }
+swan-derive = { path = "../swan-derive" }
 
 [[bench]]
 name = "counts"

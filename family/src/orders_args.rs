@@ -1,18 +1,18 @@
 //! ```text
 //! input OrdersArgs {
-//!   first: i32! = 10   @brina(tag: 1)
-//!   size: u32 = 20     @brina(tag: 2)
+//!   first: i32! = 10   @swan(tag: 1)
+//!   size: u32 = 20     @swan(tag: 2)
 //! }
 //!
 //! input BorrowedOrdersArgs<'a> {
-//!   first: i32! = 10           @brina(tag: 1)
-//!   size: u32 = 20             @brina(tag: 2)
-//!   after: &'a str = ""        @brina(tag: 3)
-//!   cursor: Option<&'a str> = Some("start") @brina(tag: 4)
+//!   first: i32! = 10           @swan(tag: 1)
+//!   size: u32 = 20             @swan(tag: 2)
+//!   after: &'a str = ""        @swan(tag: 3)
+//!   cursor: Option<&'a str> = Some("start") @swan(tag: 4)
 //! }
 //! ```
 
-use brina_proto::{
+use swan_proto::{
   alloc::Allocator,
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
@@ -82,7 +82,7 @@ pub struct PartialOrdersArgsRef<'a> {
   __meta: Meta<'a>,
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a] OrdersArgsRef<'a> as "OrdersArgsRef" {
     /// What came for `first`, or `None` when absent.
     first -> Option<i32> = copy,
@@ -91,7 +91,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a] PartialOrdersArgsRef<'a> as "PartialOrdersArgsRef" {
     /// What came for `first`, or `None` when absent or unselected.
     first -> Option<i32> = copy,
@@ -100,7 +100,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// What is wanted of [`OrdersArgs`]. Held in place, because it owns no memory.
   tagged inside pub OrdersArgsSelector [] OrdersArgsIndex 1 {
     first want_first set_first: <i32 as Selectable>::Selector = First 0,
@@ -169,7 +169,7 @@ impl<A: Allocator + Clone> Complete<A> for OrdersArgs {
   }
 }
 
-brina_proto::message_parts! {
+swan_proto::message_parts! {
   [] OrdersArgs, PartialOrdersArgs;
   for [A: Allocator + Clone] in A {
     first, size,
@@ -309,24 +309,24 @@ impl OrdersArgs {
   ///
   /// # Errors
   ///
-  /// As for [`brina_proto::sheer::decode`].
+  /// As for [`swan_proto::sheer::decode`].
   #[inline]
   pub fn decode(input: &[u8], context: &Context) -> Result<Self, DecodeError> {
-    brina_proto::sheer::decode(input, context)
+    swan_proto::sheer::decode(input, context)
   }
 
   /// Decodes [`OrdersArgs`] under `alloc`.
   ///
   /// # Errors
   ///
-  /// As for [`brina_proto::sheer::decode_in`].
+  /// As for [`swan_proto::sheer::decode_in`].
   #[inline]
   pub fn decode_in<A: Allocator + Clone>(
     input: &[u8],
     context: &Context,
     alloc: A,
   ) -> Result<Self, DecodeError> {
-    brina_proto::sheer::decode_in(input, context, alloc)
+    swan_proto::sheer::decode_in(input, context, alloc)
   }
 
   /// `old` is what an earlier body of the message gave.
@@ -403,7 +403,7 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, OrdersArgsSelector, A>
     sel: &OrdersArgsSelector,
     cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -455,7 +455,7 @@ impl<'a, A: Allocator + Clone> PartialDecodeBody<'a, OrdersArgsSelector, A>
       size: Presence::Absent,
       __meta: Meta::new(),
     };
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -473,7 +473,7 @@ impl<'a, A: Allocator + Clone> PartialDecodeBody<'a, OrdersArgsSelector, A>
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   message [] OrdersArgs;
   shapes [] for [A: Allocator + Clone] in A: 'a
     OrdersArgs = PartialOrdersArgs, OrdersArgsRef<'a>, PartialOrdersArgsRef<'a>;
@@ -554,7 +554,7 @@ impl BorrowedOrdersArgs<'_> {
   }
 }
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// What is wanted of [`BorrowedOrdersArgs`].
   tagged pub BorrowedOrdersArgsSelector [] BorrowedOrdersArgsIndex 1 {
     first want_first set_first: <i32 as Selectable>::Selector = First 0,
@@ -719,7 +719,7 @@ impl<'de: 'a, 'a, A: Allocator + Clone> DecodeBody<'de, A> for BorrowedOrdersArg
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   message ['a] BorrowedOrdersArgs<'a>;
   read ['de: 'a, 'a,] for [A: Allocator + Clone] in A: 'de
     BorrowedOrdersArgs<'a> as BorrowedOrdersArgs<'a>;
