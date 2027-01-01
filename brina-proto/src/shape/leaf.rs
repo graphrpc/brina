@@ -35,11 +35,11 @@ macro_rules! __owned_leaf {
       type PartialValue = Self;
     }
 
-    impl<__A> $crate::shape::Complete<__A> for $ty {
+    impl<__BrinaA> $crate::shape::Complete<__BrinaA> for $ty {
       #[inline]
       fn into_partial(
         self,
-        _: &mut $crate::limits::Budget<__A>,
+        _: &mut $crate::limits::Budget<__BrinaA>,
       ) -> ::core::result::Result<Self, $crate::error::CompleteError> {
         ::core::result::Result::Ok(self)
       }
@@ -47,7 +47,7 @@ macro_rules! __owned_leaf {
       #[inline]
       fn into_partial_value(
         self,
-        _: &mut $crate::limits::Budget<__A>,
+        _: &mut $crate::limits::Budget<__BrinaA>,
       ) -> ::core::result::Result<::core::option::Option<Self>, $crate::error::CompleteError> {
         ::core::result::Result::Ok(::core::option::Option::Some(self))
       }
@@ -55,7 +55,7 @@ macro_rules! __owned_leaf {
       #[inline]
       fn complete(
         partial: Self,
-        _: &mut $crate::limits::Budget<__A>,
+        _: &mut $crate::limits::Budget<__BrinaA>,
       ) -> ::core::result::Result<Self, $crate::error::CompleteError> {
         ::core::result::Result::Ok(partial)
       }
@@ -63,12 +63,12 @@ macro_rules! __owned_leaf {
       #[inline]
       fn complete_value(
         partial: Self,
-        _: &mut $crate::limits::Budget<__A>,
+        _: &mut $crate::limits::Budget<__BrinaA>,
       ) -> ::core::result::Result<Self, $crate::error::CompleteError> {
         ::core::result::Result::Ok(partial)
       }
 
-      $crate::__leaf_lists!(__A);
+      $crate::__leaf_lists!(__BrinaA);
     }
 
     impl $crate::shape::Keep<()> for $ty {
@@ -135,11 +135,13 @@ macro_rules! __leaf_lists {
 #[macro_export]
 macro_rules! __copied_leaf {
   ($ty:ty) => {
-    impl<__F: $crate::flavor::Flavor, __A> $crate::shape::IntoOwnedShape<__F, $ty, __A> for $ty {
+    impl<__BrinaF: $crate::flavor::Flavor, __BrinaA>
+      $crate::shape::IntoOwnedShape<__BrinaF, $ty, __BrinaA> for $ty
+    {
       #[inline]
       fn to_owned_shape(
         &self,
-        _: &mut $crate::context::DecodeCx<'_, __F, __A>,
+        _: &mut $crate::context::DecodeCx<'_, __BrinaF, __BrinaA>,
       ) -> ::core::result::Result<$ty, $crate::error::DecodeError> {
         ::core::result::Result::Ok(*self)
       }
@@ -182,22 +184,61 @@ pub(crate) use __leaf_partial_encode as leaf_partial_encode;
 #[macro_export]
 macro_rules! __leaf_partial_decode {
   ([$($alloc:tt)*] $f:ty, $m:ty, $ty:ty, $by:ty) => {
-    impl<'de $($alloc)*> $crate::codec::PartialDecode<'de, $f, $m, $by> for $ty {
+    impl<'__brina_de $($alloc)*> $crate::codec::PartialDecode<'__brina_de, $f, $m, $by> for $ty {
       #[inline]
       fn partial_decode(
-        r: &mut <$f as $crate::flavor::Flavor>::Reader<'de>,
+        __brina_r: &mut <$f as $crate::flavor::Flavor>::Reader<'__brina_de>,
         _: &(),
-        cx: &mut $crate::context::DecodeCx<'_, $f, $by>,
+        __brina_cx: &mut $crate::context::DecodeCx<'_, $f, $by>,
       ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
-        <Self as $crate::codec::Decode<'de, $f, $m, $by>>::decode(r, cx)
+        <Self as $crate::codec::Decode<'__brina_de, $f, $m, $by>>::decode(__brina_r, __brina_cx)
       }
     }
   };
   ($f:ty, $m:ty, $ty:ty) => {
-    $crate::__leaf_partial_decode!([, __A] $f, $m, $ty, __A);
+    $crate::__leaf_partial_decode!([, __BrinaA] $f, $m, $ty, __BrinaA);
   };
 }
 pub(crate) use __leaf_partial_decode as leaf_partial_decode;
+
+/// Heap-free borrowed list trait impls for a number leaf when neither `std` nor `alloc` is on.
+#[cfg(not(any(feature = "std", feature = "alloc")))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __number_shape_heapless_lists {
+  ($f:ty, $ty:ty) => {
+    impl<'__brina_a, __BrinaA> $crate::shape::NonNullLists<'__brina_a, $f, __BrinaA> for $ty
+    where
+      __BrinaA: $crate::alloc::Allocator + ::core::clone::Clone,
+    {
+      type ListRef = <$f as $crate::flavor::Flavor>::NumberList<'__brina_a, $ty, __BrinaA>;
+      type PartialListRef = <$f as $crate::flavor::Flavor>::NumberList<'__brina_a, $ty, __BrinaA>;
+    }
+
+    impl<'__brina_a, __BrinaA> $crate::shape::NullableLists<'__brina_a, $f, __BrinaA> for $ty
+    where
+      __BrinaA: $crate::alloc::Allocator + ::core::clone::Clone,
+    {
+      type NullListRef = <$f as $crate::flavor::Flavor>::NumberList<
+        '__brina_a,
+        ::core::option::Option<$ty>,
+        __BrinaA,
+      >;
+      type NullPartialListRef = <$f as $crate::flavor::Flavor>::NumberList<
+        '__brina_a,
+        ::core::option::Option<$ty>,
+        __BrinaA,
+      >;
+    }
+  };
+}
+
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __number_shape_heapless_lists {
+  ($f:ty, $ty:ty) => {};
+}
 
 /// What a number is under `$f`: it is itself wherever it stands, and its lists are the flavor's own.
 /// The three markers are those of a value, of one behind an identifier, and of one in a packed list.
@@ -213,88 +254,90 @@ macro_rules! __number_shape {
         ::core::option::Option::None;
     }
 
-    impl<__A> $crate::shape::Shape<$f, __A> for $ty
+    impl<__BrinaA> $crate::shape::Shape<$f, __BrinaA> for $ty
     where
-      __A: $crate::alloc::Allocator + ::core::clone::Clone,
+      __BrinaA: $crate::alloc::Allocator + ::core::clone::Clone,
     {
       type Ref<'a> = $ty;
       type PartialRef<'a> = $ty;
       type PartialRefValue<'a> = $ty;
       type ListRef<'a>
-        = <$f as $crate::flavor::Flavor>::NumberList<'a, $ty, __A>
+        = <$f as $crate::flavor::Flavor>::NumberList<'a, $ty, __BrinaA>
       where
         Self: 'a;
       type NullListRef<'a>
-        = <$f as $crate::flavor::Flavor>::NumberList<'a, ::core::option::Option<$ty>, __A>
+        = <$f as $crate::flavor::Flavor>::NumberList<'a, ::core::option::Option<$ty>, __BrinaA>
       where
         Self: 'a;
       type PartialListRef<'a>
-        = <$f as $crate::flavor::Flavor>::NumberList<'a, $ty, __A>
+        = <$f as $crate::flavor::Flavor>::NumberList<'a, $ty, __BrinaA>
       where
         Self: 'a;
       type NullPartialListRef<'a>
-        = <$f as $crate::flavor::Flavor>::NumberList<'a, ::core::option::Option<$ty>, __A>
+        = <$f as $crate::flavor::Flavor>::NumberList<'a, ::core::option::Option<$ty>, __BrinaA>
       where
         Self: 'a;
 
       #[inline]
       fn decode_ref<'a>(
         r: &mut <$f as $crate::flavor::Flavor>::Reader<'a>,
-        cx: &mut $crate::context::DecodeCx<'_, $f, __A>,
+        cx: &mut $crate::context::DecodeCx<'_, $f, __BrinaA>,
       ) -> ::core::result::Result<$ty, $crate::error::DecodeError>
       where
         Self: 'a,
       {
-        <$ty as $crate::codec::Decode<'a, $f, $single, __A>>::decode(r, cx)
+        <$ty as $crate::codec::Decode<'a, $f, $single, __BrinaA>>::decode(r, cx)
       }
 
       #[inline]
       fn decode_ref_element<'a>(
         r: &mut <$f as $crate::flavor::Flavor>::Reader<'a>,
-        cx: &mut $crate::context::DecodeCx<'_, $f, __A>,
+        cx: &mut $crate::context::DecodeCx<'_, $f, __BrinaA>,
       ) -> ::core::result::Result<$ty, $crate::error::DecodeError>
       where
         Self: 'a,
       {
-        <$ty as $crate::codec::Decode<'a, $f, $element, __A>>::decode(r, cx)
+        <$ty as $crate::codec::Decode<'a, $f, $element, __BrinaA>>::decode(r, cx)
       }
 
       #[inline]
       fn decode_partial_ref<'a>(
         r: &mut <$f as $crate::flavor::Flavor>::Reader<'a>,
         _: &(),
-        cx: &mut $crate::context::DecodeCx<'_, $f, __A>,
+        cx: &mut $crate::context::DecodeCx<'_, $f, __BrinaA>,
       ) -> ::core::result::Result<$ty, $crate::error::DecodeError>
       where
         Self: 'a,
       {
-        <$ty as $crate::codec::Decode<'a, $f, $value, __A>>::decode(r, cx)
+        <$ty as $crate::codec::Decode<'a, $f, $value, __BrinaA>>::decode(r, cx)
       }
 
       #[inline]
       fn decode_partial_ref_single<'a>(
         r: &mut <$f as $crate::flavor::Flavor>::Reader<'a>,
         _: &(),
-        cx: &mut $crate::context::DecodeCx<'_, $f, __A>,
+        cx: &mut $crate::context::DecodeCx<'_, $f, __BrinaA>,
       ) -> ::core::result::Result<$ty, $crate::error::DecodeError>
       where
         Self: 'a,
       {
-        <$ty as $crate::codec::Decode<'a, $f, $single, __A>>::decode(r, cx)
+        <$ty as $crate::codec::Decode<'a, $f, $single, __BrinaA>>::decode(r, cx)
       }
 
       #[inline]
       fn decode_partial_ref_element<'a>(
         r: &mut <$f as $crate::flavor::Flavor>::Reader<'a>,
         _: &(),
-        cx: &mut $crate::context::DecodeCx<'_, $f, __A>,
+        cx: &mut $crate::context::DecodeCx<'_, $f, __BrinaA>,
       ) -> ::core::result::Result<$ty, $crate::error::DecodeError>
       where
         Self: 'a,
       {
-        <$ty as $crate::codec::Decode<'a, $f, $element, __A>>::decode(r, cx)
+        <$ty as $crate::codec::Decode<'a, $f, $element, __BrinaA>>::decode(r, cx)
       }
     }
+
+    $crate::__number_shape_heapless_lists!($f, $ty);
   };
 }
 pub(crate) use __number_shape as number_shape;

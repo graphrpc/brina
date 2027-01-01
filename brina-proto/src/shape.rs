@@ -320,8 +320,9 @@ pub trait Encodable<F: Flavor>:
 /// function to it, and each such function has a body.
 ///
 /// `A` is the allocator that the lists and boxes of each shape lie in. A type has its borrowed
-/// shapes under an allocator exactly where it is read under it itself, except that `Option<T>`
-/// implements `Shape` only when `std` or `alloc` is enabled.
+/// shapes under an allocator exactly where it is read under it itself. Borrowed list shapes that
+/// need heap storage (such as lists of messages) require `std` or `alloc`, while heap-free
+/// numeric and enum list views exist without either feature.
 #[diagnostic::on_unimplemented(
   message = "`{Self}` has no borrowed and no lazy form under `{F}`",
   note = "a reference, or a type with a lifetime parameter, has one form, its own. It is written, whole or in part, and read where the input can lend what it holds",
@@ -359,20 +360,41 @@ pub trait Shape<F: Flavor, A = Global>:
     Self: 'a;
 
   /// How a list of `Self` borrows: a `Vec` of borrows, or a view.
+  #[cfg(any(feature = "std", feature = "alloc"))]
   type ListRef<'a>: BorrowedList<'a, F, Self::Element, Self, Self::Ref<'a>, A>
   where
     Self: 'a;
+  /// How a list of `Self` borrows: a view of the input without heap storage.
+  #[cfg(not(any(feature = "std", feature = "alloc")))]
+  type ListRef<'a>: BorrowedList<'a, F, Self::Element, Self, Self::Ref<'a>, A>
+  where
+    Self: 'a + NonNullLists<'a, F, A>;
   /// The same for a list whose elements may be null.
+  #[cfg(any(feature = "std", feature = "alloc"))]
   type NullListRef<'a>: BorrowedList<'a, F, NullMarker<Self::Element>, Option<Self>, Option<Self::Ref<'a>>, A>
   where
     Self: 'a,
     Self::Element: NonNullMarker;
+  /// The same for a list whose elements may be null, without heap storage.
+  #[cfg(not(any(feature = "std", feature = "alloc")))]
+  type NullListRef<'a>: BorrowedList<'a, F, NullMarker<Self::Element>, Option<Self>, Option<Self::Ref<'a>>, A>
+  where
+    Self: 'a + NullableLists<'a, F, A>,
+    Self::Element: NonNullMarker;
   /// How a list of `Self` borrows of which a part is wanted.
+  #[cfg(any(feature = "std", feature = "alloc"))]
   type PartialListRef<'a>: BorrowedList<'a, F, Self::Element, <Self as OwnedShape>::Partial, Self::PartialRef<'a>, A>
     + Keep<<Self as Selectable>::Selector>
   where
     Self: 'a;
+  /// How a list of `Self` borrows of which a part is wanted, without heap storage.
+  #[cfg(not(any(feature = "std", feature = "alloc")))]
+  type PartialListRef<'a>: BorrowedList<'a, F, Self::Element, <Self as OwnedShape>::Partial, Self::PartialRef<'a>, A>
+    + Keep<<Self as Selectable>::Selector>
+  where
+    Self: 'a + NonNullLists<'a, F, A>;
   /// The same for a list whose elements may be null.
+  #[cfg(any(feature = "std", feature = "alloc"))]
   type NullPartialListRef<'a>: BorrowedList<
       'a,
       F,
@@ -383,6 +405,19 @@ pub trait Shape<F: Flavor, A = Global>:
     > + Keep<<Self as Selectable>::Selector>
   where
     Self: 'a,
+    Self::Element: NonNullMarker;
+  /// The same for a list whose elements may be null, without heap storage.
+  #[cfg(not(any(feature = "std", feature = "alloc")))]
+  type NullPartialListRef<'a>: BorrowedList<
+      'a,
+      F,
+      NullMarker<Self::Element>,
+      Option<<Self as OwnedShape>::Partial>,
+      Option<Self::PartialRef<'a>>,
+      A,
+    > + Keep<<Self as Selectable>::Selector>
+  where
+    Self: 'a + NullableLists<'a, F, A>,
     Self::Element: NonNullMarker;
 
   /// For a null element, and for a field that did not come, as [`Decode::null`] is. `None`: the type
@@ -482,6 +517,34 @@ pub trait Shape<F: Flavor, A = Global>:
   ) -> Result<Self::PartialRef<'a>, DecodeError>
   where
     Self: 'a;
+}
+
+/// Borrowed non-null list shapes available without a heap (numbers, enums, and `Option` of them).
+#[cfg(not(any(feature = "std", feature = "alloc")))]
+#[doc(hidden)]
+pub trait NonNullLists<'a, F: Flavor, A = Global>: Shape<F, A> + 'a {
+  type ListRef: BorrowedList<'a, F, Self::Element, Self, Self::Ref<'a>, A>;
+  type PartialListRef: BorrowedList<'a, F, Self::Element, <Self as OwnedShape>::Partial, Self::PartialRef<'a>, A>
+    + Keep<<Self as Selectable>::Selector>;
+}
+
+/// Borrowed nullable-element list shapes available without a heap (numbers and enums).
+#[cfg(not(any(feature = "std", feature = "alloc")))]
+#[doc(hidden)]
+pub trait NullableLists<'a, F: Flavor, A = Global>: Shape<F, A> + 'a {
+  type NullListRef: BorrowedList<'a, F, NullMarker<Self::Element>, Option<Self>, Option<Self::Ref<'a>>, A>
+  where
+    Self::Element: NonNullMarker;
+  type NullPartialListRef: BorrowedList<
+      'a,
+      F,
+      NullMarker<Self::Element>,
+      Option<<Self as OwnedShape>::Partial>,
+      Option<Self::PartialRef<'a>>,
+      A,
+    > + Keep<<Self as Selectable>::Selector>
+  where
+    Self::Element: NonNullMarker;
 }
 
 /// From a borrowed value to an owned one. It names its target, because `&str` becomes a
