@@ -531,7 +531,20 @@ pub fn read_fields<'de, const WORDS: usize, I: Place, A>(
   field_of: impl Fn(Key) -> Option<(I, Form)>,
   read: impl FnMut(I, Incoming<'_, 'de, '_, A>) -> Result<Taken, DecodeError>,
 ) -> Result<(), DecodeError> {
-  read_selected_fields::<WORDS, I, A>(r, cx, field_of, |_| true, read)
+  read_selected_fields_with_policy::<WORDS, I, A>(r, cx, false, field_of, |_| true, read)
+}
+
+/// Reads fields, optionally refusing unknown records regardless of the context flag.
+#[doc(hidden)]
+#[inline]
+pub fn read_fields_with_policy<'de, const WORDS: usize, I: Place, A>(
+  r: &mut Reader<'de>,
+  cx: &mut DecodeCx<'_, Brina, A>,
+  deny_unknown: bool,
+  field_of: impl Fn(Key) -> Option<(I, Form)>,
+  read: impl FnMut(I, Incoming<'_, 'de, '_, A>) -> Result<Taken, DecodeError>,
+) -> Result<(), DecodeError> {
+  read_selected_fields_with_policy::<WORDS, I, A>(r, cx, deny_unknown, field_of, |_| true, read)
 }
 
 /// As [`read_fields`], where `read` gets the records of the fields that `selected` wants, and those of
@@ -545,6 +558,20 @@ pub fn read_fields<'de, const WORDS: usize, I: Place, A>(
 pub fn read_selected_fields<'de, const WORDS: usize, I: Place, A>(
   r: &mut Reader<'de>,
   cx: &mut DecodeCx<'_, Brina, A>,
+  field_of: impl Fn(Key) -> Option<(I, Form)>,
+  selected: impl Fn(I) -> bool,
+  read: impl FnMut(I, Incoming<'_, 'de, '_, A>) -> Result<Taken, DecodeError>,
+) -> Result<(), DecodeError> {
+  read_selected_fields_with_policy::<WORDS, I, A>(r, cx, false, field_of, selected, read)
+}
+
+/// Reads selected fields with an optional message-local unknown-field policy.
+#[doc(hidden)]
+#[inline]
+pub fn read_selected_fields_with_policy<'de, const WORDS: usize, I: Place, A>(
+  r: &mut Reader<'de>,
+  cx: &mut DecodeCx<'_, Brina, A>,
+  deny_unknown: bool,
   field_of: impl Fn(Key) -> Option<(I, Form)>,
   selected: impl Fn(I) -> bool,
   mut read: impl FnMut(I, Incoming<'_, 'de, '_, A>) -> Result<Taken, DecodeError>,
@@ -563,7 +590,7 @@ pub fn read_selected_fields<'de, const WORDS: usize, I: Place, A>(
       return Ok(());
     };
     let Some((field, form)) = field_of(key) else {
-      if cx.context().flags().contains(super::Flags::ERR_ON_UNKNOWN) {
+      if deny_unknown || cx.context().flags().contains(super::Flags::ERR_ON_UNKNOWN) {
         return Err(DecodeError::new(
           DecodeErrorKind::UnknownField,
           before.offset(),

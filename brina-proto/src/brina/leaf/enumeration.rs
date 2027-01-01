@@ -112,16 +112,20 @@ macro_rules! enum_leaf {
       }
     }
 
-    impl<'de, __A>
-      $crate::codec::Decode<'de, $crate::brina::Brina, $crate::marker::EnumMarker<$ty>, __A>
-      for $ty
+    impl<'__brina_de, __BrinaA>
+      $crate::codec::Decode<
+        '__brina_de,
+        $crate::brina::Brina,
+        $crate::marker::EnumMarker<$ty>,
+        __BrinaA,
+      > for $ty
     {
       #[inline]
       fn decode(
-        r: &mut $crate::brina::Reader<'de>,
-        _: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, __A>,
+        __brina_r: &mut $crate::brina::Reader<'__brina_de>,
+        _: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, __BrinaA>,
       ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
-        $crate::brina::__private::enum_decode(r)
+        $crate::brina::__private::enum_decode(__brina_r)
       }
     }
 

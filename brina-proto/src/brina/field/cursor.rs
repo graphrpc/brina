@@ -261,13 +261,14 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A> View<'f, 'de, 'c, I, WORDS, A
 
   #[cold]
   #[inline(never)]
-  fn unknown(&mut self, key: Key) -> Result<(), DecodeError> {
-    if self
-      .shared
-      .cx
-      .context()
-      .flags()
-      .contains(super::super::Flags::ERR_ON_UNKNOWN)
+  fn unknown(&mut self, key: Key, deny_unknown: bool) -> Result<(), DecodeError> {
+    if deny_unknown
+      || self
+        .shared
+        .cx
+        .context()
+        .flags()
+        .contains(super::super::Flags::ERR_ON_UNKNOWN)
     {
       return Err(DecodeError::new(
         DecodeErrorKind::UnknownField,
@@ -282,6 +283,7 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A> View<'f, 'de, 'c, I, WORDS, A
     &mut self,
     field_of: impl Fn(Key) -> Option<(I, Form)>,
     selected: impl Fn(I) -> bool,
+    deny_unknown: bool,
   ) -> Result<Option<I>, DecodeError> {
     if let Some(pending) = self.level.pending.take() {
       self.skipped(pending)?;
@@ -305,7 +307,7 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A> View<'f, 'de, 'c, I, WORDS, A
           self.skipped(pending)?;
         }
         None => {
-          self.unknown(key)?;
+          self.unknown(key, deny_unknown)?;
         }
       }
     }
@@ -315,16 +317,17 @@ impl<'f, 'de, 'c, I: Place, const WORDS: usize, A> View<'f, 'de, 'c, I, WORDS, A
   ///
   /// No required field is checked, and only `Ok(None)` says that the rest of the message was sound.
   #[inline]
-  pub fn next(
+  pub fn next_with_policy(
     &mut self,
     field_of: impl Fn(Key) -> Option<(I, Form)>,
     selected: impl Fn(I) -> bool,
+    deny_unknown: bool,
   ) -> Result<Option<I>, DecodeError> {
     if let Some(depth) = self.level.child_depth.take() {
       self.shared.cx.budget().restore_depth(depth);
     }
     self.check_state()?;
-    match self.find(field_of, selected) {
+    match self.find(field_of, selected, deny_unknown) {
       Ok(found) => Ok(found),
       Err(error) => Err(self.fail(error)),
     }
@@ -620,7 +623,20 @@ impl<'de, 'c, I: Place, const WORDS: usize, A> Cursor<'de, 'c, I, WORDS, A> {
     field_of: impl Fn(Key) -> Option<(I, Form)>,
     selected: impl Fn(I) -> bool,
   ) -> Result<Option<I>, DecodeError> {
-    self.view().next(field_of, selected)
+    self.view().next_with_policy(field_of, selected, false)
+  }
+
+  /// Advances with an optional message-local unknown-field policy.
+  #[doc(hidden)]
+  pub fn next_with_policy(
+    &mut self,
+    field_of: impl Fn(Key) -> Option<(I, Form)>,
+    selected: impl Fn(I) -> bool,
+    deny_unknown: bool,
+  ) -> Result<Option<I>, DecodeError> {
+    self
+      .view()
+      .next_with_policy(field_of, selected, deny_unknown)
   }
 
   /// Makes a whole-value handle for the classified field.
@@ -701,7 +717,21 @@ impl<'de, 'c, I: Place, const WORDS: usize, A> ChildCursor<'_, 'de, 'c, I, WORDS
     field_of: impl Fn(Key) -> Option<(I, Form)>,
     selected: impl Fn(I) -> bool,
   ) -> Result<Option<I>, DecodeError> {
-    self.view().next(field_of, selected)
+    self.view().next_with_policy(field_of, selected, false)
+  }
+
+  /// Returns the next selected field with an optional message-local unknown-field policy.
+  #[doc(hidden)]
+  #[inline]
+  pub fn next_with_policy(
+    &mut self,
+    field_of: impl Fn(Key) -> Option<(I, Form)>,
+    selected: impl Fn(I) -> bool,
+    deny_unknown: bool,
+  ) -> Result<Option<I>, DecodeError> {
+    self
+      .view()
+      .next_with_policy(field_of, selected, deny_unknown)
   }
 
   /// Makes a whole-value handle for the classified field.
