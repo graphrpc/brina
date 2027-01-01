@@ -196,9 +196,21 @@ const NAME: Head = Head::field::<SingleOf<Utf8Bytes>>(2);
 const NICK: Head = Head::field::<SingleOf<Option<Utf8Bytes>>>(3);
 const ADMIN: Head = Head::field::<SingleOf<bool>>(4);
 
+#[path = "user_decoder.rs"]
+mod decoder;
 #[path = "user_encoder.rs"]
 mod encoder;
+#[path = "user_partial_encoder.rs"]
+mod partial_encoder;
+#[path = "user_retain.rs"]
+mod retain;
+pub use decoder::{
+  PartialUserChildDecoder, PartialUserDecoder, PartialUserField, UserChildDecoder, UserDecoder,
+  UserField,
+};
 pub use encoder::UserEncoder;
+pub use partial_encoder::PartialUserEncoder;
+pub use retain::UserRetain;
 
 /// Which field a record belongs to, and in which form. `None`: an unknown field.
 #[inline(always)]
@@ -399,6 +411,8 @@ impl<'de> PartialDecodeBody<'de, UserSelector> for PartialUser {
 }
 
 impl<'a> DecodeBody<'a> for UserRef<'a> {
+  const SINGLE_BODY: bool = true;
+
   fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut id = None;
@@ -427,6 +441,8 @@ impl<'a> DecodeBody<'a> for UserRef<'a> {
 }
 
 impl<'a> PartialDecodeBody<'a, UserSelector> for PartialUserRef<'a> {
+  const SINGLE_BODY: bool = true;
+
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &UserSelector,

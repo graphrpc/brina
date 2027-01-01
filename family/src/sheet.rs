@@ -284,9 +284,21 @@ impl<T: EncodeParam<Scope, Brina>> Sheet<T> {
   const __FEED: StreamIds = StreamIds::list::<SingleOf<T>>(4);
 }
 
+#[path = "sheet_decoder.rs"]
+mod decoder;
 #[path = "sheet_encoder.rs"]
 mod encoder;
+#[path = "sheet_partial_encoder.rs"]
+mod partial_encoder;
+#[path = "sheet_retain.rs"]
+mod retain;
+pub use decoder::{
+  PartialSheetChildDecoder, PartialSheetDecoder, PartialSheetField, SheetChildDecoder,
+  SheetDecoder, SheetField,
+};
 pub use encoder::SheetEncoder;
+pub use partial_encoder::PartialSheetEncoder;
+pub use retain::SheetRetain;
 
 /// Which field a record belongs to, and in which form. `None`: an unknown field.
 ///
@@ -559,6 +571,8 @@ impl<'de, T: Param<Scope, Brina, A>, A: Allocator + Clone, __S: Allocator + Clon
 impl<'a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a> DecodeBody<'a, A>
   for SheetRef<'a, T, A>
 {
+  const SINGLE_BODY: bool = true;
+
   fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut items = Filling::Empty;
@@ -593,6 +607,8 @@ impl<'a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a> DecodeBody<'
 impl<'a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a, __S: Allocator + Clone>
   PartialDecodeBody<'a, SheetSelector<T::Selector, __S>, A> for PartialSheetRef<'a, T, A>
 {
+  const SINGLE_BODY: bool = true;
+
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &SheetSelector<T::Selector, __S>,
@@ -637,6 +653,8 @@ brina_proto::brina_codec! {
   shapes [T: Param<Scope, Brina, A>, A: Allocator + Clone,] in A: 'a
     Sheet<T, A> = PartialSheet<T, A>, SheetRef<'a, T, A>, PartialSheetRef<'a, T, A>
     as [__S: Allocator + Clone] Sheet<T, __S>;
+  read ['a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a, __S: Allocator + Clone] in A: 'a
+    SheetRef<'a, T, A> as Sheet<T, __S>;
   read_part ['a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a, __S: Allocator + Clone] in A: 'a
     PartialSheetRef<'a, T, A> as Sheet<T, __S>;
 }
