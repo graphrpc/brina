@@ -6,6 +6,7 @@ mod entry;
 pub mod fetch;
 #[doc(hidden)]
 pub mod field;
+pub mod field_decoder;
 #[doc(hidden)]
 pub mod field_encoder;
 mod flavor;
