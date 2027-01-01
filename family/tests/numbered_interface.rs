@@ -1,5 +1,6 @@
 mod numbered_common;
-use brina_family::{
+use numbered_common::*;
+use swan_family::{
   media::Media,
   node::{
     NodeDispatch, NodeDispatchRef, NodeInterface, PartialNodeDispatch, PartialNodeDispatchRef,
@@ -7,7 +8,7 @@ use brina_family::{
   node_selector::NodeSelector,
   numeric::{Alpha, Beta, NodeFieldsIndex, NodeFieldsSelector},
 };
-use brina_proto::{
+use swan_proto::{
   context::DecodeCx,
   error::{CompleteError, DecodeErrorKind},
   limits::{Budget, Limits},
@@ -16,7 +17,6 @@ use brina_proto::{
   shape::{Complete, Shape},
   sheer::{Context, Flags, Reader, Sheer, selector},
 };
-use numbered_common::*;
 type MediaMarker = UnionMarker<Media>;
 type NodeMarker = InterfaceMarker<NodeDispatch>;
 
@@ -57,7 +57,7 @@ fn interface_unknown_type_keeps_common_and_source() {
 fn interface_known_types_and_four_eager_shapes_agree() {
   let cx = Context::default();
   for value in [
-    NodeDispatch::<brina_proto::alloc::Global>::Alpha(Alpha {
+    NodeDispatch::<swan_proto::alloc::Global>::Alpha(Alpha {
       id: 5,
       extra: 6,
       code: 7,
@@ -205,7 +205,7 @@ fn interface_shapes_are_sources_and_targets_across_allocators() {
   let arena = heap::Arena::new();
   type Interface = InterfaceMarker<NodeDispatch<System>>;
   for value in [
-    NodeDispatch::<brina_proto::alloc::Global>::Alpha(Alpha {
+    NodeDispatch::<swan_proto::alloc::Global>::Alpha(Alpha {
       id: 5,
       extra: 6,
       code: 7,
@@ -294,13 +294,13 @@ fn unknown_interface_shapes_preserve_sources_and_project_safely() {
 
 #[test]
 fn interface_partial_loans_in_lists() {
-  use brina_proto::marker::ListMarker;
   use std::alloc::System;
+  use swan_proto::marker::ListMarker;
   type List = ListMarker<InterfaceMarker<NodeDispatch<System>>>;
   let context = Context::default();
   let arena = heap::Arena::new();
   let values = [
-    NodeDispatch::<brina_proto::alloc::Global>::Alpha(Alpha {
+    NodeDispatch::<swan_proto::alloc::Global>::Alpha(Alpha {
       id: 5,
       extra: 6,
       code: 7,
@@ -324,7 +324,7 @@ fn interface_partial_loans_in_lists() {
 fn node_dispatch_and_partial_implement_partial_eq() {
   type Interface = InterfaceMarker<NodeDispatch>;
   let cx = Context::default();
-  let a1 = NodeDispatch::<brina_proto::alloc::Global>::Alpha(Alpha {
+  let a1 = NodeDispatch::<swan_proto::alloc::Global>::Alpha(Alpha {
     id: 1,
     extra: 2,
     code: 3,

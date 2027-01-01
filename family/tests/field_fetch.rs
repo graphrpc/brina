@@ -1,6 +1,4 @@
 #![deny(unsafe_code)]
-use brina_family::user::User;
-use brina_proto::{error::EncodeError, sheer::Context};
 use std::{
   future::{Future, ready},
   pin::{Pin, pin},
@@ -8,6 +6,8 @@ use std::{
   sync::atomic::{AtomicUsize, Ordering::SeqCst},
   task::{Context as TaskContext, Poll, Waker},
 };
+use swan_family::user::User;
+use swan_proto::{error::EncodeError, sheer::Context};
 
 fn poll<F: Future>(future: Pin<&mut F>) -> Poll<F::Output> {
   future.poll(&mut TaskContext::from_waker(Waker::noop()))
@@ -255,9 +255,9 @@ fn outside_drop_and_local_futures() {
 
 macro_rules! a_text {
   ($($ty:ty),*) => {$(
-    impl brina_proto::shape::Selectable for $ty {
+    impl swan_proto::shape::Selectable for $ty {
       type Selector = ();
-      type Null = brina_proto::shape::Never;
+      type Null = swan_proto::shape::Never;
     }
   )*};
 }
@@ -268,9 +268,9 @@ struct Observed<'a> {
   calls: &'a AtomicUsize,
 }
 impl
-  brina_proto::codec::Encode<
-    brina_proto::sheer::Sheer,
-    brina_proto::sheer::SingleOf<packvec::Utf8Bytes>,
+  swan_proto::codec::Encode<
+    swan_proto::sheer::Sheer,
+    swan_proto::sheer::SingleOf<packvec::Utf8Bytes>,
   > for Observed<'_>
 {
   fn present(&self) -> bool {
@@ -279,23 +279,23 @@ impl
   }
   fn encoded_len(
     &self,
-    cx: &mut brina_proto::context::SizeCx<'_, brina_proto::sheer::Sheer>,
+    cx: &mut swan_proto::context::SizeCx<'_, swan_proto::sheer::Sheer>,
   ) -> usize {
     self.calls.fetch_add(1, SeqCst);
-    <str as brina_proto::codec::Encode<
-      brina_proto::sheer::Sheer,
-      brina_proto::sheer::SingleOf<packvec::Utf8Bytes>,
+    <str as swan_proto::codec::Encode<
+      swan_proto::sheer::Sheer,
+      swan_proto::sheer::SingleOf<packvec::Utf8Bytes>,
     >>::encoded_len(self.text, cx)
   }
   fn encode(
     &self,
-    out: &mut brina_proto::sheer::Out<'_>,
-    cx: &mut brina_proto::context::WriteCx<'_, brina_proto::sheer::Sheer>,
+    out: &mut swan_proto::sheer::Out<'_>,
+    cx: &mut swan_proto::context::WriteCx<'_, swan_proto::sheer::Sheer>,
   ) -> Result<(), EncodeError> {
     self.calls.fetch_add(1, SeqCst);
-    <str as brina_proto::codec::Encode<
-      brina_proto::sheer::Sheer,
-      brina_proto::sheer::SingleOf<packvec::Utf8Bytes>,
+    <str as swan_proto::codec::Encode<
+      swan_proto::sheer::Sheer,
+      swan_proto::sheer::SingleOf<packvec::Utf8Bytes>,
     >>::encode(self.text, out, cx)
   }
 }
@@ -337,13 +337,13 @@ fn no_group_write_until_every_load_is_ready() {
 
 #[test]
 fn generic_map_and_stream_inference() -> Result<(), EncodeError> {
-  use brina_family::sheet::Sheet;
-  use brina_proto::{
+  use packvec::Utf8Bytes;
+  use std::collections::{BTreeMap, BTreeSet};
+  use swan_family::sheet::Sheet;
+  use swan_proto::{
     sheer,
     source::{distinct, each, entries},
   };
-  use packvec::Utf8Bytes;
-  use std::collections::{BTreeMap, BTreeSet};
   type Map = BTreeMap<Utf8Bytes, Option<u32>>;
   let context = Context::default();
   #[allow(
@@ -411,17 +411,17 @@ fn generic_map_and_stream_inference() -> Result<(), EncodeError> {
 
 #[test]
 fn borrowed_non_global_fill_inference() -> Result<(), EncodeError> {
-  use brina_family::{
+  use packvec::{Bytes, Utf8Bytes};
+  use std::alloc::System;
+  use swan_family::{
     fill::Fill,
     price::Price,
     trade::{Trade, TradeRef},
   };
-  use brina_proto::{
+  use swan_proto::{
     sheer,
     source::{each, joined},
   };
-  use packvec::{Bytes, Utf8Bytes};
-  use std::alloc::System;
   let context = Context::default();
   let mut fills = Vec::new_in(System);
   fills.push(Fill {
@@ -477,21 +477,21 @@ fn borrowed_non_global_fill_inference() -> Result<(), EncodeError> {
 
 struct ImmediateFailure;
 impl
-  brina_proto::codec::Encode<
-    brina_proto::sheer::Sheer,
-    brina_proto::sheer::SingleOf<packvec::Utf8Bytes>,
+  swan_proto::codec::Encode<
+    swan_proto::sheer::Sheer,
+    swan_proto::sheer::SingleOf<packvec::Utf8Bytes>,
   > for ImmediateFailure
 {
   fn encoded_len(
     &self,
-    _: &mut brina_proto::context::SizeCx<'_, brina_proto::sheer::Sheer>,
+    _: &mut swan_proto::context::SizeCx<'_, swan_proto::sheer::Sheer>,
   ) -> usize {
     2
   }
   fn encode(
     &self,
-    _: &mut brina_proto::sheer::Out<'_>,
-    _: &mut brina_proto::context::WriteCx<'_, brina_proto::sheer::Sheer>,
+    _: &mut swan_proto::sheer::Out<'_>,
+    _: &mut swan_proto::context::WriteCx<'_, swan_proto::sheer::Sheer>,
   ) -> Result<(), EncodeError> {
     Err(EncodeError::TooLong)
   }
@@ -569,7 +569,7 @@ fn borrowed_loads_infer_join_error() {
 
 #[test]
 fn all_user_fields_fetched() -> Result<(), EncodeError> {
-  use brina_proto::source::{joined, shown};
+  use swan_proto::source::{joined, shown};
   let context = Context::default();
   let mut memory = [0_u8; 128];
   let encoder = User::encoder(&mut memory[..], &context)
@@ -602,7 +602,7 @@ impl Drop for EnteredGuard<'_> {
 }
 #[test]
 fn join_drops_entered_guard_before_return() {
-  use brina_proto::sheer::fetch;
+  use swan_proto::sheer::fetch;
   let guard_drops = AtomicUsize::new(0);
   let (pa, pb, da, db) = (
     AtomicUsize::new(0),
@@ -638,34 +638,34 @@ impl From<EncodeError> for MappedError {
 }
 struct Earlier<'a>(&'a AtomicUsize);
 impl
-  brina_proto::codec::Encode<
-    brina_proto::sheer::Sheer,
-    brina_proto::sheer::SingleOf<packvec::Utf8Bytes>,
+  swan_proto::codec::Encode<
+    swan_proto::sheer::Sheer,
+    swan_proto::sheer::SingleOf<packvec::Utf8Bytes>,
   > for Earlier<'_>
 {
   fn encoded_len(
     &self,
-    cx: &mut brina_proto::context::SizeCx<'_, brina_proto::sheer::Sheer>,
+    cx: &mut swan_proto::context::SizeCx<'_, swan_proto::sheer::Sheer>,
   ) -> usize {
-    <str as brina_proto::codec::Encode<
-      brina_proto::sheer::Sheer,
-      brina_proto::sheer::SingleOf<packvec::Utf8Bytes>,
+    <str as swan_proto::codec::Encode<
+      swan_proto::sheer::Sheer,
+      swan_proto::sheer::SingleOf<packvec::Utf8Bytes>,
     >>::encoded_len("Ada", cx)
   }
   fn encode(
     &self,
-    out: &mut brina_proto::sheer::Out<'_>,
-    cx: &mut brina_proto::context::WriteCx<'_, brina_proto::sheer::Sheer>,
+    out: &mut swan_proto::sheer::Out<'_>,
+    cx: &mut swan_proto::context::WriteCx<'_, swan_proto::sheer::Sheer>,
   ) -> Result<(), EncodeError> {
     self.0.fetch_add(1, SeqCst);
-    <str as brina_proto::codec::Encode<
-      brina_proto::sheer::Sheer,
-      brina_proto::sheer::SingleOf<packvec::Utf8Bytes>,
+    <str as swan_proto::codec::Encode<
+      swan_proto::sheer::Sheer,
+      swan_proto::sheer::SingleOf<packvec::Utf8Bytes>,
     >>::encode("Ada", out, cx)
   }
 }
 struct Later<'a>(&'a AtomicUsize);
-impl brina_proto::codec::Encode<brina_proto::sheer::Sheer, brina_proto::sheer::SingleOf<bool>>
+impl swan_proto::codec::Encode<swan_proto::sheer::Sheer, swan_proto::sheer::SingleOf<bool>>
   for Later<'_>
 {
   fn present(&self) -> bool {
@@ -674,23 +674,23 @@ impl brina_proto::codec::Encode<brina_proto::sheer::Sheer, brina_proto::sheer::S
   }
   fn encoded_len(
     &self,
-    cx: &mut brina_proto::context::SizeCx<'_, brina_proto::sheer::Sheer>,
+    cx: &mut swan_proto::context::SizeCx<'_, swan_proto::sheer::Sheer>,
   ) -> usize {
     self.0.fetch_add(1, SeqCst);
-    <bool as brina_proto::codec::Encode<
-      brina_proto::sheer::Sheer,
-      brina_proto::sheer::SingleOf<bool>,
+    <bool as swan_proto::codec::Encode<
+      swan_proto::sheer::Sheer,
+      swan_proto::sheer::SingleOf<bool>,
     >>::encoded_len(&true, cx)
   }
   fn encode(
     &self,
-    out: &mut brina_proto::sheer::Out<'_>,
-    cx: &mut brina_proto::context::WriteCx<'_, brina_proto::sheer::Sheer>,
+    out: &mut swan_proto::sheer::Out<'_>,
+    cx: &mut swan_proto::context::WriteCx<'_, swan_proto::sheer::Sheer>,
   ) -> Result<(), EncodeError> {
     self.0.fetch_add(1, SeqCst);
-    <bool as brina_proto::codec::Encode<
-      brina_proto::sheer::Sheer,
-      brina_proto::sheer::SingleOf<bool>,
+    <bool as swan_proto::codec::Encode<
+      swan_proto::sheer::Sheer,
+      swan_proto::sheer::SingleOf<bool>,
     >>::encode(&true, out, cx)
   }
 }

@@ -1,12 +1,13 @@
 //! Regressions for selection by concrete interface type.
 mod numbered_common;
 
-use brina_family::{
+use numbered_common::*;
+use swan_family::{
   node::{NodeDispatch, NodeInterface, PartialNodeDispatch},
   node_selector::NodeSelector,
   numeric::Alpha,
 };
-use brina_proto::{
+use swan_proto::{
   context::Common,
   error::DecodeErrorKind,
   limits::{Budget, Limits},
@@ -14,7 +15,6 @@ use brina_proto::{
   selector::{Merge, Selector},
   sheer::{Context, selector},
 };
-use numbered_common::*;
 
 type NodeMarker = InterfaceMarker<NodeDispatch>;
 
@@ -154,7 +154,7 @@ fn invalid_rows_are_refused_before_memory_limits() {
   }
 }
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// A message with one field that holds a node.
   tagged pub HolderSelector [; A] HolderIndex 1 {
     node want_node set_node set_node_in: NodeSelector<A> = Node 0,
@@ -180,15 +180,14 @@ fn merging_interface_parts_canonicalizes_whole() {
 
 #[test]
 fn failed_selector_read_leaves_writable_selector() {
-  use brina_proto::{
+  use swan_proto::{
     context::DecodeCx,
     sheer::{Reader, selector::ReadSelector},
   };
   let cx = Context::default();
   let input = [0x0f_u8, 5, 1, 1, 2, 0, 0];
-  let (_, mut report) =
-    selector::decode_in::<(), _>(&[1], &cx, brina_proto::alloc::Global).unwrap();
-  let mut sel = NodeSelector::<brina_proto::alloc::Global>::ALL;
+  let (_, mut report) = selector::decode_in::<(), _>(&[1], &cx, swan_proto::alloc::Global).unwrap();
+  let mut sel = NodeSelector::<swan_proto::alloc::Global>::ALL;
   let mut reader = Reader::new(&input);
   let error = sel
     .read(&mut reader, &mut report, &mut DecodeCx::new(&cx))
@@ -206,12 +205,12 @@ fn failed_selector_read_leaves_writable_selector() {
 }
 
 mod nested {
-  use brina_family::{
+  use swan_family::{
     media::{Media, MediaSelector},
     node::NodeDispatch,
     node_selector::NodeSelector,
   };
-  use brina_proto::{
+  use swan_proto::{
     marker::{InterfaceMarker, ObjectMarker, UnionMarker},
     shape::{Message, Never, Selectable, ascending},
     sheer::{Pass, Whole, WriteFields, field::Head},
@@ -219,13 +218,13 @@ mod nested {
   pub type MediaMarker = UnionMarker<Media>;
   pub type NodeMarker = InterfaceMarker<NodeDispatch>;
 
-  brina_proto::message_selector! {
+  swan_proto::message_selector! {
     tagged pub InnerSelector [; A] InnerIndex 1 {
       media want_media set_media set_media_in: MediaSelector = Media 0,
       node want_node set_node set_node_in: NodeSelector<A> = Node 1,
     }
   }
-  brina_proto::message_selector! {
+  swan_proto::message_selector! {
     tagged pub OuterSelector [; A] OuterIndex 1 {
       inner want_inner set_inner set_inner_in: InnerSelector<A> = Inner 0,
     }
@@ -266,7 +265,7 @@ mod nested {
       )
     }
   }
-  brina_proto::sheer_codec! { message [] Inner; }
+  swan_proto::sheer_codec! { message [] Inner; }
   impl Whole for Outer {
     type Selector = OuterSelector;
   }
@@ -283,11 +282,11 @@ mod nested {
 
 #[test]
 fn nested_projection_omits_opaque_bodies() {
-  use brina_proto::sheer::{Projection, to_vec};
   use nested::*;
+  use swan_proto::sheer::{Projection, to_vec};
   let cx = Context::default();
   let media =
-    brina_family::media::Media::unknown(7, packvec::Bytes::copy_from_slice(&[8, 1])).unwrap();
+    swan_family::media::Media::unknown(7, packvec::Bytes::copy_from_slice(&[8, 1])).unwrap();
   let node: NodeDispatch =
     read::<nested::NodeMarker, _>(&[7, 5, 8, 1, 16, 42, 24, 9], &cx).unwrap();
   let outer = Outer {
@@ -329,7 +328,7 @@ fn selector_in<'a>(wire: &[u8], arena: &'a heap::Arena) -> NodeSelector<&'a heap
 
 #[test]
 fn selector_clone_obeys_budget_and_uses_requested_allocator() {
-  use brina_proto::{error::MergeError, selector::TryCloneIn};
+  use swan_proto::{error::MergeError, selector::TryCloneIn};
   let source_arena = heap::Arena::new();
   let source = selector_in(&[15, 5, 1, 1, 2, 0, 0, 0], &source_arena);
   let before = selector::to_vec(&source).unwrap();
@@ -369,7 +368,7 @@ fn selector_clone_obeys_budget_and_uses_requested_allocator() {
 
 #[test]
 fn selector_merge_respects_allocation_and_refusal_boundaries() {
-  use brina_proto::error::MergeError;
+  use swan_proto::error::MergeError;
   const LEFT: &[u8] = &[7, 5, 2, 0];
   const RIGHT: &[u8] = &[19, 6, 1, 1, 1, 2, 0, 0, 0, 0];
   const UNION: &[u8] = &[23, 5, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1];
@@ -441,7 +440,7 @@ fn selector_merge_respects_allocation_and_refusal_boundaries() {
 
 #[test]
 fn borrowed_selector_merge_keeps_source_and_uses_only_needed_memory() {
-  use brina_proto::{error::MergeError, selector::MergeRef};
+  use swan_proto::{error::MergeError, selector::MergeRef};
   const LEFT: &[u8] = &[7, 5, 2, 0];
   const RIGHT: &[u8] = &[19, 6, 1, 1, 1, 2, 0, 0, 0, 0];
   const UNION: &[u8] = &[23, 5, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1];
@@ -522,14 +521,14 @@ fn borrowed_selector_merge_keeps_source_and_uses_only_needed_memory() {
 
 #[test]
 fn projection_flag_restores_after_success_and_error() {
-  use brina_family::media::Media;
-  use brina_proto::{
+  use core::mem::MaybeUninit;
+  use nested::*;
+  use swan_family::media::Media;
+  use swan_proto::{
     context::{SizeCx, WriteCx},
     error::EncodeError,
     sheer::{Body, Out, Projection, encode},
   };
-  use core::mem::MaybeUninit;
-  use nested::*;
 
   let cx = Context::default();
   let media = Media::unknown(7, packvec::Bytes::copy_from_slice(&[8, 1])).unwrap();
@@ -624,7 +623,7 @@ fn node_selector_superfluous_known_row_round_trips_canonically() {
 }
 
 mod recursive_interface {
-  use brina_proto::{
+  use swan_proto::{
     alloc::{Allocator, Global},
     context::DecodeCx,
     error::{DecodeError, EncodeError, MergeError},
@@ -639,14 +638,14 @@ mod recursive_interface {
   const A_ID: u32 = 300;
   const B_ID: u32 = 301;
 
-  brina_proto::message_selector! {
+  swan_proto::message_selector! {
     tagged pub CommonSel [] CommonIndex 1 {
       parent want_parent set_parent: RecNodeSel = Parent 0,
       id want_id set_id: () = Id 1,
     }
   }
 
-  brina_proto::message_selector! {
+  swan_proto::message_selector! {
     tagged pub AlphaSel [] AlphaIndex 1 {
       parent want_parent set_parent: RecNodeSel = Parent 0,
       extra want_extra set_extra: () = Extra 1,
@@ -654,7 +653,7 @@ mod recursive_interface {
     }
   }
 
-  brina_proto::message_selector! {
+  swan_proto::message_selector! {
     tagged pub BetaSel [] BetaIndex 1 {
       parent want_parent set_parent: RecNodeSel = Parent 0,
       id want_id set_id: () = Id 1,
@@ -960,8 +959,8 @@ mod recursive_interface {
 
 #[test]
 fn recursive_interface_selector_60_levels_deep_is_linear() {
-  use brina_proto::sheer::selector::WireSelector;
   use recursive_interface::*;
+  use swan_proto::sheer::selector::WireSelector;
 
   let build = |depth: usize, leaf: CommonSel| {
     let mut current = RecNodeSel::common(leaf);
@@ -1011,7 +1010,7 @@ fn recursive_interface_selector_60_levels_deep_is_linear() {
 
 #[test]
 fn failed_by_type_read_clears_common_on_every_error_exit() {
-  use brina_proto::{
+  use swan_proto::{
     alloc::Global,
     context::DecodeCx,
     sheer::{Reader, selector::ReadSelector},
@@ -1175,7 +1174,7 @@ fn failed_by_type_read_clears_common_on_every_error_exit() {
 
 #[test]
 fn partial_selector_with_empty_known_child_roundtrips_canonical_bytes() {
-  use brina_family::{comment::CommentSelector, thread::ThreadSelector, user::UserSelector};
+  use swan_family::{comment::CommentSelector, thread::ThreadSelector, user::UserSelector};
   let cx = Context::default();
   // `0d 02 20` on `ThreadSelector`: `id` plus `owner` selecting only an unknown child bit.
   // In memory `owner` holds an empty child selector, while writing omits it (`[0x02]`).

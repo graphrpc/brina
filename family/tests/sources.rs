@@ -1,6 +1,14 @@
 //! Equivalent sources, including projections and both container deliveries.
-use brina_family::user::{User, UserIndex, UserSelector};
-use brina_proto::{
+use std::{
+  borrow::Cow,
+  cell::Cell,
+  collections::{BTreeMap, BTreeSet, VecDeque},
+  num::NonZeroU32,
+  rc::Rc,
+  sync::Arc,
+};
+use swan_family::user::{User, UserIndex, UserSelector};
+use swan_proto::{
   codec::{Decode, EachEntry, EachRef, Encode, PartialEncode, Select, Whole},
   context::{DecodeCx, SizeCx, WriteCx},
   error::{DecodeErrorKind, EncodeError},
@@ -12,14 +20,6 @@ use brina_proto::{
     to_vec,
   },
   source::{distinct, each, entries, joined, shown},
-};
-use std::{
-  borrow::Cow,
-  cell::Cell,
-  collections::{BTreeMap, BTreeSet, VecDeque},
-  num::NonZeroU32,
-  rc::Rc,
-  sync::Arc,
 };
 
 type List<T> = SingleOf<Vec<T>>;

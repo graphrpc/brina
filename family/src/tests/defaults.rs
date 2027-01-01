@@ -1,7 +1,7 @@
 //! Hand-derived wire vectors, four shapes, selectors, policies, generic nesting, and borrowed
 //! input tests for fields with defaults (`OrdersArgs` and `BorrowedOrdersArgs`).
 
-use brina_proto::{
+use swan_proto::{
   alloc::Global,
   context::{
     Common, DecodeCx,
@@ -372,7 +372,7 @@ fn defaults_projection_narrow_generic_and_allocators() {
 
   let part_page = partial_decode::<PartialPage<OrdersArgs>, _>(
     &page_wire,
-    &<Page<OrdersArgs> as brina_proto::shape::Selectable>::Selector::ALL,
+    &<Page<OrdersArgs> as swan_proto::shape::Selectable>::Selector::ALL,
     &ctx,
   )
   .unwrap();
@@ -381,7 +381,7 @@ fn defaults_projection_narrow_generic_and_allocators() {
 
   let part_page_ref = partial_decode::<PartialPageRef<'_, OrdersArgs>, _>(
     &page_wire,
-    &<Page<OrdersArgs> as brina_proto::shape::Selectable>::Selector::ALL,
+    &<Page<OrdersArgs> as swan_proto::shape::Selectable>::Selector::ALL,
     &ctx,
   )
   .unwrap();

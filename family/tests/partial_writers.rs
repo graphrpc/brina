@@ -1,22 +1,22 @@
 #![deny(unsafe_code)]
-use brina_family::{
-  sheet::{Sheet, SheetIndex, SheetSelector},
-  user::{PartialUser, PartialUserField, PartialUserRef, User, UserIndex, UserRef, UserSelector},
-};
-use brina_proto::{
-  codec::{Decode, Encode, PartialDecode, PartialEncode},
-  context::{DecodeCx, SizeCx, WriteCx},
-  error::EncodeError,
-  marker::Wire,
-  sheer::{self, Context, Out, Projection, Reader, Sheer, SingleOf, ValueOf},
-  source::each,
-};
 use std::{
   future::{Future, ready},
   pin::{Pin, pin},
   rc::Rc,
   sync::atomic::{AtomicUsize, Ordering::SeqCst},
   task::{Context as TaskContext, Poll, Waker},
+};
+use swan_family::{
+  sheet::{Sheet, SheetIndex, SheetSelector},
+  user::{PartialUser, PartialUserField, PartialUserRef, User, UserIndex, UserRef, UserSelector},
+};
+use swan_proto::{
+  codec::{Decode, Encode, PartialDecode, PartialEncode},
+  context::{DecodeCx, SizeCx, WriteCx},
+  error::EncodeError,
+  marker::Wire,
+  sheer::{self, Context, Out, Projection, Reader, Sheer, SingleOf, ValueOf},
+  source::each,
 };
 
 fn user(nick: Option<&str>) -> User {
@@ -605,13 +605,13 @@ fn sheet_selected_fetches_match_projection() {
 
 #[test]
 fn marked_children_and_selected_all_numbered_value() {
-  use brina_family::{
+  use packvec::{Bytes, Utf8Bytes};
+  use std::alloc::System;
+  use swan_family::{
     fill::{Fill, FillIndex, FillRef, FillSelector, PartialFill, PartialFillRef},
     media::Media,
     price::Price,
   };
-  use packvec::{Bytes, Utf8Bytes};
-  use std::alloc::System;
   let cx = Context::default();
   let value = Fill {
     price: Price {
@@ -673,26 +673,20 @@ fn marked_children_and_selected_all_numbered_value() {
     .unwrap();
 
   let media = Media::unknown(7, Bytes::copy_from_slice(&[8, 1])).unwrap();
-  type Marker = brina_proto::marker::UnionMarker<Media>;
-  let mut whole = brina_proto::sheer::field_encoder::FieldWriter::new(
-    Vec::new(),
-    &cx,
-    &brina_proto::alloc::Global,
-  );
+  type Marker = swan_proto::marker::UnionMarker<Media>;
+  let mut whole =
+    swan_proto::sheer::field_encoder::FieldWriter::new(Vec::new(), &cx, &swan_proto::alloc::Global);
   whole
-    .field::<Marker, _>(&brina_proto::sheer::field::Head::field::<Marker>(3), &media)
+    .field::<Marker, _>(&swan_proto::sheer::field::Head::field::<Marker>(3), &media)
     .unwrap();
   assert_eq!(whole.finish().unwrap(), [0x1a, 3, 7, 8, 1]);
-  let mut writer = brina_proto::sheer::field_encoder::FieldWriter::new(
-    Vec::new(),
-    &cx,
-    &brina_proto::alloc::Global,
-  );
+  let mut writer =
+    swan_proto::sheer::field_encoder::FieldWriter::new(Vec::new(), &cx, &swan_proto::alloc::Global);
   writer
     .selected_field::<Marker, _>(
-      &brina_proto::sheer::field::Head::field::<Marker>(3),
+      &swan_proto::sheer::field::Head::field::<Marker>(3),
       &media,
-      brina_proto::selector::Want::All,
+      swan_proto::selector::Want::All,
     )
     .unwrap();
   let bytes = writer.finish().unwrap();
@@ -725,7 +719,7 @@ impl PartialEncode<Sheer, SingleOf<u32>> for Absent {
   }
 }
 struct Changing<'a>(&'a std::cell::Cell<usize>);
-impl brina_proto::codec::EachRef<u32> for Changing<'_> {
+impl swan_proto::codec::EachRef<u32> for Changing<'_> {
   fn each<X>(&self, mut f: impl FnMut(&u32) -> Result<(), X>) -> Result<(), X> {
     let calls = self.0.get();
     self.0.set(calls + 1);
@@ -776,7 +770,7 @@ fn nullable_absent_and_stream_count() {
   let mut fields = Sheet::<Option<u32>>::partial_decoder(&nullable_stream, &feed, &cx);
   let mut values = None;
   while let Some(field) = fields.next().unwrap() {
-    if let brina_family::sheet::PartialSheetField::Feed(h) = field {
+    if let swan_family::sheet::PartialSheetField::Feed(h) = field {
       h.decode_into::<Vec<Option<u32>>, Option<u32>>(&mut values)
         .unwrap();
     }
@@ -793,11 +787,11 @@ fn nullable_absent_and_stream_count() {
 
 #[test]
 fn selected_packed_map_preserves_keys_and_projects_values() {
-  use brina_proto::{
+  use std::collections::BTreeMap;
+  use swan_proto::{
     selector::Want,
     sheer::{field::Head, field_encoder::FieldWriter},
   };
-  use std::collections::BTreeMap;
   let cx = Context::default();
   let values = BTreeMap::from([
     (
@@ -822,7 +816,7 @@ fn selected_packed_map_preserves_keys_and_projects_values() {
   type Marker = SingleOf<BTreeMap<u32, User>>;
   let head = Head::field::<Marker>(5);
   let selected = UserSelector::of(&[UserIndex::Name]);
-  let mut writer = FieldWriter::new(Vec::new(), &cx, &brina_proto::alloc::Global);
+  let mut writer = FieldWriter::new(Vec::new(), &cx, &swan_proto::alloc::Global);
   writer
     .selected_field::<Marker, _>(&head, &values, Want::Part(&selected))
     .unwrap();
@@ -898,8 +892,9 @@ fn partial_prior_error_prevents_future_construction() {
 
 #[test]
 fn selected_field_and_list_match_projection_on_unknown_union_members() {
-  use brina_family::media::{Media, MediaSelector};
-  use brina_proto::{
+  use packvec::Bytes;
+  use swan_family::media::{Media, MediaSelector};
+  use swan_proto::{
     codec::{Encode, PartialEncode},
     marker::{ObjectMarker, UnionMarker},
     selector::Want,
@@ -912,14 +907,13 @@ fn selected_field_and_list_match_projection_on_unknown_union_members() {
       to_vec,
     },
   };
-  use packvec::Bytes;
 
   type MediaMarker = UnionMarker<Media>;
 
   struct Wrapper {
     media: Media,
   }
-  brina_proto::message_selector! {
+  swan_proto::message_selector! {
     tagged WrapperSelector [] WrapperIndex 1 {
       media want_media set_media: MediaSelector = Media 0,
     }
@@ -948,7 +942,7 @@ fn selected_field_and_list_match_projection_on_unknown_union_members() {
       )
     }
   }
-  brina_proto::sheer_codec! { message [] Wrapper; }
+  swan_proto::sheer_codec! { message [] Wrapper; }
 
   struct Envelope {
     media: Media,
@@ -956,7 +950,7 @@ fn selected_field_and_list_match_projection_on_unknown_union_members() {
     stream: Vec<Media>,
     children: Vec<Wrapper>,
   }
-  brina_proto::message_selector! {
+  swan_proto::message_selector! {
     tagged EnvelopeSelector [] EnvelopeIndex 1 {
       media want_media set_media: MediaSelector = Media 0,
       child want_child set_child: WrapperSelector = Child 1,

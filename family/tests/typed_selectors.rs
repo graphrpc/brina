@@ -1,8 +1,8 @@
-use brina_family::{
+use swan_family::{
   node_selector::NodeSelector,
   numeric::{AlphaIndex, NodeFieldsSelector, PartialAlpha, PartialAlphaRef},
 };
-use brina_proto::{
+use swan_proto::{
   alloc::Allocator,
   context::{Common, DecodeCx},
   error::{DecodeError, DecodeErrorKind},
@@ -11,13 +11,13 @@ use brina_proto::{
   sheer::{self, Context, Out, Reader, Sheer, selector},
 };
 
-#[path = "../../brina-proto/tests/allocators/heap.rs"]
+#[path = "../../swan-proto/tests/allocators/heap.rs"]
 #[allow(dead_code)]
 mod heap;
 
 // This bounded reader exercises recursive selectors and the typed reader with
 // a 100-type registry. It does not implement arbitrary recursive selector merge.
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   tagged pub CategoryFieldsSelector [; A] CategoryFieldsIndex 1 {
     parent want_parent set_parent set_parent_in: CategoryFieldsSelector<A> = Parent 0,
     id want_id set_id set_id_in: () = Id 1,
@@ -66,7 +66,7 @@ impl<A: Allocator + Clone> CategoryReader<A> {
     Ok(self.entry.as_deref_mut().unwrap())
   }
 }
-impl<A: Allocator + Clone> brina_proto::sheer::selector::by_type::ReadInterface<A>
+impl<A: Allocator + Clone> swan_proto::sheer::selector::by_type::ReadInterface<A>
   for CategoryReader<A>
 {
   type Common = CategoryFieldsSelector<A>;
@@ -149,7 +149,7 @@ fn read_category<A: Allocator + Clone>(
   Ok((state, report))
 }
 fn write_category<A: Allocator + Clone>(state: &CategoryReader<A>) -> Vec<u8> {
-  use brina_proto::sheer::selector::WireSelector;
+  use swan_proto::sheer::selector::WireSelector;
   let common = selector::to_vec(&state.common).unwrap();
   let Some(entry) = state.entry.as_ref() else {
     return common;
@@ -195,15 +195,12 @@ fn category_recursive_registry_and_invisible_rows() {
   );
   let mut current = &sel.common;
   let mut selectors = 1;
-  while let brina_proto::selector::Want::Part(parent) = current.want_parent() {
+  while let swan_proto::selector::Want::Part(parent) = current.want_parent() {
     selectors += 1;
     current = parent;
   }
   assert_eq!(selectors, 4);
-  assert!(matches!(
-    current.want_id(),
-    brina_proto::selector::Want::All
-  ));
+  assert!(matches!(current.want_id(), swan_proto::selector::Want::All));
   assert_eq!(write_category(&sel), deep);
   drop(report);
   drop(sel);
@@ -211,22 +208,22 @@ fn category_recursive_registry_and_invisible_rows() {
   let shallow =
     Context::default().with_common(Common::default().with_limits(Limits::default().with_depth(2)));
   assert_eq!(
-    read_category(&deep, &shallow, brina_proto::alloc::Global)
+    read_category(&deep, &shallow, swan_proto::alloc::Global)
       .err()
       .unwrap()
       .kind(),
     DecodeErrorKind::DepthLimit
   );
 
-  let (named, report) = read_category(&[7, 50, 2, 4], &cx, brina_proto::alloc::Global).unwrap();
+  let (named, report) = read_category(&[7, 50, 2, 4], &cx, swan_proto::alloc::Global).unwrap();
   assert!(report.is_none());
   assert!(CATEGORY_TYPES.binary_search(&50).is_ok());
   assert_eq!(write_category(&named), [7, 50, 2, 4]);
 
   let (invisible, report) =
-    read_category(&[7, 105, 5, 1, 8, 0], &cx, brina_proto::alloc::Global).unwrap();
+    read_category(&[7, 105, 5, 1, 8, 0], &cx, swan_proto::alloc::Global).unwrap();
   assert!(!invisible.common.is_none());
-  assert!(brina_proto::sheer::selector::WireSelector::says_nothing(
+  assert!(swan_proto::sheer::selector::WireSelector::says_nothing(
     &invisible.common
   ));
   assert_eq!(write_category(&invisible), [0]);
@@ -234,7 +231,7 @@ fn category_recursive_registry_and_invisible_rows() {
 }
 
 // Raw unknown rows are kept apart from the locally resolved selector.
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   tagged inside RawRow [] RawIndex 1 {
     a want_a set_a: () = A 0,
     b want_b set_b: () = B 1,
@@ -307,7 +304,7 @@ impl Raw {
 
   // Interpret the raw row under a newer schema that knows type 5.
   fn in_new_type(&self, places: [u32; 2]) -> RawRow {
-    use brina_family::numeric::NodeFieldsIndex;
+    use swan_family::numeric::NodeFieldsIndex;
     if let Some(row) = &self.unknown {
       return row.clone();
     }
@@ -383,7 +380,7 @@ for _ in range(4096):
     print('A', text(a), text(b), text(c), text(left))
 "#;
   let reference = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-    .join("../brina-proto/tests/reference/selection.py");
+    .join("../swan-proto/tests/reference/selection.py");
   let run_python = |bin: &str| {
     std::process::Command::new(bin)
       .arg("-I")
@@ -485,14 +482,14 @@ fn by_type_reports_preserve_rows_and_unknown_ids() {
 #[test]
 fn selector_flip_complements_known_types_and_roundtrips() {
   let cx = Context::default();
-  let mut sel = NodeSelector::<brina_proto::alloc::Global>::common(NodeFieldsSelector::NONE);
+  let mut sel = NodeSelector::<swan_proto::alloc::Global>::common(NodeFieldsSelector::NONE);
   sel.flip();
   let wire = selector::to_vec(&sel).unwrap();
   let (decoded, report) = selector::decode::<NodeSelector>(&wire, &cx).unwrap();
   assert!(report.is_none());
   assert_eq!(decoded, sel);
   assert!(sel.alpha().contains(AlphaIndex::Extra));
-  assert!(sel.beta().contains(brina_family::numeric::BetaIndex::Extra));
+  assert!(sel.beta().contains(swan_family::numeric::BetaIndex::Extra));
   let (mut unknown, _) = selector::decode::<NodeSelector>(&[7, 5, 2, 0], &cx).unwrap();
   unknown.flip();
   assert!(unknown.common_for_unknown(5).is_none());
@@ -579,7 +576,7 @@ fn interface_projects_common_fields_by_tag_not_rank() {
 
 #[test]
 fn partial_numeric_strict_distinguishes_known_unselected() {
-  use brina_family::numeric::AlphaSelector;
+  use swan_family::numeric::AlphaSelector;
   let strict = Context::default().with_flag(sheer::Flags::ERR_ON_UNKNOWN);
   let select = AlphaSelector::of(&[AlphaIndex::Id]);
   let known = [8, 1, 16, 2, 24, 3];
@@ -680,7 +677,7 @@ fn many_named_rows_clone_and_compare() {
     for _ in 0..COUNT {
       out.put(&[0])?;
     }
-    Ok::<(), brina_proto::error::EncodeError>(())
+    Ok::<(), swan_proto::error::EncodeError>(())
   })
   .unwrap()
   .len();

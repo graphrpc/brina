@@ -1,11 +1,11 @@
-use brina_family::{
+use swan_family::{
   sheet::{
     PartialSheet, PartialSheetField, PartialSheetRef, Sheet, SheetField, SheetIndex, SheetRef,
     SheetSelector,
   },
   user::{PartialUser, PartialUserRef, User, UserIndex, UserRef, UserSelector},
 };
-use brina_proto::{
+use swan_proto::{
   alloc::Global,
   codec::{Decode, Encode, PartialDecode},
   context::{
@@ -263,7 +263,7 @@ fn sheet_lost_destination_and_before_payload_loan_refusal() {
   assert_eq!(error, DecodeError::new(DecodeErrorKind::DuplicateField, 9));
 
   // A generic sheet also accepts Price's loan, with the same early refusal.
-  use brina_family::price::{PartialPriceRef, Price, PriceRef, PriceSelector};
+  use swan_family::price::{PartialPriceRef, Price, PriceRef, PriceSelector};
   let body = [0x1a, 2, 8, 2, 0x1a, 0x80];
   let mut reader = Sheet::<Price>::decoder(&body, &cx);
   let first = match reader.next().unwrap().unwrap() {
@@ -392,17 +392,17 @@ fn sheet_child_selection_keeps_empty_frame_and_cardinality() {
   assert_eq!((items[0].id(), items[0].name()), (None, None));
 }
 
-#[path = "../../brina-proto/tests/allocators/heap.rs"]
+#[path = "../../swan-proto/tests/allocators/heap.rs"]
 #[allow(dead_code)]
 mod heap;
 
 #[test]
 fn sheet_marked_allocator_is_shared_and_refuses() {
-  use brina_family::{
+  use swan_family::{
     fill::{Fill, FillSelector, PartialFill},
     price::Price,
   };
-  use brina_proto::{context::Common, limits::Limits};
+  use swan_proto::{context::Common, limits::Limits};
   let cx = Context::default();
   let fill = Fill {
     price: Price {
@@ -418,7 +418,7 @@ fn sheet_marked_allocator_is_shared_and_refuses() {
     first: fill.clone(),
     feed: vec![fill],
   };
-  let bytes = brina_proto::sheer::to_vec(&value, &cx).unwrap();
+  let bytes = swan_proto::sheer::to_vec(&value, &cx).unwrap();
   let arena = heap::Arena::new();
   heap::without_heap(|| {
     let mut reader = Sheet::<Fill<&heap::Arena>, &heap::Arena>::decoder_in(&bytes, &cx, &arena);
@@ -495,7 +495,7 @@ fn sheet_marked_allocator_is_shared_and_refuses() {
 
 #[test]
 fn sheet_fields_consume_one_cumulative_budget() {
-  use brina_proto::limits::Limits;
+  use swan_proto::limits::Limits;
   let body = [0x0b, 5, 1, 1, 0, 0, 0, 0x23, 5, 1, 3, 0, 0, 0];
   let cx = Context::default().with_common(
     Common::default().with_limits(Limits::DEFAULT.with_element_memory(size_of::<u32>())),
@@ -540,7 +540,7 @@ fn sheet_fields_consume_one_cumulative_budget() {
 
 #[test]
 fn marked_sheet_direct_whole_and_partial_loans() {
-  use brina_family::{
+  use swan_family::{
     fill::{Fill, FillSelector},
     price::Price,
   };
@@ -559,7 +559,7 @@ fn marked_sheet_direct_whole_and_partial_loans() {
     first: fill.clone(),
     feed: vec![fill],
   };
-  let body = brina_proto::sheer::to_vec(&value, &cx).unwrap();
+  let body = swan_proto::sheer::to_vec(&value, &cx).unwrap();
   assert!(body.len() < 128);
   let mut wire = vec![body.len() as u8];
   wire.extend_from_slice(&body);
@@ -626,11 +626,11 @@ fn marked_sheet_direct_whole_and_partial_loans() {
 
 #[test]
 fn marked_sheet_four_shapes_reproject_identically() {
-  use brina_family::{
+  use swan_family::{
     fill::{Fill, FillIndex, FillSelector, PartialFill},
     price::Price,
   };
-  use brina_proto::{codec::PartialEncode, sheer::ValueOf};
+  use swan_proto::{codec::PartialEncode, sheer::ValueOf};
   fn projected<M: Wire<Sheer>, T: PartialEncode<Sheer, M>>(
     value: &T,
     selector: &M::Selector,
@@ -662,7 +662,7 @@ fn marked_sheet_four_shapes_reproject_identically() {
     first: fill.clone(),
     feed: vec![fill],
   };
-  let body = brina_proto::sheer::to_vec(&source, &cx).unwrap();
+  let body = swan_proto::sheer::to_vec(&source, &cx).unwrap();
   assert!(body.len() < 128);
   let mut wire = vec![body.len() as u8];
   wire.extend_from_slice(&body);

@@ -4,8 +4,8 @@
 use core::mem::MaybeUninit;
 use std::process::Command;
 
-use brina_family::sample::{Sample, SampleRef};
-use brina_proto::{
+use swan_family::sample::{Sample, SampleRef};
+use swan_proto::{
   context::{
     Common,
     DuplicateFieldPolicy::{LastWins, ProtobufMerge, Refuse},
@@ -364,15 +364,15 @@ fn verdict(said: Said) -> String {
   }
 }
 
-/// Whole bodies, against the reference. Set `BRINA_SEED` to the seed that a failure prints, to see it
+/// Whole bodies, against the reference. Set `SWAN_SEED` to the seed that a failure prints, to see it
 /// again.
 #[test]
 #[ignore = "needs python3"]
 fn random_bodies() {
-  let seed = std::env::var("BRINA_SEED").unwrap_or_else(|_| "1".into());
+  let seed = std::env::var("SWAN_SEED").unwrap_or_else(|_| "1".into());
   let script = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../brina-proto/tests/reference/messages.py"
+    "/../swan-proto/tests/reference/messages.py"
   );
   let output = Command::new("python3")
     .args(["-I", script, &seed, &COUNT.to_string()])

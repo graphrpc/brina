@@ -1,14 +1,3 @@
-use brina_family::user::{PartialUserField, User, UserField, UserIndex, UserRef, UserSelector};
-use brina_proto::{
-  codec::PartialDecode,
-  context::{
-    Common, DecodeCx,
-    DuplicateFieldPolicy::{self, LastWins, ProtobufMerge, Refuse},
-  },
-  error::{DecodeError, DecodeErrorKind, EncodeError},
-  marker::{BytesMarker, StringMarker},
-  sheer::{self, Context, Flags, Reader, Sheer},
-};
 use std::{
   future::Future,
   pin::Pin,
@@ -19,8 +8,19 @@ use std::{
   },
   task::{Context as TaskCx, Poll, Wake, Waker},
 };
+use swan_family::user::{PartialUserField, User, UserField, UserIndex, UserRef, UserSelector};
+use swan_proto::{
+  codec::PartialDecode,
+  context::{
+    Common, DecodeCx,
+    DuplicateFieldPolicy::{self, LastWins, ProtobufMerge, Refuse},
+  },
+  error::{DecodeError, DecodeErrorKind, EncodeError},
+  marker::{BytesMarker, StringMarker},
+  sheer::{self, Context, Flags, Reader, Sheer},
+};
 
-#[path = "../../brina-proto/tests/allocators/heap.rs"]
+#[path = "../../swan-proto/tests/allocators/heap.rs"]
 #[allow(dead_code)]
 mod heap;
 

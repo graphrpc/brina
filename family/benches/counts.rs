@@ -10,14 +10,15 @@
 
 use std::{hint::black_box, mem::MaybeUninit};
 
-use brina_family::{
+use packvec::{Bytes, Utf8Bytes};
+use swan_family::{
   comment::{Comment, CommentSelector},
   sample::Sample,
   scalars::{Color, PartialScalars, Scalars, ScalarsSelector, Shade},
   thread::{PartialThread, Thread, ThreadSelector},
   user::{PartialUser, User, UserField, UserRef, UserSelector},
 };
-use brina_proto::{
+use swan_proto::{
   codec::Whole,
   context::{DecodeCx, SizeCx, WriteCx},
   error::{DecodeError, EncodeError},
@@ -32,7 +33,6 @@ use brina_proto::{
     to_vec,
   },
 };
-use packvec::{Bytes, Utf8Bytes};
 
 type Id = ScalarMarker<[u8; 16], Fixed128>;
 type Digest = NullMarker<ScalarMarker<[u8; 32], Fixed256>>;
@@ -89,7 +89,7 @@ fn user_one_match(body: &[u8], context: &Context) -> Result<User, DecodeError> {
   let cx = &mut DecodeCx::<Sheer>::new(context);
   let at = r.offset();
   let (mut id, mut name, mut nick, mut admin) = (None, None, None, None);
-  let every = |key: brina_proto::sheer::Key| Some((Identifier(key.identifier()), Form::Value));
+  let every = |key: swan_proto::sheer::Key| Some((Identifier(key.identifier()), Form::Value));
   read_fields::<1, _, _>(r, cx, every, |field, record| match field.0 {
     ID_VALUE => record.value::<SingleOf<u32>, _>(&mut id),
     NAME_VALUE => record.value::<SingleOf<Utf8Bytes>, _>(&mut name),
@@ -126,7 +126,7 @@ fn scalars_one_match(body: &[u8], context: &Context) -> Result<Scalars, DecodeEr
   let (mut small, mut signed, mut long, mut wide, mut half) = (None, None, None, None, None);
   let (mut real, mut letter, mut color, mut shade, mut blob) = (None, None, None, None, None);
   let (mut id, mut digest, mut stamp) = (None, None, None);
-  let every = |key: brina_proto::sheer::Key| Some((Identifier(key.identifier()), Form::Value));
+  let every = |key: swan_proto::sheer::Key| Some((Identifier(key.identifier()), Form::Value));
   read_fields::<1, _, _>(r, cx, every, |field, record| match field.0 {
     SMALL_VALUE => record.value::<SingleOf<Option<u8>>, _>(&mut small),
     SIGNED_VALUE => record.value::<SingleOf<i32>, _>(&mut signed),
@@ -441,7 +441,8 @@ fn user_ref_walk<'de>(
   reason = "`|key| field_of(key)` is inlined into its loop, and `field_of` is not"
 )]
 mod walk_twelve {
-  use brina_proto::{
+  use packvec::Utf8Bytes;
+  use swan_proto::{
     alloc::Global,
     codec::Whole,
     context::{DecodeCx, SizeCx, WriteCx},
@@ -456,7 +457,6 @@ mod walk_twelve {
       field_decoder::Value,
     },
   };
-  use packvec::Utf8Bytes;
 
   #[derive(Debug, Clone, PartialEq)]
   pub struct Twelve {
@@ -1072,8 +1072,9 @@ fn main() {
 
 mod derived_bench {
   use super::Identifier;
-  use brina_derive::Brina;
-  use brina_proto::{
+  use packvec::Utf8Bytes;
+  use swan_derive::Swan;
+  use swan_proto::{
     context::DecodeCx,
     error::DecodeError,
     sheer::{
@@ -1081,17 +1082,16 @@ mod derived_bench {
       field::{Form, Head, finish_field, read_fields},
     },
   };
-  use packvec::Utf8Bytes;
 
-  #[derive(Debug, Clone, PartialEq, Brina)]
+  #[derive(Debug, Clone, PartialEq, Swan)]
   pub struct DerivedUser {
-    #[brina(tag = 1)]
+    #[swan(tag = 1)]
     pub id: u32,
-    #[brina(tag = 2)]
+    #[swan(tag = 2)]
     pub name: Utf8Bytes,
-    #[brina(tag = 3)]
+    #[swan(tag = 3)]
     pub nick: Option<Utf8Bytes>,
-    #[brina(tag = 4)]
+    #[swan(tag = 4)]
     pub admin: bool,
   }
 
@@ -1104,27 +1104,27 @@ mod derived_bench {
     }
   }
 
-  #[derive(Debug, Clone, PartialEq, Brina)]
+  #[derive(Debug, Clone, PartialEq, Swan)]
   pub struct DerivedTen {
-    #[brina(tag = 1)]
+    #[swan(tag = 1)]
     pub f01: u32,
-    #[brina(tag = 2)]
+    #[swan(tag = 2)]
     pub f02: bool,
-    #[brina(tag = 3)]
+    #[swan(tag = 3)]
     pub f03: i64,
-    #[brina(tag = 4)]
+    #[swan(tag = 4)]
     pub f04: Utf8Bytes,
-    #[brina(tag = 5)]
+    #[swan(tag = 5)]
     pub f05: Option<u32>,
-    #[brina(tag = 6)]
+    #[swan(tag = 6)]
     pub f06: u32,
-    #[brina(tag = 7)]
+    #[swan(tag = 7)]
     pub f07: bool,
-    #[brina(tag = 8)]
+    #[swan(tag = 8)]
     pub f08: i64,
-    #[brina(tag = 9)]
+    #[swan(tag = 9)]
     pub f09: Utf8Bytes,
-    #[brina(tag = 10)]
+    #[swan(tag = 10)]
     pub f10: Option<u32>,
   }
 
@@ -1187,55 +1187,55 @@ mod derived_bench {
     })
   }
 
-  #[derive(Debug, Clone, PartialEq, Brina)]
+  #[derive(Debug, Clone, PartialEq, Swan)]
   pub struct DerivedTwentyFour {
-    #[brina(tag = 1)]
+    #[swan(tag = 1)]
     pub f01: u32,
-    #[brina(tag = 2)]
+    #[swan(tag = 2)]
     pub f02: bool,
-    #[brina(tag = 3)]
+    #[swan(tag = 3)]
     pub f03: i64,
-    #[brina(tag = 4)]
+    #[swan(tag = 4)]
     pub f04: Utf8Bytes,
-    #[brina(tag = 5)]
+    #[swan(tag = 5)]
     pub f05: Option<u32>,
-    #[brina(tag = 6)]
+    #[swan(tag = 6)]
     pub f06: u32,
-    #[brina(tag = 7)]
+    #[swan(tag = 7)]
     pub f07: bool,
-    #[brina(tag = 8)]
+    #[swan(tag = 8)]
     pub f08: i64,
-    #[brina(tag = 9)]
+    #[swan(tag = 9)]
     pub f09: Utf8Bytes,
-    #[brina(tag = 10)]
+    #[swan(tag = 10)]
     pub f10: Option<u32>,
-    #[brina(tag = 11)]
+    #[swan(tag = 11)]
     pub f11: u32,
-    #[brina(tag = 12)]
+    #[swan(tag = 12)]
     pub f12: bool,
-    #[brina(tag = 13)]
+    #[swan(tag = 13)]
     pub f13: i64,
-    #[brina(tag = 14)]
+    #[swan(tag = 14)]
     pub f14: Utf8Bytes,
-    #[brina(tag = 15)]
+    #[swan(tag = 15)]
     pub f15: Option<u32>,
-    #[brina(tag = 16)]
+    #[swan(tag = 16)]
     pub f16: u32,
-    #[brina(tag = 17)]
+    #[swan(tag = 17)]
     pub f17: bool,
-    #[brina(tag = 18)]
+    #[swan(tag = 18)]
     pub f18: i64,
-    #[brina(tag = 19)]
+    #[swan(tag = 19)]
     pub f19: Utf8Bytes,
-    #[brina(tag = 20)]
+    #[swan(tag = 20)]
     pub f20: Option<u32>,
-    #[brina(tag = 21)]
+    #[swan(tag = 21)]
     pub f21: u32,
-    #[brina(tag = 22)]
+    #[swan(tag = 22)]
     pub f22: bool,
-    #[brina(tag = 23)]
+    #[swan(tag = 23)]
     pub f23: i64,
-    #[brina(tag = 24)]
+    #[swan(tag = 24)]
     pub f24: Utf8Bytes,
   }
 

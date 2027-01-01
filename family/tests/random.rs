@@ -3,7 +3,8 @@
 
 use std::process::Command;
 
-use brina_family::{
+use packvec::Utf8Bytes;
+use swan_family::{
   comment::{Comment, CommentRef, CommentSelector, PartialComment, PartialCommentRef},
   event::{Event, EventSelector},
   page::{Page, PageRef, PageSelector, PartialPage, PartialPageRef},
@@ -12,7 +13,7 @@ use brina_family::{
   tree::{PartialTree, PartialTreeRef, Tree, TreeRef, TreeSelector},
   user::{PartialUser, PartialUserRef, User, UserRef, UserSelector},
 };
-use brina_proto::{
+use swan_proto::{
   context::{
     Common,
     DuplicateFieldPolicy::{LastWins, ProtobufMerge, Refuse},
@@ -20,7 +21,6 @@ use brina_proto::{
   error::DecodeError,
   sheer::{Body, Context, Projection, decode, partial_decode, selector, to_vec},
 };
-use packvec::Utf8Bytes;
 
 /// How many lines the script makes.
 const COUNT: usize = 50_000;
@@ -144,14 +144,14 @@ fn event(selector: &[u8], body: &[u8], context: &Context, expected: [&str; 4]) {
   }
 }
 
-/// Set `BRINA_SEED` to the seed that a failure prints, to see it again.
+/// Set `SWAN_SEED` to the seed that a failure prints, to see it again.
 #[test]
 #[ignore = "needs python3"]
 fn random_messages() {
-  let seed = std::env::var("BRINA_SEED").unwrap_or_else(|_| "1".into());
+  let seed = std::env::var("SWAN_SEED").unwrap_or_else(|_| "1".into());
   let script = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../brina-proto/tests/reference/family.py"
+    "/../swan-proto/tests/reference/family.py"
   );
   let output = Command::new("python3")
     .args(["-I", script, &seed, &COUNT.to_string()])

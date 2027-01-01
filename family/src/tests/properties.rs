@@ -1,7 +1,7 @@
 //! What holds of the family besides its bytes: places and sizes of selectors, completing and narrowing
 //! a part, what reading costs in levels and in memory, and what a type parameter asks.
 
-use brina_proto::{
+use swan_proto::{
   codec::{Decode, Encode},
   context::{SizeCx, WriteCx},
   error::{CompleteError, DecodeErrorKind, NotNarrowedKind},
@@ -146,7 +146,7 @@ fn a_part_looks_at_what_it_selects() {
 /// The selector of a `Comment` of a later version, which has one field more.
 #[allow(dead_code)]
 mod later {
-  brina_proto::message_selector! {
+  swan_proto::message_selector! {
     /// What is wanted of it.
     tagged pub LaterSelector [; A] LaterIndex 1 {
       id want_id set_id set_id_in: () = Id 0,
@@ -586,7 +586,7 @@ fn what_an_event_borrows() {
 /// recursive selectors, and generic callers over `PageSelector` and `TreeSelector`.
 #[test]
 fn nested_global_selectors() {
-  use brina_proto::sheer::selector::ReadSelector;
+  use swan_proto::sheer::selector::ReadSelector;
 
   use crate::{
     comment::CommentIndex,
@@ -598,14 +598,14 @@ fn nested_global_selectors() {
   mod nested {
     use crate::thread::ThreadSelector;
 
-    brina_proto::message_selector! {
+    swan_proto::message_selector! {
       /// Wraps `ThreadSelector` directly without repeating its children's bounds.
       tagged pub OuterSelector [] OuterIndex 1 {
         thread want_thread set_thread: ThreadSelector = Thread 0,
       }
     }
 
-    brina_proto::message_selector! {
+    swan_proto::message_selector! {
       /// Two levels above `ThreadSelector`.
       tagged pub Outer2Selector [] Outer2Index 1 {
         outer want_outer set_outer: OuterSelector = Outer 0,

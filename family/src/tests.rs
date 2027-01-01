@@ -3,7 +3,8 @@
 
 use core::fmt::Debug;
 
-use brina_proto::{
+use packvec::{Bytes, Utf8Bytes};
+use swan_proto::{
   context::{
     Common, DecodeCx,
     DuplicateFieldPolicy::{self, LastWins, ProtobufMerge, Refuse},
@@ -16,7 +17,6 @@ use brina_proto::{
     to_vec,
   },
 };
-use packvec::{Bytes, Utf8Bytes};
 
 use crate::{
   comment::{Comment, CommentRef, CommentSelector, PartialComment, PartialCommentRef},

@@ -8,8 +8,9 @@ use std::{
   sync::Arc,
 };
 
-use brina_family::{fill::Fill, sheet::Sheet, trade::Trade, user::User};
-use brina_proto::{
+use packvec::{Bytes, Utf8Bytes};
+use swan_family::{fill::Fill, sheet::Sheet, trade::Trade, user::User};
+use swan_proto::{
   codec::PartialEncode,
   error::EncodeError,
   marker::Wire,
@@ -17,7 +18,6 @@ use brina_proto::{
   sheer::{self, Context, Pass, Sheer, SingleOf, Whole, WriteFields, field::Head},
   source::{Source, distinct, each, entries, joined, shown},
 };
-use packvec::{Bytes, Utf8Bytes};
 
 type List = SingleOf<Vec<u32>>;
 type Map = BTreeMap<Utf8Bytes, Option<u32>>;
@@ -492,7 +492,7 @@ fn nested_each_as_message_value() -> Result<(), EncodeError> {
 
 #[test]
 fn all_eager_shapes_at_a_message_field() -> Result<(), EncodeError> {
-  use brina_family::user::{PartialUser, PartialUserRef, UserRef, UserSelector};
+  use swan_family::user::{PartialUser, PartialUserRef, UserRef, UserSelector};
   let context = Context::default();
   let user = User {
     id: 7,

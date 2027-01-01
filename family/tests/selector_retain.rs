@@ -1,19 +1,19 @@
 #![deny(unsafe_code)]
-use brina_family::{
-  sheet::{SheetIndex, SheetSelector},
-  user::{PartialUser, PartialUserField, PartialUserRef, User, UserIndex, UserSelector},
-};
-use brina_proto::{
-  error::DecodeErrorKind,
-  selector::Selector,
-  sheer::{self, Context, Projection},
-};
 use std::{
   future::{Future, ready},
   pin::{Pin, pin},
   rc::Rc,
   sync::atomic::{AtomicUsize, Ordering::SeqCst},
   task::{Context as TaskContext, Poll, Waker},
+};
+use swan_family::{
+  sheet::{SheetIndex, SheetSelector},
+  user::{PartialUser, PartialUserField, PartialUserRef, User, UserIndex, UserSelector},
+};
+use swan_proto::{
+  error::DecodeErrorKind,
+  selector::Selector,
+  sheer::{self, Context, Projection},
 };
 
 fn run<F: Future>(future: F) -> F::Output {
@@ -167,7 +167,7 @@ fn conditions_narrow_only_and_drive_both_directions() {
   assert_eq!(allowed.want_first(), requested.want_first());
 }
 
-#[path = "../../brina-proto/tests/allocators/heap.rs"]
+#[path = "../../swan-proto/tests/allocators/heap.rs"]
 #[allow(dead_code, unsafe_code)]
 mod heap;
 #[test]

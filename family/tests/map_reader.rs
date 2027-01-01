@@ -1,5 +1,6 @@
-use brina_family::user::{PartialUser, User, UserIndex, UserSelector};
-use brina_proto::{
+use std::collections::BTreeMap;
+use swan_family::user::{PartialUser, User, UserIndex, UserSelector};
+use swan_proto::{
   alloc::Global,
   error::DecodeErrorKind,
   selector::{Place, Want},
@@ -9,7 +10,6 @@ use brina_proto::{
     stream::StreamIds,
   },
 };
-use std::collections::BTreeMap;
 #[derive(Clone, Copy)]
 enum Field {
   Values,
@@ -32,7 +32,7 @@ fn selected_map_reads_whole_keys_and_projected_values() {
   ];
   let cx = Context::default();
   let selector = UserSelector::of(&[UserIndex::Name]);
-  let classify = |key: brina_proto::sheer::Key| {
+  let classify = |key: swan_proto::sheer::Key| {
     if key.tag() == 5 {
       map_form(key).map(|form| (Field::Values, form))
     } else {

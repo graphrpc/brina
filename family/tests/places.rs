@@ -1,16 +1,16 @@
 //! Output places for field encoders.
-use brina_family::user::User;
-use brina_proto::{
+use core::mem::MaybeUninit;
+use packvec::{BytesMut, Utf8Bytes};
+use swan_family::user::User;
+use swan_proto::{
   codec::Encode,
   context::{SizeCx, WriteCx},
   error::EncodeError,
   sheer::{self, Context, Out, Sheer, SingleOf},
 };
-use core::mem::MaybeUninit;
-use packvec::{BytesMut, Utf8Bytes};
 
 #[allow(dead_code)]
-#[path = "../../brina-proto/tests/allocators/heap.rs"]
+#[path = "../../swan-proto/tests/allocators/heap.rs"]
 mod heap;
 
 macro_rules! write_user {
@@ -164,9 +164,9 @@ fn refusal_rolls_back_prior_records() {
 
 macro_rules! a_text {
   ($($ty:ty),*) => {$(
-    impl brina_proto::shape::Selectable for $ty {
+    impl swan_proto::shape::Selectable for $ty {
       type Selector = ();
-      type Null = brina_proto::shape::Never;
+      type Null = swan_proto::shape::Never;
     }
   )*};
 }

@@ -1,5 +1,5 @@
 #![allow(dead_code)]
-use brina_proto::{
+use swan_proto::{
   alloc::Allocator,
   codec::{Decode, Encode, PartialDecode, PartialEncode},
   context::{DecodeCx, SizeCx, WriteCx},
@@ -8,7 +8,7 @@ use brina_proto::{
   sheer::{Context, Flags, Out, Reader, Sheer},
 };
 
-#[path = "../../../brina-proto/tests/allocators/heap.rs"]
+#[path = "../../../swan-proto/tests/allocators/heap.rs"]
 pub mod heap;
 
 pub fn write<M: Wire<Sheer>, T: Encode<Sheer, M>>(
@@ -44,14 +44,14 @@ pub fn read<'de, M: Wire<Sheer>, T: Decode<'de, Sheer, M>>(
   input: &'de [u8],
   cx: &Context,
 ) -> Result<T, DecodeError> {
-  read_in::<M, _, _>(input, cx, brina_proto::alloc::Global)
+  read_in::<M, _, _>(input, cx, swan_proto::alloc::Global)
 }
 pub fn part<'de, M: Wire<Sheer>, T: PartialDecode<'de, Sheer, M>>(
   input: &'de [u8],
   sel: &M::Selector,
   cx: &Context,
 ) -> Result<T, DecodeError> {
-  part_in::<M, _, _>(input, sel, cx, brina_proto::alloc::Global)
+  part_in::<M, _, _>(input, sel, cx, swan_proto::alloc::Global)
 }
 pub fn read_in<'de, M: Wire<Sheer>, A: Allocator, T: Decode<'de, Sheer, M, A>>(
   input: &'de [u8],

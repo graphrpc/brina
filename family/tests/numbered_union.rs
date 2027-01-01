@@ -1,9 +1,11 @@
 mod numbered_common;
-use brina_family::{
+use numbered_common::*;
+use packvec::Bytes;
+use swan_family::{
   media::{Media, MediaRef, MediaSelector, PartialMedia, PartialMediaRef},
   numeric::{Alpha, Beta},
 };
-use brina_proto::{
+use swan_proto::{
   codec::Decode,
   context::{Common, DecodeCx, SizeCx, WriteCx},
   error::{CompleteError, DecodeErrorKind, EncodeError},
@@ -12,11 +14,9 @@ use brina_proto::{
   shape::{Complete, IntoOwnedShape, Shape},
   sheer::{Context, Out, Pass, Projection, Reader, Sheer, Whole, WriteFields, field::Head, to_vec},
 };
-use numbered_common::*;
-use packvec::Bytes;
 type MediaMarker = UnionMarker<Media>;
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   tagged pub ParentSelector [] ParentIndex 1 {
     media want_media set_media: MediaSelector = Media 0,
   }
@@ -51,7 +51,8 @@ fn projection_of_everything_does_not_select_unknown_members() {
 
 #[test]
 fn selected_map_matches_projection_for_unknown_union_member_values() {
-  use brina_proto::{
+  use std::collections::BTreeMap;
+  use swan_proto::{
     selector::Want,
     sheer::{
       SingleOf,
@@ -59,10 +60,9 @@ fn selected_map_matches_projection_for_unknown_union_member_values() {
       stream::StreamIds,
     },
   };
-  use std::collections::BTreeMap;
 
   const MAP_IDS: StreamIds = StreamIds::map(6);
-  brina_proto::message_selector! {
+  swan_proto::message_selector! {
     tagged pub MapParentSelector [] MapParentIndex 1 {
       media want_media set_media: MediaSelector = Media 0,
     }
@@ -116,7 +116,7 @@ fn selected_map_matches_projection_for_unknown_union_member_values() {
 fn union_known_members_and_shapes_agree() {
   let cx = Context::default();
   for value in [
-    Media::<brina_proto::alloc::Global>::Alpha(Alpha {
+    Media::<swan_proto::alloc::Global>::Alpha(Alpha {
       id: 5,
       extra: 6,
       code: 7,
@@ -235,7 +235,7 @@ fn unknown_body_depth_and_memory_limits() {
 
 #[test]
 fn closed_union_refuses_unknown_and_keeps_known_member() {
-  use brina_family::closed_media::{ClosedMedia, PartialClosedMedia};
+  use swan_family::closed_media::{ClosedMedia, PartialClosedMedia};
   type Marker = UnionMarker<ClosedMedia>;
   let cx = Context::default();
   let known = ClosedMedia::Alpha(Alpha {
@@ -283,7 +283,7 @@ fn capture_of_an_empty_unknown_body_is_distinct() {
 
 #[test]
 fn duplicated_union_values_replace_under_merge() {
-  use brina_proto::{
+  use swan_proto::{
     context::DuplicateFieldPolicy,
     sheer::field::{Form, read_fields},
   };
@@ -311,7 +311,7 @@ fn duplicated_union_values_replace_under_merge() {
     input.extend_from_slice(&first);
     input.push(0x32);
     input.extend_from_slice(&second);
-    let classify = |key: brina_proto::sheer::Key| {
+    let classify = |key: swan_proto::sheer::Key| {
       (key.identifier() == 0x32).then_some((ParentIndex::Media, Form::Value))
     };
     let mut reader = Reader::new(&input);
@@ -343,8 +343,8 @@ fn duplicated_union_values_replace_under_merge() {
 
 #[test]
 fn discriminator_refusals_have_distinct_kinds_and_offsets() {
-  use brina_family::closed_media::{ClosedMedia, PartialClosedMediaRef};
-  use brina_proto::sheer::field::{Form, read_fields};
+  use swan_family::closed_media::{ClosedMedia, PartialClosedMediaRef};
+  use swan_proto::sheer::field::{Form, read_fields};
   let cx = Context::default();
   for (input, kind, offset) in [
     (&[1_u8, 0][..], DecodeErrorKind::InvalidTag, 1),
@@ -371,7 +371,7 @@ fn discriminator_refusals_have_distinct_kinds_and_offsets() {
     field.extend_from_slice(input);
     let mut reader = Reader::new(&field);
     let mut value: Option<Media> = None;
-    let classify = |key: brina_proto::sheer::Key| {
+    let classify = |key: swan_proto::sheer::Key| {
       (key.identifier() == 0x32).then_some((ParentIndex::Media, Form::Value))
     };
     let error = read_fields::<1, _, _>(
@@ -466,45 +466,45 @@ fn union_allocator_refusal_does_not_use_global_heap() {
   assert!(denied.is_even());
 }
 
-struct UserUnion(brina_family::user::User);
-impl brina_proto::shape::Selectable for UserUnion {
-  type Selector = brina_family::user::UserSelector;
-  type Null = brina_proto::shape::Never;
+struct UserUnion(swan_family::user::User);
+impl swan_proto::shape::Selectable for UserUnion {
+  type Selector = swan_family::user::UserSelector;
+  type Null = swan_proto::shape::Never;
 }
-impl brina_proto::sheer::Body for UserUnion {
+impl swan_proto::sheer::Body for UserUnion {
   fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
-    1 + brina_proto::sheer::Body::body_len(&self.0, cx)
+    1 + swan_proto::sheer::Body::body_len(&self.0, cx)
   }
   fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     out.varint32(2)?;
-    brina_proto::sheer::Body::encode_body(&self.0, out, cx)
+    swan_proto::sheer::Body::encode_body(&self.0, out, cx)
   }
 }
-impl brina_proto::sheer::PartialBody<brina_family::user::UserSelector> for UserUnion {
+impl swan_proto::sheer::PartialBody<swan_family::user::UserSelector> for UserUnion {
   fn partial_body_len(
     &self,
-    sel: &brina_family::user::UserSelector,
+    sel: &swan_family::user::UserSelector,
     cx: &mut SizeCx<'_, Sheer>,
   ) -> usize {
-    1 + brina_proto::sheer::PartialBody::partial_body_len(&self.0, sel, cx)
+    1 + swan_proto::sheer::PartialBody::partial_body_len(&self.0, sel, cx)
   }
   fn partial_encode_body(
     &self,
-    sel: &brina_family::user::UserSelector,
+    sel: &swan_family::user::UserSelector,
     out: &mut Out<'_>,
     cx: &mut WriteCx<'_, Sheer>,
   ) -> Result<(), EncodeError> {
     out.varint32(2)?;
-    brina_proto::sheer::PartialBody::partial_encode_body(&self.0, sel, out, cx)
+    swan_proto::sheer::PartialBody::partial_encode_body(&self.0, sel, out, cx)
   }
 }
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   numbered message [] UserUnion as [] UserUnion, UnionMarker;
 }
 #[test]
 fn worked_union_writer_bytes() {
   let cx = Context::default();
-  let value = UserUnion(brina_family::user::User {
+  let value = UserUnion(swan_family::user::User {
     id: 300,
     name: packvec::Utf8Bytes::copy_from_str("Ada"),
     nick: None,
@@ -522,18 +522,18 @@ fn worked_union_writer_bytes() {
 
 #[test]
 fn union_shapes_are_sources_and_targets_across_allocators() {
-  use brina_family::closed_media::{
+  use std::alloc::System;
+  use swan_family::closed_media::{
     ClosedMedia, ClosedMediaRef, PartialClosedMedia, PartialClosedMediaRef,
   };
-  use brina_family::numeric::{AlphaIndex, AlphaSelector, BetaIndex, BetaSelector};
-  use std::alloc::System;
+  use swan_family::numeric::{AlphaIndex, AlphaSelector, BetaIndex, BetaSelector};
   let cx = Context::default();
   let arena = heap::Arena::new();
   type Union = UnionMarker<Media<System>>;
   type Closed = UnionMarker<ClosedMedia>;
 
   for value in [
-    Media::<brina_proto::alloc::Global>::Alpha(Alpha {
+    Media::<swan_proto::alloc::Global>::Alpha(Alpha {
       id: 5,
       extra: 6,
       code: 7,
@@ -688,11 +688,11 @@ impl Whole for ChoiceContainer {
 }
 impl WriteFields<()> for ChoiceContainer {
   fn write_fields<P: Pass>(&self, _: &(), to: &mut P) -> Result<(), P::Stop> {
-    use brina_proto::{
+    use std::collections::BTreeMap;
+    use swan_proto::{
       selector::Want,
       sheer::{SingleOf, stream::StreamIds},
     };
-    use std::collections::BTreeMap;
     use vitrina::Presence;
     type List = SingleOf<Vec<Media>>;
     type Map = SingleOf<BTreeMap<u32, Media>>;
@@ -776,13 +776,13 @@ projection_case!(projection_all_through_presence_map, PresenceMap);
 
 #[test]
 fn union_partial_loans_in_lists() {
-  use brina_proto::marker::ListMarker;
   use std::alloc::System;
+  use swan_proto::marker::ListMarker;
   type List = ListMarker<UnionMarker<Media<System>>>;
   let context = Context::default();
   let arena = heap::Arena::new();
   let values = [
-    Media::<brina_proto::alloc::Global>::Alpha(Alpha {
+    Media::<swan_proto::alloc::Global>::Alpha(Alpha {
       id: 5,
       extra: 6,
       code: 7,
@@ -804,10 +804,11 @@ fn union_partial_loans_in_lists() {
 
 mod allocated_borrowed_union {
   use super::*;
-  use brina_family::trade::{
+  use packvec::Bytes;
+  use swan_family::trade::{
     PartialTrade, PartialTradeRef, Trade, TradeIndex, TradeRef, TradeSelector,
   };
-  use brina_proto::{
+  use swan_proto::{
     alloc::{Allocator, Global},
     error::{CompleteError, DecodeError, KeepError},
     limits::Budget,
@@ -815,9 +816,8 @@ mod allocated_borrowed_union {
     shape::{Complete, IntoOwnedShape, Keep, Never, OwnedShape, Selectable},
     sheer::{Body, DecodeBody, PartialBody, PartialDecodeBody},
   };
-  use packvec::Bytes;
 
-  brina_proto::message_selector! {
+  swan_proto::message_selector! {
     tagged pub ChoiceSelector [; A] ChoiceIndex 1 {
       trade want_trade set_trade set_trade_in: TradeSelector<A> = Trade 0,
     }
@@ -1055,7 +1055,7 @@ mod allocated_borrowed_union {
     }
   }
 
-  brina_proto::sheer_codec! {
+  swan_proto::sheer_codec! {
     numbered message [A: Allocator + Clone,] Choice<A> as [B: Allocator + Clone,] Choice<B>, UnionMarker;
     numbered shapes [A: Allocator + Clone,] borrowed [A: Allocator + Clone,] in A: 'a
       Choice<A> = PartialChoice<A>, ChoiceRef<'a, A>, PartialChoiceRef<'a, A>
@@ -1105,13 +1105,14 @@ mod allocated_borrowed_union {
 
 mod saved_bookmark_union {
   use super::*;
-  use brina_family::{
+  use packvec::Utf8Bytes;
+  use swan_family::{
     Url,
     bookmark::{
       Bookmark, BookmarkIndex, BookmarkRef, BookmarkSelector, PartialBookmark, PartialBookmarkRef,
     },
   };
-  use brina_proto::{
+  use swan_proto::{
     alloc::{Allocator, Global},
     error::{CompleteError, DecodeError, KeepError},
     limits::Budget,
@@ -1119,9 +1120,8 @@ mod saved_bookmark_union {
     shape::{Complete, IntoOwnedShape, Keep, Never, OwnedShape, Selectable, Shape},
     sheer::{Body, DecodeBody, PartialBody, PartialDecodeBody},
   };
-  use packvec::Utf8Bytes;
 
-  brina_proto::message_selector! {
+  swan_proto::message_selector! {
     tagged pub SavedSelector [] SavedIndex 1 {
       bookmark want_bookmark set_bookmark: BookmarkSelector = Bookmark 0,
     }
@@ -1394,7 +1394,7 @@ mod saved_bookmark_union {
     }
   }
 
-  brina_proto::sheer_codec! {
+  swan_proto::sheer_codec! {
     numbered message [A: Allocator + Clone,] Saved<A> as [B: Allocator + Clone,] Saved<B>, UnionMarker;
     numbered shapes [A: Allocator + Clone,] borrowed [A: Allocator + Clone + 'a,] in A: 'a
       Saved<A> = PartialSaved<A>, SavedRef<'a, A>, PartialSavedRef<'a, A>
@@ -1453,7 +1453,7 @@ mod saved_bookmark_union {
 #[deny(single_use_lifetimes)]
 mod single_shape_and_mixed_macro_lines {
   use super::*;
-  use brina_proto::{
+  use swan_proto::{
     alloc::Allocator,
     error::DecodeError,
     selector::Want,
@@ -1461,7 +1461,7 @@ mod single_shape_and_mixed_macro_lines {
     sheer::{Body, DecodeBody, PartialBody, PartialDecodeBody, SingleOf},
   };
 
-  brina_proto::message_selector! {
+  swan_proto::message_selector! {
     tagged pub LoanSelector [] LoanIndex 1 {
       text want_text set_text: () = Text 0,
     }
@@ -1481,7 +1481,7 @@ mod single_shape_and_mixed_macro_lines {
     fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
       let Self::Text(text) = self;
       1usize.saturating_add(match text {
-        Some(s) => brina_proto::codec::Encode::<Sheer, SingleOf<&str>>::encoded_len(s, cx),
+        Some(s) => swan_proto::codec::Encode::<Sheer, SingleOf<&str>>::encoded_len(s, cx),
         None => 0,
       })
     }
@@ -1493,7 +1493,7 @@ mod single_shape_and_mixed_macro_lines {
       let Self::Text(text) = self;
       out.varint32(1)?;
       match text {
-        Some(s) => brina_proto::codec::Encode::<Sheer, SingleOf<&str>>::encode(s, out, cx),
+        Some(s) => swan_proto::codec::Encode::<Sheer, SingleOf<&str>>::encode(s, out, cx),
         None => Ok(()),
       }
     }
@@ -1526,7 +1526,7 @@ mod single_shape_and_mixed_macro_lines {
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       match r.varint32()? {
-        1 => Ok(Self::Text(Some(brina_proto::codec::Decode::<
+        1 => Ok(Self::Text(Some(swan_proto::codec::Decode::<
           Sheer,
           SingleOf<&'a str>,
           A,
@@ -1547,10 +1547,10 @@ mod single_shape_and_mixed_macro_lines {
         1 => match sel.want_text() {
           Want::None => {
             let _: &'de str =
-              brina_proto::codec::Decode::<Sheer, SingleOf<&'de str>, A>::decode(r, cx)?;
+              swan_proto::codec::Decode::<Sheer, SingleOf<&'de str>, A>::decode(r, cx)?;
             Ok(Self::Text(None))
           }
-          Want::All | Want::Part(()) => Ok(Self::Text(Some(brina_proto::codec::Decode::<
+          Want::All | Want::Part(()) => Ok(Self::Text(Some(swan_proto::codec::Decode::<
             Sheer,
             SingleOf<&'a str>,
             A,
@@ -1568,7 +1568,7 @@ mod single_shape_and_mixed_macro_lines {
     type Null = Never;
   }
 
-  impl brina_proto::shape::Message for Wrap {
+  impl swan_proto::shape::Message for Wrap {
     type Index = LoanIndex;
     const NAME: &'static str = "Wrap";
     const TAGS: &'static [u32] = &[];
@@ -1602,7 +1602,7 @@ mod single_shape_and_mixed_macro_lines {
 
   // Ordinary `message` line stands behind `numbered` lines, and `Loan<'a>` gets `Encode`,
   // `Decode`, and `PartialDecode` without `single_use_lifetimes` warnings.
-  brina_proto::sheer_codec! {
+  swan_proto::sheer_codec! {
     numbered message ['a] Loan<'a> as [] Loan<'a>, UnionMarker;
     numbered read ['de: 'a, 'a] 'de Loan<'a> as Loan<'a>, UnionMarker;
     numbered read_part ['de: 'a, 'a] 'de Loan<'a> as Loan<'a>, UnionMarker;
@@ -1622,7 +1622,7 @@ mod single_shape_and_mixed_macro_lines {
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       match r.varint32()? {
-        1 => Ok(Self(brina_proto::codec::Decode::<
+        1 => Ok(Self(swan_proto::codec::Decode::<
           Sheer,
           SingleOf<&'a str>,
           A,
@@ -1640,7 +1640,7 @@ mod single_shape_and_mixed_macro_lines {
       Self::decode_body(r, cx)
     }
   }
-  brina_proto::sheer_codec! {
+  swan_proto::sheer_codec! {
     numbered read ['de: 'a, 'a,] for [A] where [A: Allocator] in A: 'de AnyAllocLoan<'a> as AnyAllocLoan<'a>, UnionMarker;
     numbered read_part ['de: 'a, 'a,] for [A] where [A: Allocator] in A: 'de AnyAllocLoan<'a> as AnyAllocLoan<'a>, UnionMarker;
   }
@@ -1674,7 +1674,7 @@ mod single_shape_and_mixed_macro_lines {
     assert!(arena.is_even());
 
     assert_eq!(
-      write::<brina_proto::marker::ObjectMarker<Wrap>, _>(&Wrap, &cx).unwrap(),
+      write::<swan_proto::marker::ObjectMarker<Wrap>, _>(&Wrap, &cx).unwrap(),
       [0]
     );
   }
@@ -1682,8 +1682,8 @@ mod single_shape_and_mixed_macro_lines {
 
 mod open_media_with_url_plain_shapes_where {
   use super::*;
-  use brina_family::Url;
-  use brina_proto::{
+  use swan_family::Url;
+  use swan_proto::{
     alloc::{Allocator, Global},
     codec::{Decode, Encode},
     error::{CompleteError, DecodeError, Incomplete, KeepError},
@@ -1693,7 +1693,7 @@ mod open_media_with_url_plain_shapes_where {
     sheer::{Body, DecodeBody, PartialBody, PartialDecodeBody, SingleOf},
   };
 
-  brina_proto::message_selector! {
+  swan_proto::message_selector! {
     tagged inside pub LinkSelector [] LinkIndex 1 {
       url want_url set_url: () = Url 0,
     }
@@ -2115,7 +2115,7 @@ mod open_media_with_url_plain_shapes_where {
           let body = if cx
             .context()
             .flags()
-            .contains(brina_proto::sheer::Flags::CAPTURE_UNSELECTED)
+            .contains(swan_proto::sheer::Flags::CAPTURE_UNSELECTED)
           {
             Some(IntoOwnedShape::to_owned_shape(&raw, cx)?)
           } else {
@@ -2200,7 +2200,7 @@ mod open_media_with_url_plain_shapes_where {
           if cx
             .context()
             .flags()
-            .contains(brina_proto::sheer::Flags::CAPTURE_UNSELECTED)
+            .contains(swan_proto::sheer::Flags::CAPTURE_UNSELECTED)
           {
             Some(IntoOwnedShape::to_owned_shape(b, cx)?)
           } else {
@@ -2211,7 +2211,7 @@ mod open_media_with_url_plain_shapes_where {
     }
   }
 
-  brina_proto::sheer_codec! {
+  swan_proto::sheer_codec! {
     numbered message [A: Allocator + Clone,] Media<A> as [B: Allocator + Clone,] Media<B>, UnionMarker;
     numbered shapes [A: Allocator + Clone,] in A: 'a
       Media<A> = PartialMedia<A>, MediaRef<'a>, PartialMediaRef<'a>
