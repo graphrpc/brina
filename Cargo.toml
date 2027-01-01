@@ -3,6 +3,8 @@ members = [
   "brina",
   "brina-grammar",
   "brina-proto",
+  "brina-codegen",
+  "brina-derive",
   "family",
 ]
 resolver = "3"
@@ -36,7 +38,7 @@ triomphe_0_1 = { package = "triomphe", version = "0.1.16", default-features = fa
 uuid_1 = { package = "uuid", version = "1", default-features = false }
 varing = { version = "0.14", default-features = false }
 # `Nullness` stands in the public API, as a bound on a type parameter.
-vitrina = { version = "0.1.3", default-features = false }
+vitrina = { version = "0.1.6", default-features = false }
 
 [workspace.lints.rust]
 rust_2018_idioms = "warn"
