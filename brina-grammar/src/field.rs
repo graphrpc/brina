@@ -11,22 +11,8 @@ use crate::{
   refusal::{Refusal, RefusalKind, Takes},
 };
 
-/// The greatest tag.
-pub(crate) const MAX_TAG: u32 = (1 << 29) - 1;
-/// The smallest handle.
-pub(crate) const MIN_HANDLE: i128 = 24;
-/// The greatest handle.
-pub(crate) const MAX_HANDLE: i128 = 8192;
-
-/// How many bytes a handle of `size` bytes holds inline, or `None` if no handle has that size. A
-/// handle size is a multiple of 8 from 24 to 8192.
-pub fn inline_capacity(size: i128) -> Option<u32> {
-  if !(MIN_HANDLE..=MAX_HANDLE).contains(&size) || size % 8 != 0 {
-    return None;
-  }
-  let size = u32::try_from(size).ok()?;
-  Some(if size <= 128 { size - 2 } else { size - 4 })
-}
+pub use brina_codegen::inline_capacity;
+pub(crate) use brina_codegen::{MAX_HANDLE, MIN_HANDLE};
 
 /// The program that wrote the words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -286,9 +272,12 @@ pub(crate) fn read_tag<S: Clone>(entry: &Entry<S>) -> Result<Spanned<u32, S>, (R
     let kind = RefusalKind::WrongValue(word, Takes::Number(3));
     return Err((kind, entry.word().span().clone()));
   };
-  match u32::try_from(*number.value()) {
-    Ok(tag @ 1..=MAX_TAG) => Ok(Spanned::new(tag, number.span().clone())),
-    _ => Err((RefusalKind::TagRange, number.span().clone())),
+  if brina_codegen::is_valid_tag(*number.value())
+    && let Ok(tag) = u32::try_from(*number.value())
+  {
+    Ok(Spanned::new(tag, number.span().clone()))
+  } else {
+    Err((RefusalKind::TagRange, number.span().clone()))
   }
 }
 
