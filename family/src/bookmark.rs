@@ -4,7 +4,8 @@
 
 use core::fmt;
 
-use brina_proto::{
+use packvec::Utf8Bytes;
+use swan_proto::{
   alloc::{Allocator, DefaultIn, Global},
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
@@ -24,7 +25,6 @@ use brina_proto::{
     stream::StreamIds,
   },
 };
-use packvec::Utf8Bytes;
 
 use crate::Url;
 
@@ -118,7 +118,7 @@ where
   __meta: Meta<'a, A>,
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a, A: Allocator + Clone] BookmarkRef<'a, A> as "BookmarkRef" where [Url: Shape<Sheer, A>] {
     /// The number of the bookmark.
     id -> u32 = copy,
@@ -131,7 +131,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a, A: Allocator + Clone] PartialBookmarkRef<'a, A> as "PartialBookmarkRef" where [Url: Shape<Sheer, A>] {
     /// The number of the bookmark. `None` where it was not wanted, and where it was not there.
     id -> Option<u32> = copy,
@@ -144,7 +144,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// What is wanted of a [`Bookmark`].
   tagged pub BookmarkSelector [] BookmarkIndex 1 {
     id want_id set_id: <u32 as Selectable>::Selector = Id 0,
@@ -211,7 +211,7 @@ where
   }
 }
 
-brina_proto::message_parts! {
+swan_proto::message_parts! {
   [] Bookmark, PartialBookmark;
   [A: Allocator + Clone] in A: Bookmark<A>, PartialBookmark<A> where [Url: Complete<A>] {
     id, label, url, tags,
@@ -481,7 +481,7 @@ where
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut tags = Filling::from_option(self.tags.take());
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -568,7 +568,7 @@ where
       __meta: Meta::new(),
     };
     let mut tags = Filling::Empty;
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -591,7 +591,7 @@ where
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   message [A: Allocator] Bookmark<A>;
   shapes [A: Allocator + Clone] in A: 'a
     Bookmark<A> = PartialBookmark<A>, BookmarkRef<'a, A>, PartialBookmarkRef<'a, A> where [Url: Shape<Sheer, A>];
@@ -605,9 +605,9 @@ where
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::sheer::decode_in`].
+  /// Those of [`swan_proto::sheer::decode_in`].
   pub fn decode_in(input: &[u8], context: &Context, alloc: A) -> Result<Self, DecodeError> {
-    brina_proto::sheer::decode_in(input, context, alloc)
+    swan_proto::sheer::decode_in(input, context, alloc)
   }
 }
 
@@ -619,7 +619,7 @@ where
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::sheer::decode`].
+  /// Those of [`swan_proto::sheer::decode`].
   pub fn decode(input: &[u8], context: &Context) -> Result<Self, DecodeError> {
     Self::decode_in(input, context, Global)
   }

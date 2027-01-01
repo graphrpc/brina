@@ -5,7 +5,8 @@
 //! }
 //! ```
 
-use brina_proto::{
+use packvec::Utf8Bytes;
+use swan_proto::{
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
@@ -23,7 +24,6 @@ use brina_proto::{
     stream::StreamIds,
   },
 };
-use packvec::Utf8Bytes;
 
 /// A comment, which can quote another one.
 #[derive(Debug, Clone, PartialEq)]
@@ -75,7 +75,7 @@ pub struct PartialCommentRef<'a> {
   __meta: Meta<'a>,
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a] CommentRef<'a> as "CommentRef" {
     /// The number of the comment.
     id -> u32 = copy,
@@ -90,7 +90,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a] PartialCommentRef<'a> as "PartialCommentRef" {
     /// The number of the comment. `None` where it was not wanted, and where it was not there.
     id -> Option<u32> = copy,
@@ -105,7 +105,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// What is wanted of a [`Comment`].
   tagged pub CommentSelector [] CommentIndex 1 {
     id want_id set_id: <u32 as Selectable>::Selector = Id 0,
@@ -172,7 +172,7 @@ impl Complete for Comment {
   }
 }
 
-brina_proto::message_parts! {
+swan_proto::message_parts! {
   [] Comment, PartialComment {
     id, text, marks, replies, quoted,
   }
@@ -440,7 +440,7 @@ impl<'de> PartialDecodeBody<'de, CommentSelector> for PartialComment {
     let at = r.offset();
     let mut marks = Filling::from_option(self.marks.take());
     let mut replies = Filling::from_option(self.replies.take());
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -524,7 +524,7 @@ impl<'a> PartialDecodeBody<'a, CommentSelector> for PartialCommentRef<'a> {
     };
     let mut marks = Filling::Empty;
     let mut replies = Filling::Empty;
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -553,7 +553,7 @@ impl<'a> PartialDecodeBody<'a, CommentSelector> for PartialCommentRef<'a> {
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   message [] Comment;
   shapes [] 'a Comment = PartialComment, CommentRef<'a>, PartialCommentRef<'a>;
 }

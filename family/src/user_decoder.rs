@@ -1,6 +1,7 @@
 //! Field-by-field reading of a User.
 
-use brina_proto::{
+use packvec::Utf8Bytes;
+use swan_proto::{
   alloc::Global,
   error::DecodeError,
   marker::ObjectMarker,
@@ -11,7 +12,6 @@ use brina_proto::{
     field_decoder::{PartialValue, Value},
   },
 };
-use packvec::Utf8Bytes;
 
 use super::{User, UserIndex, UserSelector, field_of};
 

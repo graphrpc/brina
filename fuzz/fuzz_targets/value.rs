@@ -9,7 +9,9 @@ mod counting;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use brina_proto::{
+use libfuzzer_sys::fuzz_target;
+use packvec::Utf8Bytes;
+use swan_proto::{
   codec::{Decode, Encode, Whole},
   context::{Common, DecodeCx, SizeCx, WriteCx},
   enum_leaf,
@@ -27,8 +29,6 @@ use brina_proto::{
     stream::{self, StreamIds},
   },
 };
-use libfuzzer_sys::fuzz_target;
-use packvec::Utf8Bytes;
 
 /// The memory that the elements of one read may take.
 const MEMORY: usize = 64 << 10;

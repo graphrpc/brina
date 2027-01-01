@@ -12,14 +12,14 @@
 
 mod counting;
 
-use brina_family::sample::{Sample, SampleRef};
-use brina_proto::{
+use libfuzzer_sys::fuzz_target;
+use swan_family::sample::{Sample, SampleRef};
+use swan_proto::{
   context::{Common, DuplicateFieldPolicy},
   error::DecodeErrorKind,
   limits::Limits,
   sheer::{Context, decode, to_vec},
 };
-use libfuzzer_sys::fuzz_target;
 
 /// The memory that the containers of one read may take.
 const MEMORY: usize = 16 << 10;

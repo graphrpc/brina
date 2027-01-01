@@ -1,8 +1,8 @@
-//! The derive entry point for Brina messages.
+//! The derive entry point for Swan messages.
 
 use proc_macro::TokenStream;
 
-/// Generates the codecs, companion shapes, and field selector described by `#[brina(...)]`
+/// Generates the codecs, companion shapes, and field selector described by `#[swan(...)]`
 /// attributes.
 ///
 /// # Supported declarations
@@ -17,15 +17,15 @@ use proc_macro::TokenStream;
 ///   callable through `Clone::clone` and `IntoOwnedShape::to_owned_shape`).
 /// - **Borrowing structs** with lifetime parameters (fields holding `&'a str`, `Option<&'a str>`,
 ///   `&'a [u8]` / `Option<&'a [u8]>` with `bytes` or `nullable(bytes)`, and supported scalars).
-/// - **Equivalent representations** via `#[brina(equivalent = Target)]`, encoding and decoding
+/// - **Equivalent representations** via `#[swan(equivalent = Target)]`, encoding and decoding
 ///   under `Target`'s wire marker.
-/// - **Enums** with unit variants (and an optional single-payload `#[brina(unknown)]` variant on a
+/// - **Enums** with unit variants (and an optional single-payload `#[swan(unknown)]` variant on a
 ///   `#[non_exhaustive]` enum). Enums must also implement `Copy`, `Clone`, `Debug`, and
 ///   `PartialEq`.
 ///
 /// # Attribute words
 ///
-/// ## Type-level words (`#[brina(...)]` on the item)
+/// ## Type-level words (`#[swan(...)]` on the item)
 ///
 /// - `shapes(...)`: selects eager shapes (`owned`, `borrowed`, `partial`, `partial_borrowed`).
 ///   Currently supported combinations are all four (default), `owned`, `owned, borrowed`, and
@@ -39,11 +39,11 @@ use proc_macro::TokenStream;
 /// - `equivalent = Target`: derives an alternative representation under `Target`'s marker.
 /// - `repr = u8 | u16 | u32 | i8 | i16 | i32`: sets an enum's wire number representation
 ///   (defaults to `u32`).
-/// - `crate = path`: overrides the path to `brina_proto`.
+/// - `crate = path`: overrides the path to `swan_proto`.
 /// - Grammar words parsed and reserved for upcoming releases: `flavors(...)`, `lazy`,
 ///   `keep_source`, `unknown_inline = N`, `id = N`, `needs(...)`, `interface`, `implementors(...)`.
 ///
-/// ## Field and variant words (`#[brina(...)]` on a field or variant)
+/// ## Field and variant words (`#[swan(...)]` on a field or variant)
 ///
 /// - `tag = N`: assigns a message field's wire tag (`1..=536_870_911`).
 /// - `default = path`: fills an omitted scalar field (`u32`, `i64`, `bool`) by calling `path()`.
@@ -68,12 +68,12 @@ use proc_macro::TokenStream;
   doctest,
   doc = r#"
 ```compile_fail
-use brina_derive::Brina;
-use brina_proto::shape::Selectable;
+use swan_derive::Swan;
+use swan_proto::shape::Selectable;
 
-#[derive(Brina)]
+#[derive(Swan)]
 struct User {
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   id: u32,
 }
 
@@ -85,28 +85,28 @@ fn main() {
 ```
 
 ```compile_fail
-use brina_derive::Brina;
-use brina_proto::sheer::Context;
+use swan_derive::Swan;
+use swan_proto::sheer::Context;
 
-#[derive(Brina)]
+#[derive(Swan)]
 struct Target {
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   id: u32,
-  #[brina(tag = 2)]
+  #[swan(tag = 2)]
   required: bool,
 }
 
-#[derive(Brina)]
-#[brina(equivalent = Target)]
+#[derive(Swan)]
+#[swan(equivalent = Target)]
 struct MissingRequired {
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   id: u32,
 }
 
-#[derive(Brina)]
-#[brina(field_codecs)]
+#[derive(Swan)]
+#[swan(field_codecs)]
 struct Parent {
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   target: Target,
 }
 
@@ -117,18 +117,18 @@ fn main() {
 ```
 
 ```compile_fail
-use brina_derive::Brina;
+use swan_derive::Swan;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
-#[brina(repr = u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
+#[swan(repr = u8)]
 enum Color {
-  #[brina(number = 1)]
+  #[swan(number = 1)]
   Red,
 }
 
-#[derive(Brina)]
+#[derive(Swan)]
 struct HasEnumField {
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   color: Color,
 }
 
@@ -136,12 +136,12 @@ fn main() {}
 ```
 
 ```compile_fail
-use brina_derive::Brina;
+use swan_derive::Swan;
 use std::time::Duration;
 
-#[derive(Brina)]
+#[derive(Swan)]
 struct HasDurationField {
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   timeout: Duration,
 }
 
@@ -150,13 +150,13 @@ fn main() {}
 
 ```compile_fail
 #![deny(unused_must_use)]
-use brina_derive::Brina;
-use brina_proto::sheer::Context;
+use swan_derive::Swan;
+use swan_proto::sheer::Context;
 
-#[derive(Brina)]
-#[brina(field_codecs)]
+#[derive(Swan)]
+#[swan(field_codecs)]
 struct Packet {
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   id: u32,
 }
 
@@ -169,13 +169,13 @@ fn main() {
 
 ```compile_fail
 #![deny(unused_must_use)]
-use brina_derive::Brina;
-use brina_proto::{selector::Selector, sheer::Context};
+use swan_derive::Swan;
+use swan_proto::{selector::Selector, sheer::Context};
 
-#[derive(Brina)]
-#[brina(field_codecs)]
+#[derive(Swan)]
+#[swan(field_codecs)]
 struct Packet {
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   id: u32,
 }
 
@@ -189,12 +189,12 @@ fn main() {
 
 ```compile_fail
 #![deny(unused_must_use)]
-use brina_derive::Brina;
-use brina_proto::selector::Selector;
+use swan_derive::Swan;
+use swan_proto::selector::Selector;
 
-#[derive(Brina)]
+#[derive(Swan)]
 struct Packet {
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   id: u32,
 }
 
@@ -205,12 +205,12 @@ fn main() {
 
 ```compile_fail
 #![deny(deprecated)]
-use brina_derive::Brina;
+use swan_derive::Swan;
 
 #[deprecated(note = "use `NewMessage`")]
-#[derive(Brina)]
+#[derive(Swan)]
 struct OldMessage {
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   id: u32,
 }
 
@@ -221,13 +221,13 @@ fn main() {
 
 ```compile_fail
 #![deny(deprecated)]
-use brina_derive::Brina;
+use swan_derive::Swan;
 
 #[deprecated(note = "use `NewColor`")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
-#[brina(repr = u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
+#[swan(repr = u8)]
 enum OldColor {
-  #[brina(number = 1)]
+  #[swan(number = 1)]
   Red,
 }
 
@@ -238,15 +238,15 @@ fn main() {
 
 ```compile_fail
 #![deny(deprecated)]
-use brina_derive::Brina;
+use swan_derive::Swan;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Brina)]
-#[brina(repr = u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Swan)]
+#[swan(repr = u8)]
 enum Color {
-  #[brina(number = 1)]
+  #[swan(number = 1)]
   Red,
   #[deprecated(note = "use `Red`")]
-  #[brina(number = 2)]
+  #[swan(number = 2)]
   Blue,
 }
 
@@ -257,14 +257,14 @@ fn main() {
 
 ```compile_fail
 #![deny(deprecated)]
-use brina_derive::Brina;
+use swan_derive::Swan;
 
-#[derive(Brina)]
+#[derive(Swan)]
 struct Record {
-  #[brina(tag = 1)]
+  #[swan(tag = 1)]
   id: u32,
   #[deprecated(note = "use `id`")]
-  #[brina(tag = 2)]
+  #[swan(tag = 2)]
   old_id: u32,
 }
 
@@ -275,7 +275,7 @@ fn main() {
 ```
 "#
 )]
-#[proc_macro_derive(Brina, attributes(brina))]
+#[proc_macro_derive(Swan, attributes(swan))]
 pub fn derive(input: TokenStream) -> TokenStream {
   adapt(input.into()).into()
 }
@@ -285,12 +285,12 @@ fn adapt(input: proc_macro2::TokenStream) -> proc_macro2::TokenStream {
     Ok(input) => input,
     Err(error) => return error.into_compile_error(),
   };
-  let (plan, spans) = match brina_grammar::parse_with_spans(&input) {
+  let (plan, spans) = match swan_grammar::parse_with_spans(&input) {
     Ok(parsed) => parsed,
     Err(error) => return error.into_compile_error(),
   };
-  let options = brina_codegen::EmitOptions::for_plan(&plan);
-  brina_codegen::emit(&plan, &options)
+  let options = swan_codegen::EmitOptions::for_plan(&plan);
+  swan_codegen::emit(&plan, &options)
     .unwrap_or_else(|error| spans.error(error).into_compile_error())
 }
 
@@ -301,20 +301,19 @@ mod tests {
   #[test]
   fn adapter_matches_the_library_emitter() {
     let input: proc_macro2::TokenStream =
-      "struct User { #[brina(tag = 1)] id: u32, #[brina(tag = 2)] name: String }"
+      "struct User { #[swan(tag = 1)] id: u32, #[swan(tag = 2)] name: String }"
         .parse()
         .unwrap();
     let declaration: syn::DeriveInput = syn::parse2(input.clone()).unwrap();
-    let plan = brina_grammar::parse(&declaration).unwrap();
-    let expected =
-      brina_codegen::emit_impls(&plan, &brina_codegen::EmitOptions::default()).unwrap();
+    let plan = swan_grammar::parse(&declaration).unwrap();
+    let expected = swan_codegen::emit_impls(&plan, &swan_codegen::EmitOptions::default()).unwrap();
     assert_eq!(adapt(input).to_string(), expected.to_string());
   }
 
   #[test]
   fn adapter_returns_plan_diagnostics() {
     let input: proc_macro2::TokenStream =
-      "struct User { #[brina(tag = 0)] id: u32 }".parse().unwrap();
+      "struct User { #[swan(tag = 0)] id: u32 }".parse().unwrap();
     let output = adapt(input).to_string();
     assert!(output.contains("compile_error"));
     assert!(output.contains("tag"));

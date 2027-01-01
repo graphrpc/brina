@@ -6,7 +6,7 @@ use core::{
 };
 use std::vec::Vec;
 
-use brina_proto::{
+use swan_proto::{
   alloc::{Allocator, Global},
   context::DecodeCx,
   error::{DecodeError, EncodeError, MergeError},
@@ -1116,7 +1116,7 @@ mod tests {
 
   #[test]
   fn overlapping_unknown_rows_reuse_exact_capacity() {
-    use brina_proto::limits::Limits;
+    use swan_proto::limits::Limits;
     for left_mask in 1_u8..16 {
       for right_mask in 0_u8..16 {
         for reverse in [false, true] {

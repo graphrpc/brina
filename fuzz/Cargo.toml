@@ -1,5 +1,5 @@
 [package]
-name = "brina-fuzz"
+name = "swan-fuzz"
 version = "0.0.0"
 edition = "2024"
 publish = false
@@ -8,10 +8,10 @@ publish = false
 cargo-fuzz = true
 
 [dependencies]
-brina-family = { path = "../family" }
-brina-proto = { path = "../brina-proto" }
 libfuzzer-sys = "0.4"
 packvec = { version = "0.2", default-features = false }
+swan-family = { path = "../family" }
+swan-proto = { path = "../swan-proto" }
 
 [[bin]]
 name = "skip"

@@ -1,5 +1,5 @@
 [package]
-name = "brina-no-std-witness"
+name = "swan-no-std-witness"
 version = "0.0.0"
 edition = "2024"
 publish = false
@@ -7,5 +7,5 @@ publish = false
 [workspace]
 
 [dependencies]
-brina-derive = { path = "../brina-derive" }
-brina-proto = { path = "../brina-proto", default-features = false }
+swan-derive = { path = "../swan-derive" }
+swan-proto = { path = "../swan-proto", default-features = false }

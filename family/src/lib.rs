@@ -1,4 +1,4 @@
-//! Messages written by hand, each as the derive of brina will have to write it from its description.
+//! Messages written by hand, each as the derive of swan will have to write it from its description.
 //!
 //! The crate stands where a user's crate stands: it owns the types and the [`Scope`], and not the
 //! traits. Each message is a file of its own, and all files have one form. So a line that one message
@@ -15,8 +15,8 @@
   reason = "`|key| field_of(key)` is inlined into its loop, and `field_of` is not"
 )]
 
-use brina_proto::alloc::Allocator;
 use packvec::{Bytes, Utf8Bytes};
+use swan_proto::alloc::Allocator;
 use vitrina::Nullness;
 
 pub mod bookmark;

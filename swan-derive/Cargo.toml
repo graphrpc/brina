@@ -1,5 +1,5 @@
 [package]
-name = "brina-derive"
+name = "swan-derive"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,14 +11,14 @@ publish = false
 proc-macro = true
 
 [dependencies]
-brina-codegen = { path = "../brina-codegen" }
-brina-grammar = { path = "../brina-grammar" }
 proc-macro2 = "1"
+swan-codegen = { path = "../swan-codegen" }
+swan-grammar = { path = "../swan-grammar" }
 syn = { version = "3", features = ["full"] }
 
 [dev-dependencies]
-brina-proto = { path = "../brina-proto" }
 packvec.workspace = true
+swan-proto = { path = "../swan-proto" }
 
 [lints]
 workspace = true

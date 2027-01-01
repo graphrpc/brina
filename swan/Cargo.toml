@@ -1,0 +1,36 @@
+[package]
+name = "swan"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/swan"
+description = "A serialization framework for GraphQL: whole messages, or only the fields that a selection asks for."
+keywords = ["codec", "graphql", "serialization", "zero-copy", "no-std"]
+categories = ["encoding", "no-std", "no-std::no-alloc"]
+readme = "../README.md"
+
+# Each feature is the one of the same name in `swan-proto`.
+[features]
+default = ["std"]
+std = ["swan-proto/std"]
+alloc = ["swan-proto/alloc"]
+arrayvec_0_7 = ["swan-proto/arrayvec_0_7"]
+bytes_1 = ["swan-proto/bytes_1"]
+cower_0_1 = ["swan-proto/cower_0_1"]
+half_2 = ["swan-proto/half_2"]
+indexmap_2 = ["swan-proto/indexmap_2"]
+smallvec_1 = ["swan-proto/smallvec_1"]
+triomphe_0_1 = ["swan-proto/triomphe_0_1"]
+uuid_1 = ["swan-proto/uuid_1"]
+
+[dependencies]
+swan-proto.workspace = true
+
+[lints]
+workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

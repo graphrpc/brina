@@ -1,6 +1,8 @@
 //! A selected field-by-field writer for `User`.
 use super::{ADMIN, ID, NAME, NICK, User, UserSelector};
-use brina_proto::{
+use core::future::Future;
+use packvec::Utf8Bytes;
+use swan_proto::{
   alloc::Allocator,
   codec::PartialEncode,
   error::EncodeError,
@@ -11,8 +13,6 @@ use brina_proto::{
     field_encoder::{FieldWriter, LengthMemory, Place, Space, Unnamed},
   },
 };
-use core::future::Future;
-use packvec::Utf8Bytes;
 
 type NickMarker = SingleOf<Option<Utf8Bytes>>;
 type PendingSelected<'s, P, F, V, M> = More<P, F, V, SelectedField<'s, M>>;

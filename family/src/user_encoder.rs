@@ -1,7 +1,9 @@
 //! A field-by-field writer for `User`.
 
 use super::{ADMIN, ID, NAME, NICK, User};
-use brina_proto::{
+use core::future::Future;
+use packvec::Utf8Bytes;
+use swan_proto::{
   alloc::Allocator,
   error::EncodeError,
   shape::Never,
@@ -12,8 +14,6 @@ use brina_proto::{
   },
   source::Source,
 };
-use core::future::Future;
-use packvec::Utf8Bytes;
 
 type PendingField<P, Fut, V, M> = More<P, Fut, V, Field<M>>;
 type NickMarker = SingleOf<Option<Utf8Bytes>>;

@@ -4,7 +4,9 @@ use crate::numeric::{
   Alpha, AlphaRef, AlphaSelector, Beta, BetaRef, BetaSelector, PartialAlpha, PartialAlphaRef,
   PartialBeta, PartialBetaRef,
 };
-use brina_proto::{
+use core::fmt;
+use packvec::Bytes;
+use swan_proto::{
   alloc::{Allocator, Global},
   context::{DecodeCx, SizeCx, WriteCx},
   error::{CompleteError, DecodeError, DecodeErrorKind, EncodeError, Incomplete, KeepError},
@@ -13,10 +15,8 @@ use brina_proto::{
   shape::{Complete, IntoOwnedShape, Keep, Never, OwnedShape, Selectable},
   sheer::{Body, DecodeBody, Flags, Out, PartialBody, PartialDecodeBody, Reader, Sheer},
 };
-use core::fmt;
-use packvec::Bytes;
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// What is wanted of each member of a media value.
   tagged inside pub MediaSelector [] MediaIndex 1 {
     alpha want_alpha set_alpha: AlphaSelector = Alpha 0,
@@ -436,7 +436,7 @@ impl<A: Allocator + Clone> IntoOwnedShape<Sheer, PartialMedia<A>, A> for Partial
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   numbered message [A: Allocator + Clone,] Media<A> as [B: Allocator + Clone,] Media<B>, UnionMarker;
   numbered shapes [A: Allocator + Clone,] in A: 'a Media<A> = PartialMedia<A>, MediaRef<'a>, PartialMediaRef<'a> as [B: Allocator + Clone,] Media<B>, UnionMarker;
 }

@@ -7,7 +7,7 @@
 
 use core::fmt;
 
-use brina_proto::{
+use swan_proto::{
   alloc::{Allocator, DefaultIn, Global},
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
@@ -132,7 +132,7 @@ pub struct PartialSheetRef<'a, T: Param<Scope, Sheer, A> + 'a, A: Allocator + Cl
   __meta: Meta<'a, A>,
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a, T: Param<Scope, Sheer, A> + 'a, A: Allocator + Clone + 'a] SheetRef<'a, T, A> as "SheetRef" {
     /// What stands on the sheet.
     items -> &T::ListRef<'a> = lend,
@@ -145,7 +145,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a, T: Param<Scope, Sheer, A> + 'a, A: Allocator + Clone + 'a] PartialSheetRef<'a, T, A> as "PartialSheetRef" {
     /// What stands on the sheet. `None` where it was not wanted, and where it was not there.
     items -> Option<&T::PartialListRef<'a>> = as_ref,
@@ -158,7 +158,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// What is wanted of a [`Sheet`].
   tagged pub SheetSelector [S; A] SheetIndex 1 {
     items want_items set_items set_items_in: S = Items 0,
@@ -222,7 +222,7 @@ impl<T: CompleteArg<Scope, A>, A: Allocator + Clone> Complete<A> for Sheet<T, A>
   }
 }
 
-brina_proto::message_parts! {
+swan_proto::message_parts! {
   [T: CompleteArg<Scope>] Sheet<T>, PartialSheet<T>;
   [T: CompleteArg<Scope, A>, A: Allocator + Clone] in A: Sheet<T, A>, PartialSheet<T, A> {
     items, maybe, first, feed,
@@ -538,7 +538,7 @@ impl<'de, T: Param<Scope, Sheer, A>, A: Allocator + Clone, __S: Allocator + Clon
     let at = r.offset();
     let mut items = Filling::from_option(self.items.take());
     let mut feed = Filling::from_option(self.feed.take());
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of::<T>(key),
@@ -624,7 +624,7 @@ impl<'a, T: Param<Scope, Sheer, A> + 'a, A: Allocator + Clone + 'a, __S: Allocat
     };
     let mut items = Filling::Empty;
     let mut feed = Filling::Empty;
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of::<T>(key),
@@ -648,7 +648,7 @@ impl<'a, T: Param<Scope, Sheer, A> + 'a, A: Allocator + Clone + 'a, __S: Allocat
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   message [T: EncodeParam<Scope, Sheer>, A: Allocator + Clone,] Sheet<T, A> as [__S: Allocator + Clone] Sheet<T, __S>;
   shapes [T: Param<Scope, Sheer, A>, A: Allocator + Clone,] in A: 'a
     Sheet<T, A> = PartialSheet<T, A>, SheetRef<'a, T, A>, PartialSheetRef<'a, T, A>
@@ -664,9 +664,9 @@ impl<T: Param<Scope, Sheer, A>, A: Allocator + Clone> Sheet<T, A> {
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::sheer::decode_in`].
+  /// Those of [`swan_proto::sheer::decode_in`].
   pub fn decode_in(input: &[u8], context: &Context, alloc: A) -> Result<Self, DecodeError> {
-    brina_proto::sheer::decode_in(input, context, alloc)
+    swan_proto::sheer::decode_in(input, context, alloc)
   }
 }
 
@@ -678,7 +678,7 @@ where
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::sheer::decode`].
+  /// Those of [`swan_proto::sheer::decode`].
   pub fn decode(input: &[u8], context: &Context) -> Result<Self, DecodeError> {
     Self::decode_in(input, context, Global)
   }

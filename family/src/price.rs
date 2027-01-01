@@ -2,7 +2,7 @@
 //! type Price @allocator { mantissa: i64! = 1   exponent: u32 = 2 }
 //! ```
 
-use brina_proto::{
+use swan_proto::{
   alloc::Allocator,
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
@@ -48,7 +48,7 @@ pub struct PartialPriceRef<'a> {
   __meta: Meta<'a>,
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a] PriceRef<'a> as "PriceRef" {
     /// The scaled integer amount.
     mantissa -> i64 = copy,
@@ -57,7 +57,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::borrowed_shape! {
+swan_proto::borrowed_shape! {
   ['a] PartialPriceRef<'a> as "PartialPriceRef" {
     /// The scaled integer amount. `None` where it was not wanted, and where it was not there.
     mantissa -> Option<i64> = copy,
@@ -66,7 +66,7 @@ brina_proto::borrowed_shape! {
   }
 }
 
-brina_proto::message_selector! {
+swan_proto::message_selector! {
   /// What is wanted of a [`Price`]. Held in place, because `Price` owns no memory.
   tagged inside pub PriceSelector [] PriceIndex 1 {
     mantissa want_mantissa set_mantissa: <i64 as Selectable>::Selector = Mantissa 0,
@@ -124,7 +124,7 @@ impl<A: Allocator> Complete<A> for Price {
   }
 }
 
-brina_proto::message_parts! {
+swan_proto::message_parts! {
   [] Price, PartialPrice;
   for [A: Allocator] in A {
     mantissa, exponent,
@@ -301,7 +301,7 @@ impl<'de, A: Allocator> PartialDecodeBody<'de, PriceSelector, A> for PartialPric
     sel: &PriceSelector,
     cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -356,7 +356,7 @@ impl<'a, A: Allocator + Clone> PartialDecodeBody<'a, PriceSelector, A> for Parti
       exponent: None,
       __meta: Meta::new(),
     };
-    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
+    swan_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -374,7 +374,7 @@ impl<'a, A: Allocator + Clone> PartialDecodeBody<'a, PriceSelector, A> for Parti
   }
 }
 
-brina_proto::sheer_codec! {
+swan_proto::sheer_codec! {
   message [] Price;
   shape [] for [A: Allocator + Clone] in A: 'a
     Price = PartialPrice, PriceRef<'a>, PartialPriceRef<'a>;
@@ -392,22 +392,22 @@ impl Price {
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::sheer::decode`].
+  /// Those of [`swan_proto::sheer::decode`].
   pub fn decode(input: &[u8], context: &Context) -> Result<Self, DecodeError> {
-    brina_proto::sheer::decode(input, context)
+    swan_proto::sheer::decode(input, context)
   }
 
   /// Reads a [`Price`] from `input`, under `alloc`.
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::sheer::decode_in`].
+  /// Those of [`swan_proto::sheer::decode_in`].
   pub fn decode_in<A: Allocator>(
     input: &[u8],
     context: &Context,
     alloc: A,
   ) -> Result<Self, DecodeError> {
-    brina_proto::sheer::decode_in(input, context, alloc)
+    swan_proto::sheer::decode_in(input, context, alloc)
   }
 }
 

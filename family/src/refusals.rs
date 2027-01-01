@@ -4,15 +4,15 @@
 /// An `Option` in an `Option` fills no type parameter. The format has one null.
 ///
 /// ```
-/// use brina_family::page::Page;
-/// use brina_proto::{sheer::Sheer, shape::Shape};
+/// use swan_family::page::Page;
+/// use swan_proto::{sheer::Sheer, shape::Shape};
 /// fn every_shape<T: Shape<Sheer>>() {}
 /// every_shape::<Page<Option<u32>>>();
 /// ```
 ///
 /// ```compile_fail,E0271
-/// use brina_family::page::Page;
-/// use brina_proto::{sheer::Sheer, shape::Shape};
+/// use swan_family::page::Page;
+/// use swan_proto::{sheer::Sheer, shape::Shape};
 /// fn every_shape<T: Shape<Sheer>>() {}
 /// every_shape::<Page<Option<Option<u32>>>>();
 /// ```
@@ -21,15 +21,15 @@ pub enum AnOptionInAnOption {}
 /// A type that no schema has.
 ///
 /// ```
-/// use brina_family::{page::Page, user::User};
-/// use brina_proto::{sheer::Sheer, shape::Shape};
+/// use swan_family::{page::Page, user::User};
+/// use swan_proto::{sheer::Sheer, shape::Shape};
 /// fn every_shape<T: Shape<Sheer>>() {}
 /// every_shape::<Page<User>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_family::page::Page;
-/// use brina_proto::{sheer::Sheer, shape::Shape};
+/// use swan_family::page::Page;
+/// use swan_proto::{sheer::Sheer, shape::Shape};
 /// struct NotInTheSchema;
 /// fn every_shape<T: Shape<Sheer>>() {}
 /// every_shape::<Page<NotInTheSchema>>();
@@ -39,8 +39,8 @@ pub enum ATypeThatIsNotInTheSchema {}
 /// Every shape of a page of borrows. It is written, and not read.
 ///
 /// ```
-/// use brina_family::page::Page;
-/// use brina_proto::{sheer::Sheer, shape::{Encodable, Shape}};
+/// use swan_family::page::Page;
+/// use swan_proto::{sheer::Sheer, shape::{Encodable, Shape}};
 /// fn every_shape<T: Shape<Sheer>>() {}
 /// fn written<T: Encodable<Sheer>>() {}
 /// every_shape::<Page<Option<String>>>();
@@ -48,8 +48,8 @@ pub enum ATypeThatIsNotInTheSchema {}
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_family::page::Page;
-/// use brina_proto::{sheer::Sheer, shape::{Encodable, Shape}};
+/// use swan_family::page::Page;
+/// use swan_proto::{sheer::Sheer, shape::{Encodable, Shape}};
 /// fn every_shape<T: Shape<Sheer>>() {}
 /// every_shape::<Page<&str>>();
 /// ```
@@ -59,14 +59,14 @@ pub enum EveryShapeOfAPageOfBorrows {}
 ///
 /// ```
 /// use std::collections::BTreeSet;
-/// use brina_proto::{sheer::Sheer, shape::Shape};
+/// use swan_proto::{sheer::Sheer, shape::Shape};
 /// fn read(_: <BTreeSet<u32> as Shape<Sheer>>::Ref<'static>) {}
 /// ```
 ///
 /// ```compile_fail,E0271
 /// use std::collections::BTreeSet;
-/// use brina_family::user::User;
-/// use brina_proto::{sheer::Sheer, shape::Shape};
+/// use swan_family::user::User;
+/// use swan_proto::{sheer::Sheer, shape::Shape};
 /// fn read(_: <BTreeSet<User> as Shape<Sheer>>::Ref<'static>) {}
 /// ```
 pub enum ASetOfMessages {}
@@ -74,14 +74,14 @@ pub enum ASetOfMessages {}
 /// A borrowed shape that somebody else makes. Its fields are private.
 ///
 /// ```
-/// use brina_family::user::User;
+/// use swan_family::user::User;
 /// fn renumber(user: User) -> User {
 ///   User { id: 1, ..user }
 /// }
 /// ```
 ///
 /// ```compile_fail,E0451
-/// use brina_family::user::UserRef;
+/// use swan_family::user::UserRef;
 /// fn renumber(user: UserRef<'_>) -> UserRef<'_> {
 ///   UserRef { id: 1, ..user }
 /// }
@@ -92,15 +92,15 @@ pub enum ABorrowedShapeThatSomebodyElseMakes {}
 /// arena.
 ///
 /// ```
-/// use brina_family::bookmark::Bookmark;
-/// use brina_proto::{alloc::Global, sheer::Sheer, shape::Shape};
+/// use swan_family::bookmark::Bookmark;
+/// use swan_proto::{alloc::Global, sheer::Sheer, shape::Shape};
 /// fn shapes<T: Shape<Sheer, A>, A>() {}
 /// shapes::<Bookmark<Global>, Global>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_family::bookmark::Bookmark;
-/// use brina_proto::{alloc::Global, sheer::Sheer, shape::Shape};
+/// use swan_family::bookmark::Bookmark;
+/// use swan_proto::{alloc::Global, sheer::Sheer, shape::Shape};
 /// fn shapes<T: Shape<Sheer, A>, A>() {}
 /// shapes::<Bookmark<&'static Global>, &'static Global>();
 /// ```
@@ -109,8 +109,8 @@ pub enum ABookmarkInAnArena {}
 /// A generic holder of `Bookmark<A>` must carry `where Url: Shape<Sheer, A>` (`needs(Url)`).
 ///
 /// ```
-/// use brina_family::{Url, bookmark::Bookmark};
-/// use brina_proto::{
+/// use swan_family::{Url, bookmark::Bookmark};
+/// use swan_proto::{
 ///   alloc::Allocator,
 ///   error::DecodeError,
 ///   sheer::{Context, Sheer, decode_in},
@@ -126,12 +126,12 @@ pub enum ABookmarkInAnArena {}
 /// {
 ///   decode_in::<Bookmark<A>, _>(input, context, alloc)
 /// }
-/// let _ = read_bookmark::<brina_proto::alloc::Global>;
+/// let _ = read_bookmark::<swan_proto::alloc::Global>;
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_family::bookmark::Bookmark;
-/// use brina_proto::{alloc::Allocator, error::DecodeError, sheer::{Context, decode_in}};
+/// use swan_family::bookmark::Bookmark;
+/// use swan_proto::{alloc::Allocator, error::DecodeError, sheer::{Context, decode_in}};
 /// fn read_bookmark<A: Allocator + Clone>(
 ///   input: &[u8],
 ///   context: &Context,
@@ -146,7 +146,7 @@ pub enum AHolderOfBookmarkWithoutNeeds {}
 /// `decode_in`, and leaves `decode` unavailable.
 ///
 /// ```
-/// use brina_proto::alloc::{Allocator, DefaultIn, Global};
+/// use swan_proto::alloc::{Allocator, DefaultIn, Global};
 /// type Named = &'static Global;
 /// #[allow(dead_code, reason = "decode cannot be called on a non-Default allocator")]
 /// struct Order<A: Allocator = Named>(Vec<u32, A>);
@@ -169,7 +169,7 @@ pub enum AHolderOfBookmarkWithoutNeeds {}
 /// ```
 ///
 /// ```compile_fail,E0599
-/// use brina_proto::alloc::{Allocator, DefaultIn, Global};
+/// use swan_proto::alloc::{Allocator, DefaultIn, Global};
 /// type Named = &'static Global;
 /// #[allow(dead_code, reason = "decode cannot be called on a non-Default allocator")]
 /// struct Order<A: Allocator = Named>(Vec<u32, A>);
@@ -195,8 +195,8 @@ pub enum ANonDefaultAllocatorHasNoDecode {}
 /// `complete()` stands on the default allocator alone; another allocator calls `complete_in`.
 ///
 /// ```
-/// use brina_family::trade::PartialTrade;
-/// use brina_proto::alloc::Global;
+/// use swan_family::trade::PartialTrade;
+/// use swan_proto::alloc::Global;
 /// let _ = PartialTrade::default().complete();
 /// let part: PartialTrade<&'static Global> = PartialTrade {
 ///   id: Some(1),
@@ -210,8 +210,8 @@ pub enum ANonDefaultAllocatorHasNoDecode {}
 /// ```
 ///
 /// ```compile_fail,E0599
-/// use brina_family::trade::PartialTrade;
-/// use brina_proto::alloc::Global;
+/// use swan_family::trade::PartialTrade;
+/// use swan_proto::alloc::Global;
 /// let part: PartialTrade<&'static Global> = PartialTrade {
 ///   id: Some(1),
 ///   fills: Some(Vec::new_in(&Global)),
@@ -228,7 +228,7 @@ pub enum APartialTradeInAnArenaHasNoComplete {}
 /// infers `Global` without ambiguity.
 ///
 /// ```
-/// use brina_family::trade::PartialTrade;
+/// use swan_family::trade::PartialTrade;
 /// fn empty<T: Default>() -> T {
 ///   T::default()
 /// }
@@ -236,8 +236,8 @@ pub enum APartialTradeInAnArenaHasNoComplete {}
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_family::trade::PartialTrade;
-/// use brina_proto::alloc::Global;
+/// use swan_family::trade::PartialTrade;
+/// use swan_proto::alloc::Global;
 /// fn empty<T: Default>() -> T {
 ///   T::default()
 /// }
@@ -248,15 +248,15 @@ pub enum ADefaultTradeInAnArena {}
 /// `vitrina::Presence<T>` stands at a field and cannot fill a generic parameter of `Page<T>`.
 ///
 /// ```
-/// use brina_family::page::Page;
-/// use brina_proto::{sheer::Sheer, shape::Shape};
+/// use swan_family::page::Page;
+/// use swan_proto::{sheer::Sheer, shape::Shape};
 /// fn every_shape<T: Shape<Sheer>>() {}
 /// every_shape::<Page<Option<u32>>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_family::page::Page;
-/// use brina_proto::{sheer::Sheer, shape::Shape};
+/// use swan_family::page::Page;
+/// use swan_proto::{sheer::Sheer, shape::Shape};
 /// fn every_shape<T: Shape<Sheer>>() {}
 /// every_shape::<Page<vitrina::Presence<u32>>>();
 /// ```
@@ -265,8 +265,8 @@ pub enum APageOfPresences {}
 /// A part of a message where a whole message asks for the whole of it. Every loan and pointer goes in.
 ///
 /// ```
-/// use brina_family::{sheet::Sheet, user::{User, UserRef}};
-/// use brina_proto::{sheer::Context, source::each};
+/// use swan_family::{sheet::Sheet, user::{User, UserRef}};
+/// use swan_proto::{sheer::Context, source::each};
 /// fn whole(user: &User, loan: &UserRef<'_>, context: &Context) -> Option<()> {
 ///   Sheet::<User>::encoder(Vec::new(), context)
 ///     .encode_items([loan, loan]).ok()?
@@ -279,44 +279,44 @@ pub enum APageOfPresences {}
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_family::{sheet::Sheet, user::{PartialUser, User}};
-/// let context = brina_proto::sheer::Context::default();
+/// use swan_family::{sheet::Sheet, user::{PartialUser, User}};
+/// let context = swan_proto::sheer::Context::default();
 /// let _ = Sheet::<User>::encoder(Vec::new(), &context).encode_first(PartialUser::default());
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_family::{sheet::Sheet, user::{PartialUserRef, User}};
-/// use brina_proto::{sheer::Context, source::each};
+/// use swan_family::{sheet::Sheet, user::{PartialUserRef, User}};
+/// use swan_proto::{sheer::Context, source::each};
 /// fn feed(part: &PartialUserRef<'_>, context: &Context) {
 ///   let _ = Sheet::<User>::encoder(Vec::new(), context).encode_feed(each([part]));
 /// }
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_family::{sheet::Sheet, user::{PartialUser, User}};
-/// let context = brina_proto::sheer::Context::default();
+/// use swan_family::{sheet::Sheet, user::{PartialUser, User}};
+/// let context = swan_proto::sheer::Context::default();
 /// let _ = Sheet::<User>::encoder(Vec::new(), &context).encode_items(vec![Box::new(PartialUser::default())]);
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_family::trade::{PartialTrade, Trade};
-/// let context = brina_proto::sheer::Context::default();
+/// use swan_family::trade::{PartialTrade, Trade};
+/// let context = swan_proto::sheer::Context::default();
 /// let _ = Trade::encoder(Vec::new(), &context).encode_next(Some(PartialTrade::default()));
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_family::{sheet::Sheet, user::{PartialUser, User}};
-/// let context = brina_proto::sheer::Context::default();
+/// use swan_family::{sheet::Sheet, user::{PartialUser, User}};
+/// let context = swan_proto::sheer::Context::default();
 /// let _ = Sheet::<User>::encoder(Vec::new(), &context)
-///   .fetch_first(async { Ok::<_, brina_proto::error::EncodeError>(PartialUser::default()) });
+///   .fetch_first(async { Ok::<_, swan_proto::error::EncodeError>(PartialUser::default()) });
 /// ```
 pub enum APartWhereTheWholeIsAskedFor {}
 
 /// A field is written once, every required one is, and nobody finishes while a load waits.
 ///
 /// ```
-/// use brina_family::user::User;
-/// use brina_proto::{error::EncodeError, sheer::Context};
+/// use swan_family::user::User;
+/// use swan_proto::{error::EncodeError, sheer::Context};
 /// async fn ada(context: &Context) -> Result<Vec<u8>, EncodeError> {
 ///   User::encoder(Vec::new(), context)
 ///     .encode_id(1)?
@@ -328,14 +328,14 @@ pub enum APartWhereTheWholeIsAskedFor {}
 /// ```
 ///
 /// ```compile_fail,E0599
-/// use brina_family::user::User;
-/// let context = brina_proto::sheer::Context::default();
+/// use swan_family::user::User;
+/// let context = swan_proto::sheer::Context::default();
 /// let _ = User::encoder(Vec::new(), &context).encode_id(1).unwrap().encode_id(2);
 /// ```
 ///
 /// ```compile_fail,E0599
-/// use brina_family::user::User;
-/// let context = brina_proto::sheer::Context::default();
+/// use swan_family::user::User;
+/// let context = swan_proto::sheer::Context::default();
 /// let _ = User::encoder(Vec::new(), &context)
 ///   .encode_id(1).unwrap()
 ///   .encode_admin(true).unwrap()
@@ -343,9 +343,9 @@ pub enum APartWhereTheWholeIsAskedFor {}
 /// ```
 ///
 /// ```compile_fail,E0599
-/// use brina_family::user::User;
-/// use brina_proto::error::EncodeError;
-/// let context = brina_proto::sheer::Context::default();
+/// use swan_family::user::User;
+/// use swan_proto::error::EncodeError;
+/// let context = swan_proto::sheer::Context::default();
 /// let _ = User::encoder(Vec::new(), &context)
 ///   .encode_id(1).unwrap()
 ///   .encode_admin(true).unwrap()
@@ -357,12 +357,12 @@ pub enum AFieldTwiceNeverOrStillWaiting {}
 /// A whole loan of a union or interface satisfies `Source`; its partial shapes do not.
 ///
 /// ```
-/// use brina_family::{
+/// use swan_family::{
 ///   closed_media::{ClosedMedia, ClosedMediaRef},
 ///   media::{Media, MediaRef},
 ///   node::{NodeDispatch, NodeDispatchRef},
 /// };
-/// use brina_proto::{sheer::{Sheer, SingleOf}, marker::Wire, source::Source};
+/// use swan_proto::{sheer::{Sheer, SingleOf}, marker::Wire, source::Source};
 /// fn assert_source<M: Wire<Sheer>, V: Source<Sheer, M>>() {}
 /// assert_source::<SingleOf<Media>, MediaRef<'_>>();
 /// assert_source::<SingleOf<ClosedMedia>, ClosedMediaRef<'_>>();
@@ -370,36 +370,36 @@ pub enum AFieldTwiceNeverOrStillWaiting {}
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_family::media::{Media, PartialMedia};
-/// use brina_proto::{sheer::{Sheer, SingleOf}, marker::Wire, source::Source};
+/// use swan_family::media::{Media, PartialMedia};
+/// use swan_proto::{sheer::{Sheer, SingleOf}, marker::Wire, source::Source};
 /// fn assert_source<M: Wire<Sheer>, V: Source<Sheer, M>>() {}
 /// assert_source::<SingleOf<Media>, PartialMedia>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_family::media::{Media, PartialMediaRef};
-/// use brina_proto::{sheer::{Sheer, SingleOf}, marker::Wire, source::Source};
+/// use swan_family::media::{Media, PartialMediaRef};
+/// use swan_proto::{sheer::{Sheer, SingleOf}, marker::Wire, source::Source};
 /// fn assert_source<M: Wire<Sheer>, V: Source<Sheer, M>>() {}
 /// assert_source::<SingleOf<Media>, PartialMediaRef<'_>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_family::closed_media::{ClosedMedia, PartialClosedMediaRef};
-/// use brina_proto::{sheer::{Sheer, SingleOf}, marker::Wire, source::Source};
+/// use swan_family::closed_media::{ClosedMedia, PartialClosedMediaRef};
+/// use swan_proto::{sheer::{Sheer, SingleOf}, marker::Wire, source::Source};
 /// fn assert_source<M: Wire<Sheer>, V: Source<Sheer, M>>() {}
 /// assert_source::<SingleOf<ClosedMedia>, PartialClosedMediaRef<'_>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_family::node::{NodeDispatch, PartialNodeDispatch};
-/// use brina_proto::{sheer::{Sheer, SingleOf}, marker::Wire, source::Source};
+/// use swan_family::node::{NodeDispatch, PartialNodeDispatch};
+/// use swan_proto::{sheer::{Sheer, SingleOf}, marker::Wire, source::Source};
 /// fn assert_source<M: Wire<Sheer>, V: Source<Sheer, M>>() {}
 /// assert_source::<SingleOf<NodeDispatch>, PartialNodeDispatch>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_family::node::{NodeDispatch, PartialNodeDispatchRef};
-/// use brina_proto::{sheer::{Sheer, SingleOf}, marker::Wire, source::Source};
+/// use swan_family::node::{NodeDispatch, PartialNodeDispatchRef};
+/// use swan_proto::{sheer::{Sheer, SingleOf}, marker::Wire, source::Source};
 /// fn assert_source<M: Wire<Sheer>, V: Source<Sheer, M>>() {}
 /// assert_source::<SingleOf<NodeDispatch>, PartialNodeDispatchRef<'_>>();
 /// ```
