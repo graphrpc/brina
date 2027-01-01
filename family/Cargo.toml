@@ -14,6 +14,9 @@ brina-proto = { path = "../brina-proto" }
 packvec.workspace = true
 vitrina.workspace = true
 
+[dev-dependencies]
+brina-derive = { path = "../brina-derive" }
+
 [[bench]]
 name = "counts"
 harness = false
