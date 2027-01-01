@@ -1,20 +1,25 @@
-//! Reads any bytes as the selectors of `User`, `Thread` and `Comment`.
+//! Reads any bytes as the selectors of `User`, `Thread`, `Comment` and `Node`.
 //!
 //! What is taken holds to four things. The report of what is not known is never longer than the input.
-//! Read by the same type, the report is nothing that is known, and its report is itself. Where the
-//! report is none, what is written is the input, byte for byte. Where it is not, what is written is
-//! another selector, which is read with a report of none, and written back as it is.
+//! Read by the same type, the report is nothing that is known, and its report is itself. For a message
+//! selector where the report is none, what is written is the input, byte for byte; for a by-type
+//! interface selector, writing and reading back yields the same selector with no report and identical
+//! bytes. Where the report is not none, what is written differs from the input and reads back cleanly.
 
 #![no_main]
 
-use brina_family::{comment::CommentSelector, thread::ThreadSelector, user::UserSelector};
+use core::fmt::Debug;
+
+use brina_family::{
+  comment::CommentSelector, node_selector::NodeSelector, thread::ThreadSelector, user::UserSelector,
+};
 use brina_proto::brina::{
   Context,
   selector::{self, ReadSelector},
 };
 use libfuzzer_sys::fuzz_target;
 
-fn read<S: ReadSelector>(input: &[u8]) {
+fn read<S: ReadSelector + PartialEq + Debug>(input: &[u8], exact_when_none: bool) {
   let context = Context::default();
   let Ok((sel, unknown)) = selector::decode::<S>(input, &context) else {
     return;
@@ -27,18 +32,24 @@ fn read<S: ReadSelector>(input: &[u8]) {
   assert_eq!(selector::to_vec(&of_the_report).unwrap(), [0]);
   assert_eq!(again.as_bytes(), report);
 
-  if unknown.is_none() {
+  if unknown.is_none() && exact_when_none {
     assert_eq!(written, input);
   } else {
-    assert_ne!(written, input);
+    if !unknown.is_none() {
+      assert_ne!(written, input);
+    }
     let (read, rest) = selector::decode::<S>(&written, &context).unwrap();
     assert!(rest.is_none());
+    if unknown.is_none() {
+      assert_eq!(read, sel);
+    }
     assert_eq!(selector::to_vec(&read).unwrap(), written);
   }
 }
 
 fuzz_target!(|input: &[u8]| {
-  read::<UserSelector>(input);
-  read::<ThreadSelector>(input);
-  read::<CommentSelector>(input);
+  read::<UserSelector>(input, true);
+  read::<ThreadSelector>(input, true);
+  read::<CommentSelector>(input, true);
+  read::<NodeSelector>(input, false);
 });

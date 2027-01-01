@@ -11,6 +11,7 @@
 use std::{hint::black_box, mem::MaybeUninit};
 
 use brina_family::{
+  comment::{Comment, CommentSelector},
   sample::Sample,
   scalars::{Color, PartialScalars, Scalars, ScalarsSelector, Shade},
   thread::{PartialThread, Thread, ThreadSelector},
@@ -18,7 +19,7 @@ use brina_family::{
 };
 use brina_proto::{
   brina::{
-    Body, Brina, Context, Out, Reader, SingleOf, decode, encode,
+    Body, Brina, Context, Out, Projection, Reader, SingleOf, decode, encode,
     encoding::{Fixed64, Fixed128, Fixed256, Varint},
     field::{self, Form, Head, finish_field, read_fields},
     partial_decode, selector,
@@ -326,6 +327,30 @@ fn thread() -> Thread {
   }
 }
 
+fn comment() -> Comment {
+  let leaf = Comment {
+    id: 3,
+    text: "quoted".into(),
+    marks: vec![1, 2],
+    replies: vec![],
+    quoted: None,
+  };
+  let reply = Comment {
+    id: 2,
+    text: "reply".into(),
+    marks: vec![3, 4, 5],
+    replies: vec![leaf.clone()],
+    quoted: Some(Box::new(leaf.clone())),
+  };
+  Comment {
+    id: 1,
+    text: "root".into(),
+    marks: vec![10, 20, 30],
+    replies: vec![reply.clone(), leaf],
+    quoted: Some(Box::new(reply)),
+  }
+}
+
 /// Does `what` `times` times.
 fn times<T>(times: u32, mut what: impl FnMut() -> T) {
   for _ in 0..times {
@@ -333,7 +358,7 @@ fn times<T>(times: u32, mut what: impl FnMut() -> T) {
   }
 }
 
-const CASES: [&str; 15] = [
+const CASES: [&str; 20] = [
   "read-user",
   "read-user-one-match",
   "read-scalars",
@@ -349,6 +374,11 @@ const CASES: [&str; 15] = [
   "write-scalars",
   "write-scalars-plain",
   "write-thread",
+  "write-thread-all",
+  "write-thread-part",
+  "write-comment",
+  "write-comment-all",
+  "write-comment-part",
 ];
 
 fn main() {
@@ -362,11 +392,12 @@ fn main() {
   let n: u32 = args.next().map_or(1, |n| n.parse().expect("a number"));
 
   let context = Context::default();
-  let (user, scalars, thread) = (user(), scalars(), thread());
+  let (user, scalars, thread, comment) = (user(), scalars(), thread(), comment());
   let sample_vec = sample_with_sizes((0..100).collect());
   let user_body = to_vec(&user, &context).expect("written");
   let scalars_body = to_vec(&scalars, &context).expect("written");
   let thread_body = to_vec(&thread, &context).expect("written");
+  let comment_body = to_vec(&comment, &context).expect("written");
   let vec_packed_body = to_vec(&sample_vec, &context).expect("written");
   let vec_streamed_body = to_vec(&StreamedSampleSizes(&sample_vec), &context).expect("written");
   // What the second loop and the second writer do is what the family does.
@@ -379,6 +410,14 @@ fn main() {
   assert_eq!(
     to_vec(&PlainScalars(&scalars), &context),
     Ok(scalars_body.clone())
+  );
+  assert_eq!(
+    to_vec(&Projection::new(&thread, &ThreadSelector::ALL), &context),
+    Ok(thread_body.clone())
+  );
+  assert_eq!(
+    to_vec(&Projection::new(&comment, &CommentSelector::ALL), &context),
+    Ok(comment_body)
   );
   assert_eq!(
     decode::<Sample>(&vec_packed_body, &context),
@@ -397,7 +436,11 @@ fn main() {
   let thread_part: ThreadSelector = selector::decode(&[0x89, 0x01, 0x03, 0x02, 0x08], &context)
     .expect("a selector")
     .0;
-  let mut memory = [MaybeUninit::uninit(); 1024];
+  // Of a comment: `id`, `text`, of each reply `id` and `text`, and of `quoted` the `id`.
+  let comment_part: CommentSelector = selector::decode(&[0x6d, 0x0c, 0x06, 0x02], &context)
+    .expect("a selector")
+    .0;
+  let mut memory = [MaybeUninit::uninit(); 2048];
 
   match case.as_str() {
     "read-user" => times(n, || decode::<User>(black_box(&user_body), &context)),
@@ -434,6 +477,41 @@ fn main() {
     }),
     "write-thread" => times(n, || {
       encode(black_box(&thread), &mut memory, &context).map(|bytes| bytes.len())
+    }),
+    "write-thread-all" => times(n, || {
+      encode(
+        &Projection::new(black_box(&thread), &ThreadSelector::ALL),
+        &mut memory,
+        &context,
+      )
+      .map(|bytes| bytes.len())
+    }),
+    "write-thread-part" => times(n, || {
+      encode(
+        &Projection::new(black_box(&thread), &thread_part),
+        &mut memory,
+        &context,
+      )
+      .map(|bytes| bytes.len())
+    }),
+    "write-comment" => times(n, || {
+      encode(black_box(&comment), &mut memory, &context).map(|bytes| bytes.len())
+    }),
+    "write-comment-all" => times(n, || {
+      encode(
+        &Projection::new(black_box(&comment), &CommentSelector::ALL),
+        &mut memory,
+        &context,
+      )
+      .map(|bytes| bytes.len())
+    }),
+    "write-comment-part" => times(n, || {
+      encode(
+        &Projection::new(black_box(&comment), &comment_part),
+        &mut memory,
+        &context,
+      )
+      .map(|bytes| bytes.len())
     }),
     other => panic!("no case {other}"),
   }
