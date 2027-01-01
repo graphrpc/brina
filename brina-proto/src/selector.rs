@@ -17,7 +17,7 @@ use std::boxed::Box;
 use crate::alloc::boxed;
 use crate::{
   alloc::{AllocError, Allocator, Global},
-  error::DecodeError,
+  error::{DecodeError, DecodeErrorKind, MergeError},
   limits::Budget,
 };
 
@@ -49,13 +49,6 @@ pub trait Selector: Clone + Eq + Hash + Debug {
   /// Whether nothing is wanted. The selector of a leaf cannot say so.
   fn is_none(&self) -> bool;
 
-  /// Adds what `other` wants. Its parts move, and nothing is allocated.
-  ///
-  /// In a generated selector, merging parts never yields [`ALL`](Self::ALL); a hand-written
-  /// selector whose `merge` can yield everything keeps it stored as a part unless its holder widens
-  /// it.
-  fn merge(&mut self, other: Self);
-
   /// Wants what it left out of this version of the type, and lets go of what it wanted.
   ///
   /// The law: of each leaf of this version, exactly one of a selection and its flip wants it, and no
@@ -69,6 +62,56 @@ pub trait Selector: Clone + Eq + Hash + Debug {
   /// Whether everything this selector wants is also wanted by `wider`. Walks both, and allocates
   /// nothing.
   fn is_subset_of(&self, wider: &Self) -> bool;
+}
+
+/// Adds another selection, taking memory from the caller's budget where it is needed.
+pub trait Merge<A = Global>: Selector {
+  /// Adds what `other` wants. Its parts move; a part needed in two places is copied.
+  ///
+  /// On refusal, `self` is still a selector that contains its original selection and lies within
+  /// what the merge would have given. `other` has been consumed.
+  ///
+  /// The depth is that of the selectors that are given, so `budget`'s depth limit is not checked
+  /// again here.
+  ///
+  /// # Errors
+  ///
+  /// [`MemoryLimit`](MergeError::MemoryLimit) when the budget is exhausted, and
+  /// [`OutOfMemory`](MergeError::OutOfMemory) when its allocator refuses a request.
+  fn merge(&mut self, other: Self, budget: &mut Budget<A>) -> Result<(), MergeError>;
+}
+
+/// Adds a borrowed selection without copying parts already held by the destination.
+#[doc(hidden)]
+pub trait MergeRef<A = Global>: Selector {
+  /// Adds `other`, copying only parts that the destination also needs to hold.
+  fn merge_ref(&mut self, other: &Self, budget: &mut Budget<A>) -> Result<(), MergeError>;
+}
+
+/// Copies a selector into the allocator held by a budget.
+pub trait TryCloneIn<B = Global>: Selector {
+  /// The same selection with its allocator-bound storage rebound to `B`.
+  type Output: Selector;
+
+  /// Copies this selection, charging before each allocation. The depth is that of the selector
+  /// that is given, so `budget`'s depth limit is not checked again here.
+  ///
+  /// # Errors
+  ///
+  /// [`MemoryLimit`](MergeError::MemoryLimit) or [`OutOfMemory`](MergeError::OutOfMemory).
+  fn try_clone_in(&self, budget: &mut Budget<B>) -> Result<Self::Output, MergeError> {
+    let mut output = Self::Output::ALL;
+    self.try_clone_into(&mut output, budget)?;
+    Ok(output)
+  }
+
+  /// Fills an `ALL` destination in place. It remains a valid selector on refusal.
+  #[doc(hidden)]
+  fn try_clone_into(
+    &self,
+    output: &mut Self::Output,
+    budget: &mut Budget<B>,
+  ) -> Result<(), MergeError>;
 }
 
 mod sealed {
@@ -194,14 +237,33 @@ impl Selector for () {
   }
 
   #[inline]
-  fn merge(&mut self, _: Self) {}
-
-  #[inline]
   fn flip(&mut self) {}
 
   #[inline]
   fn is_subset_of(&self, _: &Self) -> bool {
     true
+  }
+}
+
+impl<A> Merge<A> for () {
+  #[inline]
+  fn merge(&mut self, _: Self, _: &mut Budget<A>) -> Result<(), MergeError> {
+    Ok(())
+  }
+}
+
+impl<A> MergeRef<A> for () {
+  #[inline]
+  fn merge_ref(&mut self, _: &Self, _: &mut Budget<A>) -> Result<(), MergeError> {
+    Ok(())
+  }
+}
+
+impl<B> TryCloneIn<B> for () {
+  type Output = ();
+  #[inline]
+  fn try_clone_into(&self, _: &mut (), _: &mut Budget<B>) -> Result<(), MergeError> {
+    Ok(())
   }
 }
 
@@ -411,26 +473,96 @@ impl<'s, S: Selector> Want<'s, S> {
 }
 
 /// Adds what `theirs` wants of a field to what `mine` holds of it. `wanted` and `their_bit` are
-/// the field's bits. Moves `theirs` instead of cloning, so nothing is allocated.
+/// the field's bits. Moves `theirs` and normalizes a child that becomes everything.
 #[doc(hidden)]
-pub fn merge_field<S: Selector, H: Held<S>>(
+pub fn merge_field<S: Merge<A>, H: Held<S>, A>(
   wanted: bool,
   mine: &mut H,
   their_bit: bool,
   theirs: H,
-) {
+  budget: &mut Budget<A>,
+) -> Result<(), MergeError> {
   if !their_bit {
-    return;
+    return Ok(());
   }
   if !wanted {
     *mine = theirs;
-    return;
+    return Ok(());
   }
   match (mine.part_mut(), theirs.into_part()) {
-    (None, _) => {}
-    (Some(_), None) => *mine = H::WHOLE,
-    (Some(mine), Some(theirs)) => mine.merge(theirs),
+    (None, _) => Ok(()),
+    (Some(_), None) => {
+      *mine = H::WHOLE;
+      Ok(())
+    }
+    (Some(part), Some(theirs)) => {
+      let result = part.merge(theirs, budget);
+      if part.is_all() {
+        *mine = H::WHOLE;
+      }
+      result
+    }
   }
+}
+
+/// Copies a held part in its destination storage, installing it only after the copy succeeds.
+#[doc(hidden)]
+pub fn clone_field<S, H, D, B>(
+  source: &H,
+  dest: &mut D,
+  budget: &mut Budget<B>,
+) -> Result<(), MergeError>
+where
+  S: TryCloneIn<B>,
+  H: Held<S>,
+  D: Hold<S::Output, B>,
+{
+  let Some(part) = source.part() else {
+    *dest = D::WHOLE;
+    return Ok(());
+  };
+  let mut held = D::WHOLE;
+  let output = held
+    .hold_all(0, budget)
+    .map_err(|error| match error.kind() {
+      DecodeErrorKind::MemoryLimit => MergeError::MemoryLimit,
+      DecodeErrorKind::OutOfMemory => MergeError::OutOfMemory,
+      _ => unreachable!("a selector holder only refuses memory"),
+    })?;
+  part.try_clone_into(output, budget)?;
+  *dest = held;
+  Ok(())
+}
+
+/// Adds a borrowed field, copying only a part absent from the destination.
+#[doc(hidden)]
+pub fn merge_ref_field<S, H, A>(
+  wanted: bool,
+  mine: &mut H,
+  their_bit: bool,
+  theirs: &H,
+  budget: &mut Budget<A>,
+) -> Result<(), MergeError>
+where
+  S: MergeRef<A> + TryCloneIn<A, Output = S>,
+  H: Hold<S, A>,
+{
+  if !their_bit || (wanted && mine.part().is_none()) {
+    return Ok(());
+  }
+  let Some(other) = theirs.part() else {
+    *mine = H::WHOLE;
+    return Ok(());
+  };
+  if !wanted {
+    return clone_field::<S, _, _, A>(theirs, mine, budget);
+  }
+  let part = mine.part_mut().expect("a wanted part");
+  let result = part.merge_ref(other, budget);
+  if part.is_all() {
+    *mine = H::WHOLE;
+  }
+  result
 }
 
 /// Whether what `mine` wants of a field is also wanted by `wider`.

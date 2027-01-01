@@ -31,6 +31,8 @@ use crate::{
   window::Tail,
 };
 
+#[doc(hidden)]
+pub mod by_type;
 #[cfg(test)]
 mod tests;
 
@@ -129,6 +131,10 @@ mod sealed {
 /// when reading a field whose held storage fixes its allocator.
 #[doc(hidden)]
 pub trait SameAlloc<T: Allocator + Clone>: sealed::Sealed<T> + Allocator + Clone {
+  /// Borrows the same budget under its equal allocator type.
+  #[doc(hidden)]
+  fn budget(budget: &mut crate::limits::Budget<Self>) -> &mut crate::limits::Budget<T>;
+
   /// Reads a field's selector into `held` using `T`'s [`ReadSelector`] implementation.
   ///
   /// # Errors
@@ -146,6 +152,11 @@ pub trait SameAlloc<T: Allocator + Clone>: sealed::Sealed<T> + Allocator + Clone
 }
 
 impl<A: Allocator + Clone> SameAlloc<A> for A {
+  #[inline]
+  fn budget(budget: &mut crate::limits::Budget<Self>) -> &mut crate::limits::Budget<Self> {
+    budget
+  }
+
   #[inline]
   fn read_held<S, H>(
     held: &mut H,
@@ -275,7 +286,9 @@ impl<A: Allocator> UnknownPart<A> {
     }
   }
 
-  /// Whether everything is known. Then what was read is written back as it came.
+  /// Whether everything is known. Then what was read keeps its meaning and is written back in its
+  /// shortest form: byte for byte for a message without an interface inside, while an interface
+  /// drops rows that repeat its common fields.
   #[inline]
   pub const fn is_none(&self) -> bool {
     self.bytes.is_empty()
@@ -361,7 +374,9 @@ impl<A: Allocator> UnknownPart<A> {
     }
   }
 
-  /// Whether everything is known. Then what was read is written back as it came.
+  /// Whether everything is known. Then what was read keeps its meaning and is written back in its
+  /// shortest form: byte for byte for a message without an interface inside, while an interface
+  /// drops rows that repeat its common fields.
   #[inline]
   pub const fn is_none(&self) -> bool {
     !self.any
@@ -447,10 +462,12 @@ pub fn to_vec<S: WireSelector>(sel: &S) -> Result<Vec<u8>, EncodeError> {
 /// The selector as this program knows it, and what it does not know of it, over the default
 /// allocator.
 ///
-/// Where everything is known, the selector is written back as it came, byte for byte. Otherwise it is
-/// written as less: a field that is known, with nothing known inside it, has no bytes. Then keep
-/// `input`, and take that as a key, and send that on, and not what [`append`] makes of the selector. In
-/// memory the value itself is a key, because it tells the two apart.
+/// Where everything is known, the selector keeps its meaning and is written back in its shortest
+/// form: byte for byte for a message without an interface inside, while an interface drops rows
+/// that repeat its common fields. Otherwise it is written as less: a field that is known, with
+/// nothing known inside it, has no bytes. Then keep `input`, and take that as a key, and send that
+/// on, and not what [`append`] makes of the selector. In memory the value itself is a key, because
+/// it tells the two apart.
 ///
 /// # Errors
 ///
@@ -814,12 +831,10 @@ pub fn read_message<const BYTES: usize, S: ReadFields<BYTES, A>, A: Allocator + 
   unknown: &mut UnknownPart<A>,
   cx: &mut DecodeCx<'_, Brina, A>,
 ) -> Result<(), DecodeError> {
+  sel.clear();
   let at = r.offset();
   let named = match head(r)? {
-    Head::Nothing => {
-      sel.clear();
-      return Ok(());
-    }
+    Head::Nothing => return Ok(()),
     Head::Everything => {
       want_all(sel);
       return Ok(());
@@ -829,7 +844,6 @@ pub fn read_message<const BYTES: usize, S: ReadFields<BYTES, A>, A: Allocator + 
     Head::Fields(named) => named,
   };
 
-  sel.clear();
   let start = unknown.len();
   // The fields that are known, and in which something is not.
   let mut partly = Places::<BYTES>::NONE;

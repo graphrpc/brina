@@ -138,7 +138,16 @@ macro_rules! message_selector {
     }
   ) => {
     #[doc = ::core::concat!("A field that a [`", ::core::stringify!($name), "`] can name, by its place.")]
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    #[derive(
+      ::core::fmt::Debug,
+      ::core::clone::Clone,
+      ::core::marker::Copy,
+      ::core::cmp::PartialEq,
+      ::core::cmp::Eq,
+      ::core::cmp::PartialOrd,
+      ::core::cmp::Ord,
+      ::core::hash::Hash,
+    )]
     $vis enum $index {
       $(
         #[doc = ::core::concat!("The field `", ::core::stringify!($field), "`.")]
@@ -519,6 +528,12 @@ macro_rules! message_selector {
       }
     }
 
+    $crate::message_selector! {
+      @ops_no_alloc $held $name [$($s),*] {
+        $($field: $part = $place),*
+      }
+    }
+
     #[allow(dead_code)]
     impl<$($s: $crate::selector::Selector),*> $name<$($s),*> {
       /// Everything, what a later version of the message adds included.
@@ -655,6 +670,12 @@ macro_rules! message_selector {
         $a: $crate::alloc::Allocator + ::core::clone::Clone
       ] $bytes {
         $($field $want: $part = $place),*
+      }
+    }
+
+    $crate::message_selector! {
+      @ops_with_alloc $name [$($s),*; $a] {
+        $($field: $part = $place),*
       }
     }
 
@@ -837,23 +858,6 @@ macro_rules! message_selector {
         self.__places.is_none()
       }
 
-      fn merge(&mut self, other: Self) {
-        if self.__places.is_all() {
-          return;
-        }
-        if other.__places.is_all() {
-          *self = <Self as $crate::selector::Selector>::ALL;
-          return;
-        }
-        $($crate::selector::merge_field::<$part, _>(
-          self.__places.has($place),
-          &mut self.$field,
-          other.__places.has($place),
-          other.$field,
-        );)*
-        self.__places = self.__places.or(other.__places);
-      }
-
       fn flip(&mut self) {
         if self.__places.is_all() {
           *self = Self::none();
@@ -885,6 +889,250 @@ macro_rules! message_selector {
         let mut fields = f.debug_set();
         $($crate::selector::show_field(&mut fields, ::core::stringify!($field), self.$want());)*
         fields.finish()
+      }
+    }
+  };
+  (
+    @ops_no_alloc inside $name:ident [] { $($field:ident: $part:ty = $place:literal),* }
+  ) => {
+    $crate::message_selector! { @merge_impl
+      [__Budget: $crate::alloc::Allocator + ::core::clone::Clone] [$name] [__Budget]
+      { $($field: $part = $place),* }
+    }
+    $crate::message_selector! { @clone_impl
+      [__Budget: $crate::alloc::Allocator + ::core::clone::Clone] [$name] [$name] [__Budget]
+      { $($field: $part = $place),* }
+    }
+    $crate::message_selector! { @merge_ref_impl
+      [__Budget: $crate::alloc::Allocator + ::core::clone::Clone] [$name] [__Budget]
+      { $($field: $part = $place),* }
+    }
+  };
+  (
+    @ops_no_alloc behind $name:ident [] { $($field:ident: $part:ty = $place:literal),* }
+  ) => {
+    impl<__Budget: $crate::alloc::Allocator + ::core::clone::Clone> $crate::selector::Merge<__Budget> for $name
+    where
+      $(
+        <$part as $crate::selector::Selector>::Held<$crate::alloc::Global>:
+          $crate::selector::Hold<$part, __Budget>,
+        __Budget: $crate::brina::selector::SameAlloc<
+          <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
+            as $crate::selector::ReadAlloc>::Target<__Budget>,
+        >,
+      )*
+    {
+      fn merge(&mut self, other: Self, budget: &mut $crate::limits::Budget<__Budget>)
+        -> ::core::result::Result<(), $crate::error::MergeError>
+      {
+        let _ = &budget;
+        if self.__places.is_all() { return ::core::result::Result::Ok(()); }
+        if other.__places.is_all() {
+          *self = <Self as $crate::selector::Selector>::ALL;
+          return ::core::result::Result::Ok(());
+        }
+        $(
+          let wanted = other.__places.has($place);
+          let field_budget = <__Budget as $crate::brina::selector::SameAlloc<
+            <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
+              as $crate::selector::ReadAlloc>::Target<__Budget>,
+          >>::budget(budget);
+          $crate::selector::merge_field::<$part, _,
+            <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
+              as $crate::selector::ReadAlloc>::Target<__Budget>,
+          >(
+            self.__places.has($place), &mut self.$field, wanted, other.$field, field_budget,
+          )?;
+          if wanted { self.__places = self.__places.with($place); }
+        )*
+        self.__places = self.__places.or(other.__places);
+        ::core::result::Result::Ok(())
+      }
+    }
+
+    impl<__Budget: $crate::alloc::Allocator + ::core::clone::Clone> $crate::selector::TryCloneIn<__Budget> for $name
+    where
+      $(
+        <$part as $crate::selector::Selector>::Held<$crate::alloc::Global>:
+          $crate::selector::Hold<$part, __Budget>,
+        __Budget: $crate::brina::selector::SameAlloc<
+          <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
+            as $crate::selector::ReadAlloc>::Target<__Budget>,
+        >,
+      )*
+    {
+      type Output = Self;
+      fn try_clone_into(&self, output: &mut Self, budget: &mut $crate::limits::Budget<__Budget>)
+        -> ::core::result::Result<(), $crate::error::MergeError>
+      {
+        let _ = &budget;
+        *output = <Self as $crate::selector::Selector>::ALL;
+        if self.__places.is_all() { return ::core::result::Result::Ok(()); }
+        output.__places = $crate::selector::Places::NONE;
+        $(
+          if self.__places.has($place) {
+            let field_budget = <__Budget as $crate::brina::selector::SameAlloc<
+              <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
+                as $crate::selector::ReadAlloc>::Target<__Budget>,
+            >>::budget(budget);
+            $crate::selector::clone_field::<$part, _, _,
+              <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
+                as $crate::selector::ReadAlloc>::Target<__Budget>,
+            >(&self.$field, &mut output.$field, field_budget)?;
+            output.__places = output.__places.with($place);
+          }
+        )*
+        output.__places = self.__places;
+        ::core::result::Result::Ok(())
+      }
+    }
+
+    impl<__Budget: $crate::alloc::Allocator + ::core::clone::Clone> $crate::selector::MergeRef<__Budget> for $name
+    where
+      $(
+        <$part as $crate::selector::Selector>::Held<$crate::alloc::Global>:
+          $crate::selector::Hold<$part, __Budget>,
+        __Budget: $crate::brina::selector::SameAlloc<
+          <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
+            as $crate::selector::ReadAlloc>::Target<__Budget>,
+        >,
+      )*
+    {
+      fn merge_ref(&mut self, other: &Self, budget: &mut $crate::limits::Budget<__Budget>)
+        -> ::core::result::Result<(), $crate::error::MergeError>
+      {
+        let _ = &budget;
+        if self.__places.is_all() { return ::core::result::Result::Ok(()); }
+        if other.__places.is_all() {
+          *self = <Self as $crate::selector::Selector>::ALL;
+          return ::core::result::Result::Ok(());
+        }
+        $(
+          let wanted = other.__places.has($place);
+          let field_budget = <__Budget as $crate::brina::selector::SameAlloc<
+            <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
+              as $crate::selector::ReadAlloc>::Target<__Budget>,
+          >>::budget(budget);
+          $crate::selector::merge_ref_field::<$part, _,
+            <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
+              as $crate::selector::ReadAlloc>::Target<__Budget>,
+          >(self.__places.has($place), &mut self.$field, wanted, &other.$field, field_budget)?;
+          if wanted { self.__places = self.__places.with($place); }
+        )*
+        self.__places = self.__places.or(other.__places);
+        ::core::result::Result::Ok(())
+      }
+    }
+  };
+  (
+    @ops_no_alloc behind $name:ident [$($s:ident),+] { $($field:ident: $part:ty = $place:literal),* }
+  ) => {
+    $crate::message_selector! { @merge_impl
+      [$($s: $crate::selector::Merge<$crate::alloc::Global>),*] [$name<$($s),*>] [$crate::alloc::Global]
+      { $($field: $part = $place),* }
+    }
+    $crate::message_selector! { @clone_impl
+      [$($s: $crate::selector::TryCloneIn<$crate::alloc::Global>),*]
+      [$name<$($s),*>] [$name<$(<$s as $crate::selector::TryCloneIn<$crate::alloc::Global>>::Output),*>]
+      [$crate::alloc::Global] { $($field: $part = $place),* }
+    }
+    $crate::message_selector! { @merge_ref_impl
+      [$($s: $crate::selector::MergeRef<$crate::alloc::Global> + $crate::selector::TryCloneIn<$crate::alloc::Global, Output = $s>),*]
+      [$name<$($s),*>] [$crate::alloc::Global] { $($field: $part = $place),* }
+    }
+  };
+  (
+    @ops_with_alloc $name:ident [$($s:ident),*; $a:ident] { $($field:ident: $part:ty = $place:literal),* }
+  ) => {
+    $crate::message_selector! { @merge_impl
+      [$($s: $crate::selector::Merge<$a>,)* $a: $crate::alloc::Allocator + ::core::clone::Clone]
+      [$name<$($s,)* $a>] [$a] { $($field: $part = $place),* }
+    }
+    $crate::message_selector! { @clone_impl
+      [$($s: $crate::selector::TryCloneIn<__Budget>,)* $a: $crate::alloc::Allocator + ::core::clone::Clone, __Budget: $crate::alloc::Allocator + ::core::clone::Clone]
+      [$name<$($s,)* $a>] [$name<$(<$s as $crate::selector::TryCloneIn<__Budget>>::Output,)* __Budget>]
+      [__Budget] { $($field: $part = $place),* }
+    }
+    $crate::message_selector! { @merge_ref_impl
+      [$($s: $crate::selector::MergeRef<$a> + $crate::selector::TryCloneIn<$a, Output = $s>,)* $a: $crate::alloc::Allocator + ::core::clone::Clone]
+      [$name<$($s,)* $a>] [$a] { $($field: $part = $place),* }
+    }
+  };
+  (
+    @merge_impl [$($generics:tt)*] [$source:ty] [$alloc:ty] { $($field:ident: $part:ty = $place:literal),* }
+  ) => {
+    impl<$($generics)*> $crate::selector::Merge<$alloc> for $source {
+      fn merge(
+        &mut self,
+        other: Self,
+        budget: &mut $crate::limits::Budget<$alloc>,
+      ) -> ::core::result::Result<(), $crate::error::MergeError> {
+        let _ = &budget;
+        if self.__places.is_all() { return ::core::result::Result::Ok(()); }
+        if other.__places.is_all() {
+          *self = <Self as $crate::selector::Selector>::ALL;
+          return ::core::result::Result::Ok(());
+        }
+        $(
+          let wanted = other.__places.has($place);
+          $crate::selector::merge_field::<$part, _, $alloc>(
+            self.__places.has($place), &mut self.$field, wanted, other.$field, budget,
+          )?;
+          if wanted { self.__places = self.__places.with($place); }
+        )*
+        self.__places = self.__places.or(other.__places);
+        ::core::result::Result::Ok(())
+      }
+    }
+  };
+  (
+    @clone_impl [$($generics:tt)*] [$source:ty] [$dest:ty] [$alloc:ty] { $($field:ident: $part:ty = $place:literal),* }
+  ) => {
+    impl<$($generics)*> $crate::selector::TryCloneIn<$alloc> for $source {
+      type Output = $dest;
+
+      fn try_clone_into(
+        &self,
+        output: &mut Self::Output,
+        budget: &mut $crate::limits::Budget<$alloc>,
+      ) -> ::core::result::Result<(), $crate::error::MergeError> {
+        let _ = &budget;
+        *output = <Self::Output as $crate::selector::Selector>::ALL;
+        if self.__places.is_all() { return ::core::result::Result::Ok(()); }
+        output.__places = $crate::selector::Places::NONE;
+        $(
+          if self.__places.has($place) {
+            $crate::selector::clone_field::<$part, _, _, $alloc>(&self.$field, &mut output.$field, budget)?;
+            output.__places = output.__places.with($place);
+          }
+        )*
+        output.__places = self.__places;
+        ::core::result::Result::Ok(())
+      }
+    }
+  };
+  (
+    @merge_ref_impl [$($generics:tt)*] [$source:ty] [$alloc:ty] { $($field:ident: $part:ty = $place:literal),* }
+  ) => {
+    impl<$($generics)*> $crate::selector::MergeRef<$alloc> for $source {
+      fn merge_ref(&mut self, other: &Self, budget: &mut $crate::limits::Budget<$alloc>)
+        -> ::core::result::Result<(), $crate::error::MergeError>
+      {
+        let _ = &budget;
+        if self.__places.is_all() { return ::core::result::Result::Ok(()); }
+        if other.__places.is_all() {
+          *self = <Self as $crate::selector::Selector>::ALL;
+          return ::core::result::Result::Ok(());
+        }
+        $(
+          let wanted = other.__places.has($place);
+          $crate::selector::merge_ref_field::<$part, _, $alloc>(
+            self.__places.has($place), &mut self.$field, wanted, &other.$field, budget,
+          )?;
+          if wanted { self.__places = self.__places.with($place); }
+        )*
+        self.__places = self.__places.or(other.__places);
+        ::core::result::Result::Ok(())
       }
     }
   };
