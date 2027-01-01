@@ -1933,20 +1933,21 @@ pub enum ABytesThatCannotGrowInPlace {}
 ))]
 pub enum ATriompheSliceThatCannotGrowInPlace {}
 
-/// `GrowInPlace` is sealed, so an external type cannot implement it.
+/// `GrowInPlace` is sealed to crate-verified containers whose `Grow::close` and `Grow::resume` are
+/// the identity; external types cannot implement it even when `Grow::Growing = Self`.
 ///
 /// ```
-/// use brina_proto::{codec::GrowInPlace, brina::Brina, numbers::Numbers};
+/// use brina_proto::{brina::Brina, codec::GrowInPlace, numbers::Numbers};
 /// fn in_place<'a, C: GrowInPlace<'a, Brina, u32>>() {}
 /// in_place::<Numbers<'_, u32>>();
 /// ```
 ///
 /// ```compile_fail,E0277
 /// use brina_proto::{
+///   brina::{Brina, Record},
 ///   codec::{Grow, GrowInPlace},
 ///   context::DecodeCx,
 ///   error::DecodeError,
-///   brina::{Brina, Record},
 /// };
 /// struct Mine;
 /// impl<'a> Grow<'a, Brina, u32> for Mine {
@@ -1969,4 +1970,34 @@ pub enum ATriompheSliceThatCannotGrowInPlace {}
 /// }
 /// impl<'a> GrowInPlace<'a, Brina, u32> for Mine {}
 /// ```
-pub enum AGrowInPlaceOfAUsersOwn {}
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   brina::{Brina, Record},
+///   codec::{Grow, GrowInPlace},
+///   context::DecodeCx,
+///   error::DecodeError,
+/// };
+/// struct Buffered;
+/// struct Staging;
+/// impl<'a> Grow<'a, Brina, u32> for Buffered {
+///   type Growing = Staging;
+///   fn begin(_: u32, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Brina>) -> Result<Staging, DecodeError> {
+///     Ok(Staging)
+///   }
+///   fn resume(self, _: usize, _: &mut DecodeCx<'_, Brina>) -> Result<Staging, DecodeError> {
+///     Ok(Staging)
+///   }
+///   fn grow(_: &mut Staging, _: u32, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Brina>) -> Result<(), DecodeError> {
+///     Ok(())
+///   }
+///   fn join(_: &mut Staging, _: Self, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Brina>) -> Result<(), DecodeError> {
+///     Ok(())
+///   }
+///   fn close(_: Staging, _: usize, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+///     Ok(Self)
+///   }
+/// }
+/// impl<'a> GrowInPlace<'a, Brina, u32> for Buffered {}
+/// ```
+pub enum AGrowInPlaceIsSealed {}

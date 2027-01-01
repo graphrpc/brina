@@ -157,6 +157,8 @@ mod owned {
   }
 
   impl<'de, F: Flavor, M: Wire<F>, T: Decode<'de, F, M> + Clone> Decode<'de, F, M> for Arc<T> {
+    const SINGLE_BODY: bool = <T as Decode<'de, F, M>>::SINGLE_BODY;
+
     fn null(at: usize, cx: &mut DecodeCx<'_, F>) -> Result<Option<Self>, DecodeError> {
       let Some(null) = T::null(at, cx)? else {
         return Ok(None);
@@ -185,6 +187,8 @@ mod owned {
     M: Wire<F>,
     T: PartialDecode<'de, F, M> + Clone,
   {
+    const SINGLE_BODY: bool = <T as PartialDecode<'de, F, M>>::SINGLE_BODY;
+
     fn null(at: usize, cx: &mut DecodeCx<'_, F>) -> Result<Option<Self>, DecodeError> {
       let Some(null) = T::null(at, cx)? else {
         return Ok(None);

@@ -5,7 +5,7 @@ use std::{
 
 use crate::{
   alloc::{Allocator, Global},
-  codec::{Decode, EachEntry, Grow, GrowInPlace, Pairs, PartialDecode, PutEntry, sealed::Sealed},
+  codec::{Decode, EachEntry, Grow, GrowInPlace, Pairs, PartialDecode, PutEntry},
   context::{DecodeCx, Flags},
   error::{CompleteError, DecodeError, DecodeErrorKind, KeepError},
   flavor::Flavor,
@@ -463,7 +463,7 @@ impl<'a, F: Flavor, K: Ord, V> Grow<'a, F, (K, V)> for BTreeMap<K, V> {
   }
 }
 
-impl<K, V> Sealed for BTreeMap<K, V> {}
+impl<K, V> crate::codec::sealed::Sealed for BTreeMap<K, V> {}
 impl<F: Flavor, K: Ord, V> GrowInPlace<'_, F, (K, V)> for BTreeMap<K, V> {}
 
 /// Obeys [`Flags::ERR_ON_DUPLICATED_MAP_KEYS`]: when set, a repeat is refused with

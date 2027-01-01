@@ -286,6 +286,14 @@ impl<A> Budget<A> {
     Ok(())
   }
 
+  pub(crate) const fn depth_snapshot(&self) -> u32 {
+    self.depth
+  }
+
+  pub(crate) fn restore_depth(&mut self, depth: u32) {
+    self.depth = depth;
+  }
+
   /// Gives the levels of one `T` back.
   #[inline]
   pub(crate) fn leave<T>(&mut self) {

@@ -74,6 +74,10 @@ pub trait PartialEncode<F: Flavor, M: Wire<F>>: Encode<F, M> {
   note = "here its memory would come from `{A}`. A type is read under the allocator that its own lists and boxes have, so whatever holds it needs the same one. A `String` and a tree of std are read under `Global` alone, and a `packvec::Utf8Bytes<A>` is a text under any"
 )]
 pub trait Decode<'de, F: Flavor, M: Wire<F>, A = Global>: Sized {
+  /// Whether two bodies cannot be combined into this value.
+  #[doc(hidden)]
+  const SINGLE_BODY: bool = false;
+
   /// What a null becomes: an element whose slot begins at `at`, a field that did not come of the
   /// message that begins there, or an omitted value of a streamed map entry where `at` is the end
   /// of the entry. `None` for every type that has no null.
@@ -128,6 +132,10 @@ pub trait Decode<'de, F: Flavor, M: Wire<F>, A = Global>: Sized {
 ///
 /// After an error the reader means nothing any more.
 pub trait PartialDecode<'de, F: Flavor, M: Wire<F>, A = Global>: Sized {
+  /// Whether two bodies cannot be combined into this value.
+  #[doc(hidden)]
+  const SINGLE_BODY: bool = false;
+
   /// What a null becomes: an element whose slot begins at `at`, a field that did not come of the
   /// message that begins there, or an omitted value of a streamed map entry where `at` is the end
   /// of the entry. `None` for every type that has no null.
@@ -468,21 +476,23 @@ pub trait Grow<'a, F: Flavor, E, A = Global>: Sized {
   ) -> Result<Self, DecodeError>;
 }
 
+pub(crate) mod sealed {
+  pub trait Sealed {}
+}
+
 /// Containers that grow in place in the caller's own slot (`Growing = Self`).
 ///
-/// Sealed so the note below is reported directly when a fixed-length array or shared slice is
-/// passed to a caller-owned slot API rather than a type-equality mismatch on `Grow::Growing`.
+/// This trait is sealed to containers whose [`Grow::resume`] and [`Grow::close`] are the identity
+/// so caller-owned slot APIs can call [`Grow::begin`], [`Grow::grow`], and [`Grow::join`] directly
+/// on `&mut Option<Self>` without skipping a closing validation or moving the container in and out
+/// of a separate growing state.
 #[diagnostic::on_unimplemented(
   message = "`{Self}` cannot grow in the caller's own slot",
   note = "read into a `Vec` and convert at the end"
 )]
 pub trait GrowInPlace<'a, F: Flavor, E, A = Global>:
-  Grow<'a, F, E, A, Growing = Self> + sealed::Sealed
+  sealed::Sealed + Grow<'a, F, E, A, Growing = Self>
 {
-}
-
-pub(crate) mod sealed {
-  pub trait Sealed {}
 }
 
 /// Shows each element by reference, as often as it is asked. A container is written from it where

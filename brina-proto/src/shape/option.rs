@@ -127,6 +127,8 @@ where
   M: Wire<F> + NonNullMarker,
   T: Decode<'de, F, M, A>,
 {
+  const SINGLE_BODY: bool = <T as Decode<'de, F, M, A>>::SINGLE_BODY;
+
   #[inline]
   fn null(_: usize, _: &mut DecodeCx<'_, F, A>) -> Result<Option<Self>, DecodeError> {
     Ok(Some(None))
@@ -152,6 +154,8 @@ where
   M: Wire<F> + NonNullMarker,
   T: PartialDecode<'de, F, M, A>,
 {
+  const SINGLE_BODY: bool = <T as PartialDecode<'de, F, M, A>>::SINGLE_BODY;
+
   #[inline]
   fn null(_: usize, _: &mut DecodeCx<'_, F, A>) -> Result<Option<Self>, DecodeError> {
     Ok(Some(None))

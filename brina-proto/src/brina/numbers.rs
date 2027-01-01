@@ -12,7 +12,7 @@ use crate::{
   alloc::Allocator,
   codec::{
     Decode, Each, EachRef, Encode, Grow, GrowInPlace, PartialDecode, PartialEncode, Put, ReadList,
-    Whole, sealed::Sealed,
+    Whole,
   },
   context::{DecodeCx, SizeCx, WriteCx},
   error::{DecodeError, DecodeErrorKind, EncodeError, KeepError},
@@ -268,6 +268,8 @@ impl<'a, E: NumberItem, A: Allocator + Clone> Grow<'a, Brina, E, A> for Numbers<
   }
 }
 
+impl<E, A: Allocator> crate::codec::sealed::Sealed for Numbers<'_, E, A> {}
+
 #[cfg(any(feature = "std", feature = "alloc"))]
 impl<'a, E: NumberItem, A: Allocator + Clone> GrowInPlace<'a, Brina, E, A> for Numbers<'a, E, A> {}
 
@@ -328,8 +330,6 @@ impl<'a, E: NumberItem, A: Allocator> Grow<'a, Brina, E, A> for Numbers<'a, E, A
 
 #[cfg(not(any(feature = "std", feature = "alloc")))]
 impl<'a, E: NumberItem, A: Allocator> GrowInPlace<'a, Brina, E, A> for Numbers<'a, E, A> {}
-
-impl<E, A: Allocator> Sealed for Numbers<'_, E, A> {}
 
 impl<'a, M, E, A> ReadList<'a, Brina, M, E, A> for Numbers<'a, E, A>
 where
