@@ -38,7 +38,7 @@
 //!
 //! A writer takes the caller's allocator for lengths behind the sixteenth, and where that gives
 //! none the list ends with no error. A selector and its report take their memory from the
-//! allocator named in [`selector::decode_in`](crate::brina::selector::decode_in) or in its
+//! allocator named in [`selector::decode_in`](crate::sheer::selector::decode_in) or in its
 //! setters, and answer where there is none.
 //!
 //! # For a container of another crate

@@ -45,15 +45,15 @@ pub enum ADoubleNullMarker {}
 /// A nullable-element list shape of a type that is nullable already.
 ///
 /// ```
-/// use brina_proto::{brina::Brina, shape::Shape};
-/// fn list(_: <u32 as Shape<Brina>>::NullListRef<'static>) {}
-/// fn boxed(_: <Box<u32> as Shape<Brina>>::NullListRef<'static>) {}
+/// use brina_proto::{sheer::Sheer, shape::Shape};
+/// fn list(_: <u32 as Shape<Sheer>>::NullListRef<'static>) {}
+/// fn boxed(_: <Box<u32> as Shape<Sheer>>::NullListRef<'static>) {}
 /// let _ = (list, boxed);
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{brina::Brina, shape::Shape};
-/// fn list(_: <Option<u32> as Shape<Brina>>::NullListRef<'static>) {}
+/// use brina_proto::{sheer::Sheer, shape::Shape};
+/// fn list(_: <Option<u32> as Shape<Sheer>>::NullListRef<'static>) {}
 /// ```
 #[cfg(any(feature = "std", feature = "alloc"))]
 pub enum ANullableListOfNullables {}
@@ -61,15 +61,15 @@ pub enum ANullableListOfNullables {}
 /// A nullable-element partial list shape of a type that is nullable already.
 ///
 /// ```
-/// use brina_proto::{brina::Brina, shape::Shape};
-/// fn list(_: <u32 as Shape<Brina>>::NullPartialListRef<'static>) {}
-/// fn boxed(_: <Box<u32> as Shape<Brina>>::NullPartialListRef<'static>) {}
+/// use brina_proto::{sheer::Sheer, shape::Shape};
+/// fn list(_: <u32 as Shape<Sheer>>::NullPartialListRef<'static>) {}
+/// fn boxed(_: <Box<u32> as Shape<Sheer>>::NullPartialListRef<'static>) {}
 /// let _ = (list, boxed);
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{brina::Brina, shape::Shape};
-/// fn list(_: <Option<u32> as Shape<Brina>>::NullPartialListRef<'static>) {}
+/// use brina_proto::{sheer::Sheer, shape::Shape};
+/// fn list(_: <Option<u32> as Shape<Sheer>>::NullPartialListRef<'static>) {}
 /// ```
 #[cfg(any(feature = "std", feature = "alloc"))]
 pub enum ANullablePartialListOfNullables {}
@@ -90,14 +90,14 @@ pub enum APartOfABorrow {}
 /// Every shape of a borrow.
 ///
 /// ```
-/// use brina_proto::{brina::Brina, shape::Shape};
-/// fn every_shape<T: Shape<Brina>>() {}
+/// use brina_proto::{sheer::Sheer, shape::Shape};
+/// fn every_shape<T: Shape<Sheer>>() {}
 /// every_shape::<String>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{brina::Brina, shape::Shape};
-/// fn every_shape<T: Shape<Brina>>() {}
+/// use brina_proto::{sheer::Sheer, shape::Shape};
+/// fn every_shape<T: Shape<Sheer>>() {}
 /// every_shape::<&str>();
 /// ```
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -106,14 +106,14 @@ pub enum EveryShapeOfABorrow {}
 /// A reference, where a function reads by borrowing. The input holds no `u32` to point to.
 ///
 /// ```
-/// use brina_proto::{codec::Decode, brina::Brina, shape::Encodable};
-/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single>>() {}
+/// use brina_proto::{codec::Decode, sheer::Sheer, shape::Encodable};
+/// fn read<'de, T: Encodable<Sheer> + Decode<'de, Sheer, <T as Encodable<Sheer>>::Single>>() {}
 /// read::<&str>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{codec::Decode, brina::Brina, shape::Encodable};
-/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single>>() {}
+/// use brina_proto::{codec::Decode, sheer::Sheer, shape::Encodable};
+/// fn read<'de, T: Encodable<Sheer> + Decode<'de, Sheer, <T as Encodable<Sheer>>::Single>>() {}
 /// read::<&u32>();
 /// ```
 pub enum ReadingAReference {}
@@ -121,10 +121,10 @@ pub enum ReadingAReference {}
 /// An input that is gone before what was borrowed from it.
 ///
 /// ```
-/// use brina_proto::{codec::Decode, context::DecodeCx, brina::{Context, Brina, Reader}, marker::StringMarker};
+/// use brina_proto::{codec::Decode, context::DecodeCx, sheer::{Context, Sheer, Reader}, marker::StringMarker};
 /// let context = Context::default();
 /// let input = [1, b'a'];
-/// let text = <&str as Decode<'_, Brina, StringMarker>>::decode(
+/// let text = <&str as Decode<'_, Sheer, StringMarker>>::decode(
 ///   &mut Reader::new(&input),
 ///   &mut DecodeCx::new(&context),
 /// );
@@ -132,12 +132,12 @@ pub enum ReadingAReference {}
 /// ```
 ///
 /// ```compile_fail,E0597
-/// use brina_proto::{codec::Decode, context::DecodeCx, brina::{Context, Brina, Reader}, marker::StringMarker};
+/// use brina_proto::{codec::Decode, context::DecodeCx, sheer::{Context, Sheer, Reader}, marker::StringMarker};
 /// let context = Context::default();
 /// let text;
 /// {
 ///   let input = [1, b'a'];
-///   text = <&str as Decode<'_, Brina, StringMarker>>::decode(
+///   text = <&str as Decode<'_, Sheer, StringMarker>>::decode(
 ///     &mut Reader::new(&input),
 ///     &mut DecodeCx::new(&context),
 ///   );
@@ -200,7 +200,7 @@ pub enum APlainNumberOfAUsersOwn {}
 ///   codec::{Decode, Encode},
 ///   context::{DecodeCx, SizeCx, WriteCx},
 ///   error::{DecodeError, EncodeError},
-///   brina::{Context, Brina, Out, Reader, encoding::Fixed32},
+///   sheer::{Context, Sheer, Out, Reader, encoding::Fixed32},
 ///   marker::{ListMarker, ScalarMarker},
 ///   numbers::{Number, Numbers},
 /// };
@@ -213,13 +213,13 @@ pub enum APlainNumberOfAUsersOwn {}
 ///     Some(Self(raw))
 ///   }
 /// }
-/// impl<'de> Decode<'de, Brina, Element> for Mine {
-///   fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+/// impl<'de> Decode<'de, Sheer, Element> for Mine {
+///   fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
 ///     r.array().map(|bytes| Self(u32::from_le_bytes(bytes)))
 ///   }
 /// }
 /// let context = Context::default();
-/// let list = <Numbers<'_, Mine> as Decode<'_, Brina, ListMarker<Element>>>::decode(
+/// let list = <Numbers<'_, Mine> as Decode<'_, Sheer, ListMarker<Element>>>::decode(
 ///   &mut Reader::new(&[5, 1, 7, 0, 0, 0]),
 ///   &mut DecodeCx::new(&context),
 /// );
@@ -231,7 +231,7 @@ pub enum APlainNumberOfAUsersOwn {}
 ///   codec::{Decode, Encode},
 ///   context::{DecodeCx, SizeCx, WriteCx},
 ///   error::{DecodeError, EncodeError},
-///   brina::{Context, Brina, Out, Reader, encoding::Fixed32},
+///   sheer::{Context, Sheer, Out, Reader, encoding::Fixed32},
 ///   marker::{ListMarker, ScalarMarker},
 ///   numbers::{Number, Numbers},
 /// };
@@ -244,13 +244,13 @@ pub enum APlainNumberOfAUsersOwn {}
 ///     u32::try_from(raw).ok().map(Self)
 ///   }
 /// }
-/// impl<'de> Decode<'de, Brina, Element> for Mine {
-///   fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+/// impl<'de> Decode<'de, Sheer, Element> for Mine {
+///   fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
 ///     r.array().map(|bytes| Self(u32::from_le_bytes(bytes)))
 ///   }
 /// }
 /// let context = Context::default();
-/// let list = <Numbers<'_, Mine> as Decode<'_, Brina, ListMarker<Element>>>::decode(
+/// let list = <Numbers<'_, Mine> as Decode<'_, Sheer, ListMarker<Element>>>::decode(
 ///   &mut Reader::new(&[5, 1, 7, 0, 0, 0]),
 ///   &mut DecodeCx::new(&context),
 /// );
@@ -265,7 +265,7 @@ pub enum AViewThatIsReadInAnotherWidth {}
 ///   codec::{Decode, Encode},
 ///   context::{DecodeCx, SizeCx, WriteCx},
 ///   error::{DecodeError, EncodeError},
-///   brina::{Context, Brina, Out, Reader, encoding::Fixed32},
+///   sheer::{Context, Sheer, Out, Reader, encoding::Fixed32},
 ///   marker::{ListMarker, ScalarMarker},
 ///   numbers::{Number, Numbers},
 /// };
@@ -278,17 +278,17 @@ pub enum AViewThatIsReadInAnotherWidth {}
 ///     Some(Self(raw))
 ///   }
 /// }
-/// impl Encode<Brina, Element> for Mine {
-///   fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+/// impl Encode<Sheer, Element> for Mine {
+///   fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
 ///     4
 ///   }
-///   fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+///   fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
 ///     out.put(&self.0.to_le_bytes())
 ///   }
 /// }
 /// let context = Context::default();
 /// let list = Numbers::from_slice(&[Mine(7)]);
-/// let len = <Numbers<'_, Mine> as Encode<Brina, ListMarker<Element>>>::encoded_len(
+/// let len = <Numbers<'_, Mine> as Encode<Sheer, ListMarker<Element>>>::encoded_len(
 ///   &list,
 ///   &mut SizeCx::new(&context),
 /// );
@@ -300,7 +300,7 @@ pub enum AViewThatIsReadInAnotherWidth {}
 ///   codec::{Decode, Encode},
 ///   context::{DecodeCx, SizeCx, WriteCx},
 ///   error::{DecodeError, EncodeError},
-///   brina::{Context, Brina, Out, Reader, encoding::Fixed32},
+///   sheer::{Context, Sheer, Out, Reader, encoding::Fixed32},
 ///   marker::{ListMarker, ScalarMarker},
 ///   numbers::{Number, Numbers},
 /// };
@@ -313,17 +313,17 @@ pub enum AViewThatIsReadInAnotherWidth {}
 ///     u32::try_from(raw).ok().map(Self)
 ///   }
 /// }
-/// impl Encode<Brina, Element> for Mine {
-///   fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+/// impl Encode<Sheer, Element> for Mine {
+///   fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
 ///     4
 ///   }
-///   fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+///   fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
 ///     out.put(&self.0.to_le_bytes())
 ///   }
 /// }
 /// let context = Context::default();
 /// let list = Numbers::from_slice(&[Mine(7)]);
-/// let len = <Numbers<'_, Mine> as Encode<Brina, ListMarker<Element>>>::encoded_len(
+/// let len = <Numbers<'_, Mine> as Encode<Sheer, ListMarker<Element>>>::encoded_len(
 ///   &list,
 ///   &mut SizeCx::new(&context),
 /// );
@@ -334,14 +334,14 @@ pub enum AViewThatIsWrittenInAnotherWidth {}
 /// An integer under an encoding that another one has. `u8` is one byte in a list.
 ///
 /// ```
-/// use brina_proto::{codec::Encode, brina::{Brina, encoding::Fixed8}, marker::ScalarMarker};
-/// fn written<T: Encode<Brina, ScalarMarker<u8, Fixed8>>>() {}
+/// use brina_proto::{codec::Encode, sheer::{Sheer, encoding::Fixed8}, marker::ScalarMarker};
+/// fn written<T: Encode<Sheer, ScalarMarker<u8, Fixed8>>>() {}
 /// written::<u8>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{codec::Encode, brina::{Brina, encoding::Fixed32}, marker::ScalarMarker};
-/// fn written<T: Encode<Brina, ScalarMarker<u8, Fixed32>>>() {}
+/// use brina_proto::{codec::Encode, sheer::{Sheer, encoding::Fixed32}, marker::ScalarMarker};
+/// fn written<T: Encode<Sheer, ScalarMarker<u8, Fixed32>>>() {}
 /// written::<u8>();
 /// ```
 pub enum AByteInFourBytes {}
@@ -368,13 +368,13 @@ pub enum ThePartsOfAViewWithoutAZero {}
 /// list cannot stand as a map's key or a set's element.
 ///
 /// ```
-/// use brina_proto::{brina::encoding::Fixed128, marker::{ScalarMarker, key}};
+/// use brina_proto::{sheer::encoding::Fixed128, marker::{ScalarMarker, key}};
 /// const _: () = key::<ScalarMarker<[u8; 16], Fixed128>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{brina::Brina, marker::key, shape::Encodable};
-/// const _: () = key::<<[u8; 16] as Encodable<Brina>>::Element>();
+/// use brina_proto::{sheer::Sheer, marker::key, shape::Encodable};
+/// const _: () = key::<<[u8; 16] as Encodable<Sheer>>::Element>();
 /// ```
 pub enum AnArrayWithoutItsLabel {}
 
@@ -421,7 +421,7 @@ pub enum AnEnumOfSixtyFourBits {}
 ///   codec::{Encode, PartialEncode},
 ///   context::{SizeCx, WriteCx},
 ///   error::EncodeError,
-///   brina::{Brina, Out, encoding::Fixed32},
+///   sheer::{Sheer, Out, encoding::Fixed32},
 ///   marker::ScalarMarker,
 ///   shape::{Encodable, Never, Selectable},
 /// };
@@ -433,34 +433,34 @@ pub enum AnEnumOfSixtyFourBits {}
 ///   type Selector = ();
 ///   type Null = Never;
 /// }
-/// impl Encode<Brina, Float> for Ordered {
-///   fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+/// impl Encode<Sheer, Float> for Ordered {
+///   fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
 ///     4
 ///   }
-///   fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+///   fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
 ///     out.put(&self.0.to_le_bytes())
 ///   }
 /// }
-/// impl PartialEncode<Brina, Float> for Ordered {
-///   fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Brina>) -> usize {
+/// impl PartialEncode<Sheer, Float> for Ordered {
+///   fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Sheer>) -> usize {
 ///     self.encoded_len(cx)
 ///   }
 ///   fn partial_encode(
 ///     &self,
 ///     _: &(),
 ///     out: &mut Out<'_>,
-///     cx: &mut WriteCx<'_, Brina>,
+///     cx: &mut WriteCx<'_, Sheer>,
 ///   ) -> Result<(), EncodeError> {
 ///     self.encode(out, cx)
 ///   }
 /// }
-/// impl Encodable<Brina> for Ordered {
+/// impl Encodable<Sheer> for Ordered {
 ///   type Value = Float;
 ///   type Single = Float;
 ///   type Element = Float;
-///   const STREAM_ELEMENT: Option<brina_proto::brina::WireType> = None;
+///   const STREAM_ELEMENT: Option<brina_proto::sheer::WireType> = None;
 /// }
-/// fn encodable<T: Encodable<Brina>>() {}
+/// fn encodable<T: Encodable<Sheer>>() {}
 /// encodable::<Vec<Ordered>>();
 /// encodable::<BTreeSet<u32>>();
 /// ```
@@ -470,7 +470,7 @@ pub enum AnEnumOfSixtyFourBits {}
 ///   codec::{Encode, PartialEncode},
 ///   context::{SizeCx, WriteCx},
 ///   error::EncodeError,
-///   brina::{Brina, Out, encoding::Fixed32},
+///   sheer::{Sheer, Out, encoding::Fixed32},
 ///   marker::ScalarMarker,
 ///   shape::{Encodable, Never, Selectable},
 /// };
@@ -482,34 +482,34 @@ pub enum AnEnumOfSixtyFourBits {}
 ///   type Selector = ();
 ///   type Null = Never;
 /// }
-/// impl Encode<Brina, Float> for Ordered {
-///   fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+/// impl Encode<Sheer, Float> for Ordered {
+///   fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
 ///     4
 ///   }
-///   fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+///   fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
 ///     out.put(&self.0.to_le_bytes())
 ///   }
 /// }
-/// impl PartialEncode<Brina, Float> for Ordered {
-///   fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Brina>) -> usize {
+/// impl PartialEncode<Sheer, Float> for Ordered {
+///   fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Sheer>) -> usize {
 ///     self.encoded_len(cx)
 ///   }
 ///   fn partial_encode(
 ///     &self,
 ///     _: &(),
 ///     out: &mut Out<'_>,
-///     cx: &mut WriteCx<'_, Brina>,
+///     cx: &mut WriteCx<'_, Sheer>,
 ///   ) -> Result<(), EncodeError> {
 ///     self.encode(out, cx)
 ///   }
 /// }
-/// impl Encodable<Brina> for Ordered {
+/// impl Encodable<Sheer> for Ordered {
 ///   type Value = Float;
 ///   type Single = Float;
 ///   type Element = Float;
-///   const STREAM_ELEMENT: Option<brina_proto::brina::WireType> = None;
+///   const STREAM_ELEMENT: Option<brina_proto::sheer::WireType> = None;
 /// }
-/// fn encodable<T: Encodable<Brina>>() {}
+/// fn encodable<T: Encodable<Sheer>>() {}
 /// encodable::<BTreeSet<Ordered>>();
 /// ```
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -523,7 +523,7 @@ pub enum AFloatInASet {}
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{brina::encoding::Fixed32, marker::{ScalarMarker, key}};
+/// use brina_proto::{sheer::encoding::Fixed32, marker::{ScalarMarker, key}};
 /// const _: () = key::<ScalarMarker<f32, Fixed32>>();
 /// ```
 pub enum AFloatAsAKey {}
@@ -531,16 +531,16 @@ pub enum AFloatAsAKey {}
 /// A key that may be null.
 ///
 /// ```
-/// use brina_proto::{brina::Brina, shape::Shape};
+/// use brina_proto::{sheer::Sheer, shape::Shape};
 /// use std::collections::BTreeMap;
-/// fn every_shape<T: Shape<Brina>>() {}
+/// fn every_shape<T: Shape<Sheer>>() {}
 /// every_shape::<BTreeMap<u32, Option<u32>>>();
 /// ```
 ///
 /// ```compile_fail,E0271
-/// use brina_proto::{brina::Brina, shape::Shape};
+/// use brina_proto::{sheer::Sheer, shape::Shape};
 /// use std::collections::BTreeMap;
-/// fn every_shape<T: Shape<Brina>>() {}
+/// fn every_shape<T: Shape<Sheer>>() {}
 /// every_shape::<BTreeMap<Option<u32>, u32>>();
 /// ```
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -550,13 +550,13 @@ pub enum AKeyThatMayBeNull {}
 /// behind an identifier.
 ///
 /// ```
-/// use brina_proto::{brina::{encoding::Varint, field::Head}, marker::ScalarMarker};
+/// use brina_proto::{sheer::{encoding::Varint, field::Head}, marker::ScalarMarker};
 /// const HEAD: Head = Head::field::<ScalarMarker<u8, Varint>>(1);
 /// assert_eq!(HEAD.as_bytes().len(), 1);
 /// ```
 ///
 /// ```compile_fail,E0080
-/// use brina_proto::{brina::{encoding::Fixed8, field::Head}, marker::ScalarMarker};
+/// use brina_proto::{sheer::{encoding::Fixed8, field::Head}, marker::ScalarMarker};
 /// const HEAD: Head = Head::field::<ScalarMarker<u8, Fixed8>>(1);
 /// assert_eq!(HEAD.as_bytes().len(), 1);
 /// ```
@@ -565,13 +565,13 @@ pub enum AFieldOfOneByte {}
 /// The tag 0.
 ///
 /// ```
-/// use brina_proto::{brina::field::Head, marker::StringMarker};
+/// use brina_proto::{sheer::field::Head, marker::StringMarker};
 /// const HEAD: Head = Head::field::<StringMarker>(1);
 /// assert_eq!(HEAD.as_bytes().len(), 1);
 /// ```
 ///
 /// ```compile_fail,E0080
-/// use brina_proto::{brina::field::Head, marker::StringMarker};
+/// use brina_proto::{sheer::field::Head, marker::StringMarker};
 /// const HEAD: Head = Head::field::<StringMarker>(0);
 /// assert_eq!(HEAD.as_bytes().len(), 1);
 /// ```
@@ -645,13 +645,13 @@ pub enum ASetOfNoPlaces {}
 /// use brina_proto::{
 ///   context::DecodeCx,
 ///   error::DecodeError,
-///   brina::{Brina, Reader, field::{Form, read_fields}},
+///   sheer::{Sheer, Reader, field::{Form, read_fields}},
 /// };
 /// brina_proto::message_selector! {
 ///   /// Of a message with one field.
 ///   MineSelector [] MineIndex 1 { a want_a set_a: () = A 0 }
 /// }
-/// fn read(r: &mut Reader<'_>, cx: &mut DecodeCx<'_, Brina>) -> Result<(), DecodeError> {
+/// fn read(r: &mut Reader<'_>, cx: &mut DecodeCx<'_, Sheer>) -> Result<(), DecodeError> {
 ///   read_fields::<1, _, _>(r, cx, |_| Some((MineIndex::A, Form::Value)), |_, record| record.skip())
 /// }
 /// ```
@@ -660,13 +660,13 @@ pub enum ASetOfNoPlaces {}
 /// use brina_proto::{
 ///   context::DecodeCx,
 ///   error::DecodeError,
-///   brina::{Brina, Reader, field::{Form, read_fields}},
+///   sheer::{Sheer, Reader, field::{Form, read_fields}},
 /// };
 /// brina_proto::message_selector! {
 ///   /// Of a message with one field.
 ///   MineSelector [] MineIndex 1 { a want_a set_a: () = A 0 }
 /// }
-/// fn read(r: &mut Reader<'_>, cx: &mut DecodeCx<'_, Brina>) -> Result<(), DecodeError> {
+/// fn read(r: &mut Reader<'_>, cx: &mut DecodeCx<'_, Sheer>) -> Result<(), DecodeError> {
 ///   read_fields::<1, _, _>(r, cx, |_| Some((MineIndex::A, Form::Value)), |_, _| Ok(()))
 /// }
 /// ```
@@ -679,17 +679,17 @@ pub enum ARecordThatNobodyReads {}
 ///   codec::Decode,
 ///   context::DecodeCx,
 ///   error::DecodeError,
-///   brina::{Context, Brina, Reader, encoding::Fixed32},
+///   sheer::{Context, Sheer, Reader, encoding::Fixed32},
 ///   marker::{ListMarker, ScalarMarker},
 /// };
 /// type Numbers = ListMarker<ScalarMarker<u32, Fixed32>>;
 /// struct Mine(Vec<u32>);
-/// impl<'de> Decode<'de, Brina, Numbers> for Mine {
-///   fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
-///     <Vec<u32> as Decode<'de, Brina, Numbers>>::decode(r, cx).map(Self)
+/// impl<'de> Decode<'de, Sheer, Numbers> for Mine {
+///   fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
+///     <Vec<u32> as Decode<'de, Sheer, Numbers>>::decode(r, cx).map(Self)
 ///   }
-///   fn merge(self, r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
-///     <Vec<u32> as Decode<'de, Brina, Numbers>>::merge(self.0, r, cx).map(Self)
+///   fn merge(self, r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
+///     <Vec<u32> as Decode<'de, Sheer, Numbers>>::merge(self.0, r, cx).map(Self)
 ///   }
 /// }
 /// let context = Context::default();
@@ -702,14 +702,14 @@ pub enum ARecordThatNobodyReads {}
 ///   codec::Decode,
 ///   context::DecodeCx,
 ///   error::DecodeError,
-///   brina::{Context, Brina, Reader, encoding::Fixed32},
+///   sheer::{Context, Sheer, Reader, encoding::Fixed32},
 ///   marker::{ListMarker, ScalarMarker},
 /// };
 /// type Numbers = ListMarker<ScalarMarker<u32, Fixed32>>;
 /// struct Mine(Vec<u32>);
-/// impl<'de> Decode<'de, Brina, Numbers> for Mine {
-///   fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
-///     <Vec<u32> as Decode<'de, Brina, Numbers>>::decode(r, cx).map(Self)
+/// impl<'de> Decode<'de, Sheer, Numbers> for Mine {
+///   fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
+///     <Vec<u32> as Decode<'de, Sheer, Numbers>>::decode(r, cx).map(Self)
 ///   }
 /// }
 /// let context = Context::default();
@@ -725,14 +725,14 @@ pub enum AContainerThatForgetsItsFirstRecord {}
 /// use brina_proto::{
 ///   context::DecodeCx,
 ///   error::DecodeError,
-///   brina::{Context, Brina, Reader, field::{Form, read_fields}},
+///   sheer::{Context, Sheer, Reader, field::{Form, read_fields}},
 /// };
 /// brina_proto::message_selector! {
 ///   /// Of a message whose one field has the place 64.
 ///   MineSelector [] MineIndex 9 { a want_a set_a: () = A 64 }
 /// }
 /// let context = Context::default();
-/// let (r, cx) = (&mut Reader::new(&[]), &mut DecodeCx::<Brina>::new(&context));
+/// let (r, cx) = (&mut Reader::new(&[]), &mut DecodeCx::<Sheer>::new(&context));
 /// read_fields::<2, _, _>(r, cx, |_| Some((MineIndex::A, Form::Value)), |_, record| record.skip())
 ///   .unwrap();
 /// ```
@@ -741,14 +741,14 @@ pub enum AContainerThatForgetsItsFirstRecord {}
 /// use brina_proto::{
 ///   context::DecodeCx,
 ///   error::DecodeError,
-///   brina::{Context, Brina, Reader, field::{Form, read_fields}},
+///   sheer::{Context, Sheer, Reader, field::{Form, read_fields}},
 /// };
 /// brina_proto::message_selector! {
 ///   /// Of a message whose one field has the place 64.
 ///   MineSelector [] MineIndex 9 { a want_a set_a: () = A 64 }
 /// }
 /// let context = Context::default();
-/// let (r, cx) = (&mut Reader::new(&[]), &mut DecodeCx::<Brina>::new(&context));
+/// let (r, cx) = (&mut Reader::new(&[]), &mut DecodeCx::<Sheer>::new(&context));
 /// read_fields::<1, _, _>(r, cx, |_| Some((MineIndex::A, Form::Value)), |_, record| record.skip())
 ///   .unwrap();
 /// ```
@@ -770,16 +770,16 @@ pub enum TagsThatDoNotAscend {}
 /// A `String` in somebody's allocator. std has none there, and packvec's text is one under any.
 ///
 /// ```
-/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, marker::StringMarker};
-/// fn read<'de, T: Decode<'de, Brina, StringMarker, A>, A>() {}
+/// use brina_proto::{alloc::Allocator, codec::Decode, sheer::Sheer, marker::StringMarker};
+/// fn read<'de, T: Decode<'de, Sheer, StringMarker, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<packvec::Utf8Bytes<A>, A>();
 /// }
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, marker::StringMarker};
-/// fn read<'de, T: Decode<'de, Brina, StringMarker, A>, A>() {}
+/// use brina_proto::{alloc::Allocator, codec::Decode, sheer::Sheer, marker::StringMarker};
+/// fn read<'de, T: Decode<'de, Sheer, StringMarker, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<String, A>();
 /// }
@@ -790,17 +790,17 @@ pub enum AStringInAnArena {}
 /// A tree in somebody's allocator, in one of its shapes. A list of entries is a map under any.
 ///
 /// ```
-/// use brina_proto::{alloc::Allocator, brina::Brina, shape::Shape};
-/// fn shapes<T: Shape<Brina, A>, A>() {}
+/// use brina_proto::{alloc::Allocator, sheer::Sheer, shape::Shape};
+/// fn shapes<T: Shape<Sheer, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   shapes::<Vec<u32, A>, A>();
 /// }
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{alloc::Allocator, brina::Brina, shape::Shape};
+/// use brina_proto::{alloc::Allocator, sheer::Sheer, shape::Shape};
 /// use std::collections::BTreeSet;
-/// fn shapes<T: Shape<Brina, A>, A>() {}
+/// fn shapes<T: Shape<Sheer, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   shapes::<BTreeSet<u32>, A>();
 /// }
@@ -812,18 +812,18 @@ pub enum ATreeInAnArena {}
 /// is read under the same one.
 ///
 /// ```
-/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, marker::{ListMarker, StringMarker}};
+/// use brina_proto::{alloc::Allocator, codec::Decode, sheer::Sheer, marker::{ListMarker, StringMarker}};
 /// use packvec::Utf8Bytes;
-/// fn read<'de, T: Decode<'de, Brina, ListMarker<StringMarker>>>() {}
+/// fn read<'de, T: Decode<'de, Sheer, ListMarker<StringMarker>>>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<Vec<Utf8Bytes>>();
 /// }
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, marker::{ListMarker, StringMarker}};
+/// use brina_proto::{alloc::Allocator, codec::Decode, sheer::Sheer, marker::{ListMarker, StringMarker}};
 /// use packvec::Utf8Bytes;
-/// fn read<'de, T: Decode<'de, Brina, ListMarker<StringMarker>>>() {}
+/// fn read<'de, T: Decode<'de, Sheer, ListMarker<StringMarker>>>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<Vec<Utf8Bytes<A>>>();
 /// }
@@ -835,11 +835,11 @@ pub enum AHolderThatNamesNoAllocator {}
 /// one here.
 ///
 /// ```
-/// use brina_proto::{codec::Decode, context::DecodeCx, brina::{Context, Brina, Reader}, marker::BytesMarker};
+/// use brina_proto::{codec::Decode, context::DecodeCx, sheer::{Context, Sheer, Reader}, marker::BytesMarker};
 /// use std::alloc::Global;
 /// let context = Context::default();
 /// let arena = Box::new(Global);
-/// let read = <Vec<u8, &Box<Global>> as Decode<'_, Brina, BytesMarker, _>>::decode(
+/// let read = <Vec<u8, &Box<Global>> as Decode<'_, Sheer, BytesMarker, _>>::decode(
 ///   &mut Reader::new(&[1, 7]),
 ///   &mut DecodeCx::new_in(&context, &arena),
 /// );
@@ -848,11 +848,11 @@ pub enum AHolderThatNamesNoAllocator {}
 /// ```
 ///
 /// ```compile_fail,E0505
-/// use brina_proto::{codec::Decode, context::DecodeCx, brina::{Context, Brina, Reader}, marker::BytesMarker};
+/// use brina_proto::{codec::Decode, context::DecodeCx, sheer::{Context, Sheer, Reader}, marker::BytesMarker};
 /// use std::alloc::Global;
 /// let context = Context::default();
 /// let arena = Box::new(Global);
-/// let read = <Vec<u8, &Box<Global>> as Decode<'_, Brina, BytesMarker, _>>::decode(
+/// let read = <Vec<u8, &Box<Global>> as Decode<'_, Sheer, BytesMarker, _>>::decode(
 ///   &mut Reader::new(&[1, 7]),
 ///   &mut DecodeCx::new_in(&context, &arena),
 /// );
@@ -983,12 +983,12 @@ pub enum APackedListOfMessages {}
 /// use brina_proto::{
 ///   alloc::Allocator,
 ///   codec::Decode,
-///   brina::{Brina, encoding::Fixed32},
+///   sheer::{Sheer, encoding::Fixed32},
 ///   marker::{ListMarker, ScalarMarker},
 /// };
 /// use packvec::DefaultSize;
 /// type Numbers = ListMarker<ScalarMarker<u32, Fixed32>>;
-/// fn read<'de, T: Decode<'de, Brina, Numbers, A>, A>() {}
+/// fn read<'de, T: Decode<'de, Sheer, Numbers, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<packvec::Vec<u32, DefaultSize, A>, A>();
 /// }
@@ -998,12 +998,12 @@ pub enum APackedListOfMessages {}
 /// use brina_proto::{
 ///   alloc::Allocator,
 ///   codec::Decode,
-///   brina::{Brina, encoding::Fixed32},
+///   sheer::{Sheer, encoding::Fixed32},
 ///   marker::{ListMarker, ScalarMarker},
 /// };
 /// use packvec::DefaultSize;
 /// type Numbers = ListMarker<ScalarMarker<u32, Fixed32>>;
-/// fn read<'de, T: Decode<'de, Brina, Numbers, A>, A>() {}
+/// fn read<'de, T: Decode<'de, Sheer, Numbers, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<packvec::Vec<u32, DefaultSize>, A>();
 /// }
@@ -1015,16 +1015,16 @@ pub enum APackedListInAnotherAllocator {}
 /// encoding for other element types: name `list(..)` on the field.
 ///
 /// ```
-/// use brina_proto::{brina::Brina, shape::Encodable};
+/// use brina_proto::{sheer::Sheer, shape::Encodable};
 /// use packvec::DefaultSize;
-/// fn encodable<T: Encodable<Brina>>() {}
+/// fn encodable<T: Encodable<Sheer>>() {}
 /// encodable::<packvec::Vec<u8, DefaultSize>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{brina::Brina, shape::Encodable};
+/// use brina_proto::{sheer::Sheer, shape::Encodable};
 /// use packvec::DefaultSize;
-/// fn encodable<T: Encodable<Brina>>() {}
+/// fn encodable<T: Encodable<Sheer>>() {}
 /// encodable::<packvec::Vec<u32, DefaultSize>>();
 /// ```
 pub enum APackedListWithoutALabel {}
@@ -1033,8 +1033,8 @@ pub enum APackedListWithoutALabel {}
 /// allocator.
 ///
 /// ```
-/// use brina_proto::{alloc::{Allocator, Global}, codec::Decode, brina::Brina, marker::BytesMarker};
-/// fn read<'de, T: Decode<'de, Brina, BytesMarker, A>, A>() {}
+/// use brina_proto::{alloc::{Allocator, Global}, codec::Decode, sheer::Sheer, marker::BytesMarker};
+/// fn read<'de, T: Decode<'de, Sheer, BytesMarker, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<bytes_1::Bytes, Global>();
 ///   read::<packvec::Bytes<A>, A>();
@@ -1042,8 +1042,8 @@ pub enum APackedListWithoutALabel {}
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, marker::BytesMarker};
-/// fn read<'de, T: Decode<'de, Brina, BytesMarker, A>, A>() {}
+/// use brina_proto::{alloc::Allocator, codec::Decode, sheer::Sheer, marker::BytesMarker};
+/// fn read<'de, T: Decode<'de, Sheer, BytesMarker, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<bytes_1::Bytes, A>();
 /// }
@@ -1057,11 +1057,11 @@ pub enum ABytesInAnArena {}
 /// use brina_proto::{
 ///   alloc::{Allocator, Global},
 ///   codec::Decode,
-///   brina::{Brina, encoding::Fixed8},
+///   sheer::{Sheer, encoding::Fixed8},
 ///   marker::{ListMarker, ScalarMarker},
 /// };
 /// type Octets = ListMarker<ScalarMarker<u8, Fixed8>>;
-/// fn read<'de, T: Decode<'de, Brina, Octets, A>, A>() {}
+/// fn read<'de, T: Decode<'de, Sheer, Octets, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<bytes_1::Bytes, Global>();
 ///   read::<Vec<u8, A>, A>();
@@ -1072,11 +1072,11 @@ pub enum ABytesInAnArena {}
 /// use brina_proto::{
 ///   alloc::Allocator,
 ///   codec::Decode,
-///   brina::{Brina, encoding::Fixed8},
+///   sheer::{Sheer, encoding::Fixed8},
 ///   marker::{ListMarker, ScalarMarker},
 /// };
 /// type Octets = ListMarker<ScalarMarker<u8, Fixed8>>;
-/// fn read<'de, T: Decode<'de, Brina, Octets, A>, A>() {}
+/// fn read<'de, T: Decode<'de, Sheer, Octets, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<bytes_1::Bytes, A>();
 /// }
@@ -1089,13 +1089,13 @@ pub enum ABytesListInAnArena {}
 ///
 /// ```
 /// use core::marker::PhantomData;
-/// use brina_proto::{alloc::{Allocator, Global}, codec::Decode, brina::Brina, marker::StringMarker};
+/// use brina_proto::{alloc::{Allocator, Global}, codec::Decode, sheer::Sheer, marker::StringMarker};
 /// struct Packed<A>(PhantomData<A>);
 /// impl<A: Allocator> cower_0_1::ToOwned<Packed<A>> for str {
 ///   type Owned = packvec::Utf8Bytes<A>;
 ///   type Storage<'a> = cower_0_1::CowRepr<'a, Self, Packed<A>>;
 /// }
-/// fn read<'de, T: Decode<'de, Brina, StringMarker, A>, A>() {}
+/// fn read<'de, T: Decode<'de, Sheer, StringMarker, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<cower_0_1::Cow<'static, str>, Global>();
 ///   read::<cower_0_1::Cow<'static, str, Packed<A>>, A>();
@@ -1103,8 +1103,8 @@ pub enum ABytesListInAnArena {}
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, marker::StringMarker};
-/// fn read<'de, T: Decode<'de, Brina, StringMarker, A>, A>() {}
+/// use brina_proto::{alloc::Allocator, codec::Decode, sheer::Sheer, marker::StringMarker};
+/// fn read<'de, T: Decode<'de, Sheer, StringMarker, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<cower_0_1::Cow<'static, str>, A>();
 /// }
@@ -1116,13 +1116,13 @@ pub enum ACowerTextInAnArena {}
 ///
 /// ```
 /// use core::marker::PhantomData;
-/// use brina_proto::{alloc::{Allocator, Global}, codec::Decode, brina::Brina, marker::BytesMarker};
+/// use brina_proto::{alloc::{Allocator, Global}, codec::Decode, sheer::Sheer, marker::BytesMarker};
 /// struct Packed<A>(PhantomData<A>);
 /// impl<A: Allocator> cower_0_1::ToOwned<Packed<A>> for [u8] {
 ///   type Owned = packvec::Bytes<A>;
 ///   type Storage<'a> = cower_0_1::CowRepr<'a, Self, Packed<A>>;
 /// }
-/// fn read<'de, T: Decode<'de, Brina, BytesMarker, A>, A>() {}
+/// fn read<'de, T: Decode<'de, Sheer, BytesMarker, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<cower_0_1::Cow<'static, [u8]>, Global>();
 ///   read::<cower_0_1::Cow<'static, [u8], Packed<A>>, A>();
@@ -1130,8 +1130,8 @@ pub enum ACowerTextInAnArena {}
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, marker::BytesMarker};
-/// fn read<'de, T: Decode<'de, Brina, BytesMarker, A>, A>() {}
+/// use brina_proto::{alloc::Allocator, codec::Decode, sheer::Sheer, marker::BytesMarker};
+/// fn read<'de, T: Decode<'de, Sheer, BytesMarker, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<cower_0_1::Cow<'static, [u8]>, A>();
 /// }
@@ -1143,14 +1143,14 @@ pub enum ACowerBytesInAnArena {}
 /// not read.
 ///
 /// ```
-/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, marker::StringMarker};
-/// fn read<'de, T: Decode<'de, Brina, StringMarker, Global>>() {}
+/// use brina_proto::{alloc::Global, codec::Decode, sheer::Sheer, marker::StringMarker};
+/// fn read<'de, T: Decode<'de, Sheer, StringMarker, Global>>() {}
 /// read::<cower_0_1::Cow<'static, str>>();
 /// ```
 ///
 /// ```compile_fail
-/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, marker::StringMarker};
-/// fn read<'de, T: Decode<'de, Brina, StringMarker, Global>>() {}
+/// use brina_proto::{alloc::Global, codec::Decode, sheer::Sheer, marker::StringMarker};
+/// fn read<'de, T: Decode<'de, Sheer, StringMarker, Global>>() {}
 /// read::<cower_0_1::Cow<'static, str, cower_0_1::StaticPolicy>>();
 /// ```
 #[cfg(all(feature = "cower_0_1", any(feature = "std", feature = "alloc")))]
@@ -1159,14 +1159,14 @@ pub enum ACowerWithAStaticPolicy {}
 /// A `cower::Cow` with `BorrowedPolicy` has no owned storage, so it is written and not read.
 ///
 /// ```
-/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, marker::StringMarker};
-/// fn read<'de, T: Decode<'de, Brina, StringMarker, Global>>() {}
+/// use brina_proto::{alloc::Global, codec::Decode, sheer::Sheer, marker::StringMarker};
+/// fn read<'de, T: Decode<'de, Sheer, StringMarker, Global>>() {}
 /// read::<cower_0_1::Cow<'static, str>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, marker::StringMarker};
-/// fn read<'de, T: Decode<'de, Brina, StringMarker, Global>>() {}
+/// use brina_proto::{alloc::Global, codec::Decode, sheer::Sheer, marker::StringMarker};
+/// fn read<'de, T: Decode<'de, Sheer, StringMarker, Global>>() {}
 /// read::<cower_0_1::Cow<'static, str, cower_0_1::BorrowedPolicy>>();
 /// ```
 #[cfg(all(feature = "cower_0_1", any(feature = "std", feature = "alloc")))]
@@ -1175,14 +1175,14 @@ pub enum ACowerWithABorrowedPolicy {}
 /// `cower::Cow<'_, [u8], P>` has no default marker: a field that holds one names `bytes`.
 ///
 /// ```
-/// use brina_proto::{brina::Brina, shape::Encodable};
-/// fn encodable<T: Encodable<Brina>>() {}
+/// use brina_proto::{sheer::Sheer, shape::Encodable};
+/// fn encodable<T: Encodable<Sheer>>() {}
 /// encodable::<cower_0_1::Cow<'static, str>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{brina::Brina, shape::Encodable};
-/// fn encodable<T: Encodable<Brina>>() {}
+/// use brina_proto::{sheer::Sheer, shape::Encodable};
+/// fn encodable<T: Encodable<Sheer>>() {}
 /// encodable::<cower_0_1::Cow<'static, [u8]>>();
 /// ```
 #[cfg(feature = "cower_0_1")]
@@ -1192,15 +1192,15 @@ pub enum ACowerOfBytesWithoutALabel {}
 ///
 /// ```
 /// use std::collections::VecDeque;
-/// use brina_proto::{brina::Brina, shape::Encodable};
-/// fn encodable<T: Encodable<Brina>>() {}
+/// use brina_proto::{sheer::Sheer, shape::Encodable};
+/// fn encodable<T: Encodable<Sheer>>() {}
 /// encodable::<VecDeque<u32>>();
 /// ```
 ///
 /// ```compile_fail,E0277
 /// use std::collections::VecDeque;
-/// use brina_proto::{codec::Decode, brina::Brina, shape::Encodable};
-/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single>>() {}
+/// use brina_proto::{codec::Decode, sheer::Sheer, shape::Encodable};
+/// fn read<'de, T: Encodable<Sheer> + Decode<'de, Sheer, <T as Encodable<Sheer>>::Single>>() {}
 /// read::<VecDeque<u32>>();
 /// ```
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -1210,16 +1210,16 @@ pub enum AVecDequeThatIsRead {}
 /// implements `Grow` for lists of `T` but not `GrowInPlace`.
 ///
 /// ```
-/// use brina_proto::{codec::{Grow, GrowInPlace}, brina::Brina, numbers::Numbers};
-/// fn grows<'a, C: Grow<'a, Brina, u32>>() {}
-/// fn in_place<'a, C: GrowInPlace<'a, Brina, u32>>() {}
+/// use brina_proto::{codec::{Grow, GrowInPlace}, sheer::Sheer, numbers::Numbers};
+/// fn grows<'a, C: Grow<'a, Sheer, u32>>() {}
+/// fn in_place<'a, C: GrowInPlace<'a, Sheer, u32>>() {}
 /// grows::<[u32; 4]>();
 /// in_place::<Numbers<'_, u32>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{codec::GrowInPlace, brina::Brina};
-/// fn in_place<'a, C: GrowInPlace<'a, Brina, u32>>() {}
+/// use brina_proto::{codec::GrowInPlace, sheer::Sheer};
+/// fn in_place<'a, C: GrowInPlace<'a, Sheer, u32>>() {}
 /// in_place::<[u32; 4]>();
 /// ```
 pub enum AnArrayCannotGrowInPlace {}
@@ -1228,15 +1228,15 @@ pub enum AnArrayCannotGrowInPlace {}
 ///
 /// ```
 /// use std::collections::HashMap;
-/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, shape::Encodable};
-/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// use brina_proto::{alloc::Global, codec::Decode, sheer::Sheer, shape::Encodable};
+/// fn read<'de, T: Encodable<Sheer> + Decode<'de, Sheer, <T as Encodable<Sheer>>::Single, A>, A>() {}
 /// read::<HashMap<u32, u32>, Global>();
 /// ```
 ///
 /// ```compile_fail,E0277
 /// use std::collections::HashMap;
-/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, shape::Encodable};
-/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// use brina_proto::{alloc::Allocator, codec::Decode, sheer::Sheer, shape::Encodable};
+/// fn read<'de, T: Encodable<Sheer> + Decode<'de, Sheer, <T as Encodable<Sheer>>::Single, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<HashMap<u32, u32>, A>();
 /// }
@@ -1248,15 +1248,15 @@ pub enum AHashMapInAnArena {}
 ///
 /// ```
 /// use std::collections::HashSet;
-/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, shape::Encodable};
-/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// use brina_proto::{alloc::Global, codec::Decode, sheer::Sheer, shape::Encodable};
+/// fn read<'de, T: Encodable<Sheer> + Decode<'de, Sheer, <T as Encodable<Sheer>>::Single, A>, A>() {}
 /// read::<HashSet<u32>, Global>();
 /// ```
 ///
 /// ```compile_fail,E0277
 /// use std::collections::HashSet;
-/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, shape::Encodable};
-/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// use brina_proto::{alloc::Allocator, codec::Decode, sheer::Sheer, shape::Encodable};
+/// fn read<'de, T: Encodable<Sheer> + Decode<'de, Sheer, <T as Encodable<Sheer>>::Single, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<HashSet<u32>, A>();
 /// }
@@ -1267,16 +1267,16 @@ pub enum AHashSetInAnArena {}
 /// `Box<[T], A>` is read under its own allocator `A` alone.
 ///
 /// ```
-/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, shape::Encodable};
-/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// use brina_proto::{alloc::Allocator, codec::Decode, sheer::Sheer, shape::Encodable};
+/// fn read<'de, T: Encodable<Sheer> + Decode<'de, Sheer, <T as Encodable<Sheer>>::Single, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<Box<[u32], A>, A>();
 /// }
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, shape::Encodable};
-/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// use brina_proto::{alloc::Allocator, codec::Decode, sheer::Sheer, shape::Encodable};
+/// fn read<'de, T: Encodable<Sheer> + Decode<'de, Sheer, <T as Encodable<Sheer>>::Single, A>, A>() {}
 /// fn under<A: Allocator + Clone, B: Allocator + Clone>() {
 ///   read::<Box<[u32], A>, B>();
 /// }
@@ -1288,15 +1288,15 @@ pub enum ABoxedSliceInTheWrongAllocator {}
 ///
 /// ```
 /// use std::rc::Rc;
-/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, shape::Encodable};
-/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// use brina_proto::{alloc::Global, codec::Decode, sheer::Sheer, shape::Encodable};
+/// fn read<'de, T: Encodable<Sheer> + Decode<'de, Sheer, <T as Encodable<Sheer>>::Single, A>, A>() {}
 /// read::<Rc<[u32]>, Global>();
 /// ```
 ///
 /// ```compile_fail,E0277
 /// use std::rc::Rc;
-/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, shape::Encodable};
-/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// use brina_proto::{alloc::Allocator, codec::Decode, sheer::Sheer, shape::Encodable};
+/// fn read<'de, T: Encodable<Sheer> + Decode<'de, Sheer, <T as Encodable<Sheer>>::Single, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<Rc<[u32]>, A>();
 /// }
@@ -1307,12 +1307,12 @@ pub enum ASharedSliceInAnArena {}
 /// `half::f16` is a float and cannot stand as a map's key or a set's element.
 ///
 /// ```
-/// use brina_proto::{brina::encoding::Fixed16, marker::{ScalarMarker, key}};
+/// use brina_proto::{sheer::encoding::Fixed16, marker::{ScalarMarker, key}};
 /// const _: () = key::<ScalarMarker<u16, Fixed16>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{brina::encoding::Fixed16, marker::{ScalarMarker, key}};
+/// use brina_proto::{sheer::encoding::Fixed16, marker::{ScalarMarker, key}};
 /// const _: () = key::<ScalarMarker<half_2::f16, Fixed16>>();
 /// ```
 #[cfg(feature = "half_2")]
@@ -1321,14 +1321,14 @@ pub enum AHalfFloatAsAKey {}
 /// `SmallVec` takes its spilled heap memory from `Global` alone.
 ///
 /// ```
-/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, shape::Encodable};
-/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// use brina_proto::{alloc::Global, codec::Decode, sheer::Sheer, shape::Encodable};
+/// fn read<'de, T: Encodable<Sheer> + Decode<'de, Sheer, <T as Encodable<Sheer>>::Single, A>, A>() {}
 /// read::<smallvec_1::SmallVec<[u32; 4]>, Global>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, shape::Encodable};
-/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// use brina_proto::{alloc::Allocator, codec::Decode, sheer::Sheer, shape::Encodable};
+/// fn read<'de, T: Encodable<Sheer> + Decode<'de, Sheer, <T as Encodable<Sheer>>::Single, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<smallvec_1::SmallVec<[u32; 4]>, A>();
 /// }
@@ -1339,14 +1339,14 @@ pub enum ASmallVecInAnArena {}
 /// `IndexMap` takes its memory from `Global` alone.
 ///
 /// ```
-/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, shape::Encodable};
-/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// use brina_proto::{alloc::Global, codec::Decode, sheer::Sheer, shape::Encodable};
+/// fn read<'de, T: Encodable<Sheer> + Decode<'de, Sheer, <T as Encodable<Sheer>>::Single, A>, A>() {}
 /// read::<indexmap_2::IndexMap<u32, u32>, Global>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, shape::Encodable};
-/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// use brina_proto::{alloc::Allocator, codec::Decode, sheer::Sheer, shape::Encodable};
+/// fn read<'de, T: Encodable<Sheer> + Decode<'de, Sheer, <T as Encodable<Sheer>>::Single, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<indexmap_2::IndexMap<u32, u32>, A>();
 /// }
@@ -1357,14 +1357,14 @@ pub enum AnIndexMapInAnArena {}
 /// `triomphe::Arc` takes its memory from `Global` alone.
 ///
 /// ```
-/// use brina_proto::{alloc::Global, codec::Decode, brina::Brina, shape::Encodable};
-/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// use brina_proto::{alloc::Global, codec::Decode, sheer::Sheer, shape::Encodable};
+/// fn read<'de, T: Encodable<Sheer> + Decode<'de, Sheer, <T as Encodable<Sheer>>::Single, A>, A>() {}
 /// read::<triomphe_0_1::Arc<u32>, Global>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{alloc::Allocator, codec::Decode, brina::Brina, shape::Encodable};
-/// fn read<'de, T: Encodable<Brina> + Decode<'de, Brina, <T as Encodable<Brina>>::Single, A>, A>() {}
+/// use brina_proto::{alloc::Allocator, codec::Decode, sheer::Sheer, shape::Encodable};
+/// fn read<'de, T: Encodable<Sheer> + Decode<'de, Sheer, <T as Encodable<Sheer>>::Single, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<triomphe_0_1::Arc<u32>, A>();
 /// }
@@ -1380,14 +1380,14 @@ pub enum ATriompheArcInAnArena {}
 /// `Shape` of its own.
 ///
 /// ```
-/// use brina_proto::{brina::Brina, shape::Shape};
-/// fn every_shape<T: Shape<Brina>>() {}
+/// use brina_proto::{sheer::Sheer, shape::Shape};
+/// fn every_shape<T: Shape<Sheer>>() {}
 /// every_shape::<Option<u32>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{brina::Brina, shape::Shape};
-/// fn every_shape<T: Shape<Brina>>() {}
+/// use brina_proto::{sheer::Sheer, shape::Shape};
+/// fn every_shape<T: Shape<Sheer>>() {}
 /// every_shape::<vitrina::Presence<u32>>();
 /// ```
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -1397,14 +1397,14 @@ pub enum APresenceHasNoShape {}
 /// nowhere else.
 ///
 /// ```
-/// use brina_proto::{brina::Brina, shape::Encodable};
-/// fn encodable<T: Encodable<Brina>>() {}
+/// use brina_proto::{sheer::Sheer, shape::Encodable};
+/// fn encodable<T: Encodable<Sheer>>() {}
 /// encodable::<Vec<Option<u32>>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{brina::Brina, shape::Encodable};
-/// fn encodable<T: Encodable<Brina>>() {}
+/// use brina_proto::{sheer::Sheer, shape::Encodable};
+/// fn encodable<T: Encodable<Sheer>>() {}
 /// encodable::<Vec<vitrina::Presence<u32>>>();
 /// ```
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -1434,7 +1434,7 @@ pub enum APresenceOfAnOption {}
 /// use brina_proto::{
 ///   codec::Whole,
 ///   context::SizeCx,
-///   brina::{Context, encoding::Varint, field::{Head, len_presence}},
+///   sheer::{Context, encoding::Varint, field::{Head, len_presence}},
 ///   marker::ScalarMarker,
 /// };
 /// use vitrina::Presence;
@@ -1449,7 +1449,7 @@ pub enum APresenceOfAnOption {}
 /// use brina_proto::{
 ///   codec::Whole,
 ///   context::SizeCx,
-///   brina::{Context, encoding::Varint, field::{Head, len_presence}},
+///   sheer::{Context, encoding::Varint, field::{Head, len_presence}},
 ///   marker::{NullMarker, ScalarMarker},
 /// };
 /// use vitrina::Presence;
@@ -1465,14 +1465,14 @@ pub enum APresenceWithNullMarker {}
 /// generic position; use `as = Proxy` at a concrete field or wrap it with `leaf!`.
 ///
 /// ```
-/// use brina_proto::{brina::Brina, shape::Encodable};
-/// fn encodable<T: Encodable<Brina>>() {}
+/// use brina_proto::{sheer::Sheer, shape::Encodable};
+/// fn encodable<T: Encodable<Sheer>>() {}
 /// encodable::<u64>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{brina::Brina, shape::Encodable};
-/// fn encodable<T: Encodable<Brina>>() {}
+/// use brina_proto::{sheer::Sheer, shape::Encodable};
+/// fn encodable<T: Encodable<Sheer>>() {}
 /// encodable::<core::time::Duration>();
 /// ```
 pub enum AForeignTypeAtAGenericPosition {}
@@ -1482,21 +1482,21 @@ pub enum AForeignTypeAtAGenericPosition {}
 ///
 /// ```
 /// use brina_proto::{
-///   brina::{Brina, encoding::Fixed64},
+///   sheer::{Sheer, encoding::Fixed64},
 ///   marker::WithWire,
 ///   shape::Encodable,
 /// };
-/// type Ok = <<u64 as Encodable<Brina>>::Single as WithWire<Fixed64>>::Out;
+/// type Ok = <<u64 as Encodable<Sheer>>::Single as WithWire<Fixed64>>::Out;
 /// let _ = core::marker::PhantomData::<Ok>;
 /// ```
 ///
 /// ```compile_fail,E0277
 /// use brina_proto::{
-///   brina::{Brina, encoding::Fixed32},
+///   sheer::{Sheer, encoding::Fixed32},
 ///   marker::WithWire,
 ///   shape::Encodable,
 /// };
-/// type Bad = <<u64 as Encodable<Brina>>::Single as WithWire<Fixed32>>::Out;
+/// type Bad = <<u64 as Encodable<Sheer>>::Single as WithWire<Fixed32>>::Out;
 /// let _ = core::marker::PhantomData::<Bad>;
 /// ```
 pub enum AnUnsupportedWireOption {}
@@ -1505,21 +1505,21 @@ pub enum AnUnsupportedWireOption {}
 ///
 /// ```
 /// use brina_proto::{
-///   brina::{Brina, encoding::Varint},
+///   sheer::{Sheer, encoding::Varint},
 ///   marker::WithPacked,
 ///   shape::Encodable,
 /// };
-/// type Ok = <<u32 as Encodable<Brina>>::Element as WithPacked<Varint>>::Out;
+/// type Ok = <<u32 as Encodable<Sheer>>::Element as WithPacked<Varint>>::Out;
 /// let _ = core::marker::PhantomData::<Ok>;
 /// ```
 ///
 /// ```compile_fail,E0277
 /// use brina_proto::{
-///   brina::{Brina, encoding::Varint},
+///   sheer::{Sheer, encoding::Varint},
 ///   marker::WithPacked,
 ///   shape::Encodable,
 /// };
-/// type Bad = <<u8 as Encodable<Brina>>::Element as WithPacked<Varint>>::Out;
+/// type Bad = <<u8 as Encodable<Sheer>>::Element as WithPacked<Varint>>::Out;
 /// let _ = core::marker::PhantomData::<Bad>;
 /// ```
 pub enum AnUnsupportedPackedOption {}
@@ -1529,22 +1529,22 @@ pub enum AnUnsupportedPackedOption {}
 ///
 /// ```
 /// use brina_proto::{
-///   brina::{Brina, encoding::Varint},
+///   sheer::{Sheer, encoding::Varint},
 ///   marker::Repacked,
 ///   shape::Encodable,
 /// };
-/// type Ok = <<Vec<u32> as Encodable<Brina>>::Single as Repacked<Varint>>::Out;
+/// type Ok = <<Vec<u32> as Encodable<Sheer>>::Single as Repacked<Varint>>::Out;
 /// let _ = core::marker::PhantomData::<Ok>;
 /// ```
 ///
 /// ```compile_fail,E0277
 /// use std::collections::BTreeMap;
 /// use brina_proto::{
-///   brina::{Brina, encoding::Varint},
+///   sheer::{Sheer, encoding::Varint},
 ///   marker::Repacked,
 ///   shape::Encodable,
 /// };
-/// type Bad = <<BTreeMap<u32, u64> as Encodable<Brina>>::Single as Repacked<Varint>>::Out;
+/// type Bad = <<BTreeMap<u32, u64> as Encodable<Sheer>>::Single as Repacked<Varint>>::Out;
 /// let _ = core::marker::PhantomData::<Bad>;
 /// ```
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -1558,7 +1558,7 @@ pub enum AMapRepackedAtFieldLevel {}
 ///   alloc::Global,
 ///   codec::Decode,
 ///   error::Rejected,
-///   brina::Brina,
+///   sheer::Sheer,
 ///   marker::StringMarker,
 ///   proxy::{Proxy, Via},
 /// };
@@ -1570,7 +1570,7 @@ pub enum AMapRepackedAtFieldLevel {}
 ///   fn to_repr(value: &Label) -> String { value.0.clone() }
 ///   fn from_repr(repr: String) -> Result<Label, Rejected> { Ok(Label(repr)) }
 /// }
-/// fn read<'de, T: Decode<'de, Brina, StringMarker, A>, A>() {}
+/// fn read<'de, T: Decode<'de, Sheer, StringMarker, A>, A>() {}
 /// read::<Via<AsText, Label>, Global>();
 /// ```
 ///
@@ -1579,7 +1579,7 @@ pub enum AMapRepackedAtFieldLevel {}
 ///   alloc::Allocator,
 ///   codec::Decode,
 ///   error::Rejected,
-///   brina::Brina,
+///   sheer::Sheer,
 ///   marker::StringMarker,
 ///   proxy::{Proxy, Via},
 /// };
@@ -1591,7 +1591,7 @@ pub enum AMapRepackedAtFieldLevel {}
 ///   fn to_repr(value: &Label) -> String { value.0.clone() }
 ///   fn from_repr(repr: String) -> Result<Label, Rejected> { Ok(Label(repr)) }
 /// }
-/// fn read<'de, T: Decode<'de, Brina, StringMarker, A>, A>() {}
+/// fn read<'de, T: Decode<'de, Sheer, StringMarker, A>, A>() {}
 /// fn under<A: Allocator + Clone>() {
 ///   read::<Via<AsText, Label>, A>();
 /// }
@@ -1606,7 +1606,7 @@ pub enum AGlobalProxyInAnArena {}
 /// use brina_proto::{
 ///   codec::ItemWriter,
 ///   error::Rejected,
-///   brina::{Brina, encoding::Varint},
+///   sheer::{Sheer, encoding::Varint},
 ///   marker::{NullMarker, ScalarMarker},
 ///   proxy::{NullableOf, Proxy, ViaItem},
 /// };
@@ -1620,8 +1620,8 @@ pub enum AGlobalProxyInAnArena {}
 /// }
 /// type M = ScalarMarker<u32, Varint>;
 /// let writer: NullableOf<M, ViaItem<AsU32>> = NullableOf::new(ViaItem::new());
-/// assert!(!ItemWriter::<Brina, NullMarker<M>, Option<Wrap>>::present(&writer, &None));
-/// assert!(ItemWriter::<Brina, NullMarker<M>, Option<Wrap>>::present(&writer, &Some(Wrap(7))));
+/// assert!(!ItemWriter::<Sheer, NullMarker<M>, Option<Wrap>>::present(&writer, &None));
+/// assert!(ItemWriter::<Sheer, NullMarker<M>, Option<Wrap>>::present(&writer, &Some(Wrap(7))));
 /// ```
 ///
 /// ```compile_fail,E0271
@@ -1650,7 +1650,7 @@ pub enum ANullableProxyRepr {}
 ///   fn to_repr(value: &Self) -> u64 { value.0 }
 ///   fn from_repr(repr: u64) -> Result<Self, Rejected> { Ok(Self(repr)) }
 /// }
-/// brina_proto::leaf!(GoodId: Brina);
+/// brina_proto::leaf!(GoodId: Sheer);
 /// ```
 ///
 /// ```compile_fail,E0277
@@ -1663,7 +1663,7 @@ pub enum ANullableProxyRepr {}
 ///   fn to_repr(value: &Self) -> [u8; 16] { value.0 }
 ///   fn from_repr(repr: [u8; 16]) -> Result<Self, Rejected> { Ok(Self(repr)) }
 /// }
-/// brina_proto::leaf!(Digest16: Brina);
+/// brina_proto::leaf!(Digest16: Sheer);
 /// ```
 pub enum ALeafOverByteArray {}
 
@@ -1675,7 +1675,7 @@ pub enum ALeafOverByteArray {}
 ///   codec::Decode,
 ///   context::DecodeCx,
 ///   error::Rejected,
-///   brina::{Context, Brina, Reader, encoding::Varint},
+///   sheer::{Context, Sheer, Reader, encoding::Varint},
 ///   marker::ScalarMarker,
 ///   proxy::{Proxy, Via},
 /// };
@@ -1690,7 +1690,7 @@ pub enum ALeafOverByteArray {}
 /// }
 /// type M = ScalarMarker<u32, Varint>;
 /// let ctx = Context::default();
-/// let merged = <Via<AsU32, Wrap> as Decode<'_, Brina, M>>::merge(
+/// let merged = <Via<AsU32, Wrap> as Decode<'_, Sheer, M>>::merge(
 ///   Via::new(Wrap(1)),
 ///   &mut Reader::new(&[2]),
 ///   &mut DecodeCx::new(&ctx),
@@ -1703,7 +1703,7 @@ pub enum ALeafOverByteArray {}
 ///   codec::Decode,
 ///   context::DecodeCx,
 ///   error::Rejected,
-///   brina::{Context, Brina, Reader},
+///   sheer::{Context, Sheer, Reader},
 ///   proxy::{Proxy, Via},
 ///   shape::Encodable,
 /// };
@@ -1715,9 +1715,9 @@ pub enum ALeafOverByteArray {}
 ///   fn to_repr(value: &Bucket) -> Vec<u32> { value.0.clone() }
 ///   fn from_repr(repr: Vec<u32>) -> Result<Bucket, Rejected> { Ok(Bucket(repr)) }
 /// }
-/// type BucketList = <Vec<u32> as Encodable<Brina>>::Single;
+/// type BucketList = <Vec<u32> as Encodable<Sheer>>::Single;
 /// let ctx = Context::default();
-/// let _ = <Via<AsBucket, Bucket> as Decode<'_, Brina, BucketList>>::merge(
+/// let _ = <Via<AsBucket, Bucket> as Decode<'_, Sheer, BucketList>>::merge(
 ///   Via::new(Bucket(Vec::new())),
 ///   &mut Reader::new(&[]),
 ///   &mut DecodeCx::new(&ctx),
@@ -1732,7 +1732,7 @@ pub enum AViaMergeOnAContainer {}
 /// ```
 /// use brina_proto::{
 ///   alloc::{Allocator, Global},
-///   brina::selector::SameAlloc,
+///   sheer::selector::SameAlloc,
 /// };
 /// fn same<A: Allocator + Clone, B: Allocator + Clone>()
 /// where
@@ -1747,8 +1747,8 @@ pub enum AViaMergeOnAContainer {}
 ///   alloc::{Allocator, Global},
 ///   context::DecodeCx,
 ///   error::DecodeError,
-///   brina::{
-///     Brina, Reader,
+///   sheer::{
+///     Sheer, Reader,
 ///     selector::{ReadSelector, SameAlloc, UnknownPart},
 ///   },
 ///   selector::Hold,
@@ -1763,7 +1763,7 @@ pub enum AViaMergeOnAContainer {}
 ///     _: &mut H,
 ///     _: &mut Reader<'_>,
 ///     _: &mut UnknownPart<Self>,
-///     _: &mut DecodeCx<'_, Brina, Self>,
+///     _: &mut DecodeCx<'_, Sheer, Self>,
 ///   ) -> Result<(), DecodeError>
 ///   where
 ///     S: ReadSelector<Global>,
@@ -1856,8 +1856,8 @@ pub enum AMarkedSelectorOverAnUnmarkedOne {}
 ///
 /// ```
 /// use std::collections::{BTreeMap, BTreeSet};
-/// use brina_proto::{codec::GrowInPlace, brina::Brina};
-/// fn in_place<'a, E, C: GrowInPlace<'a, Brina, E>>() {}
+/// use brina_proto::{codec::GrowInPlace, sheer::Sheer};
+/// fn in_place<'a, E, C: GrowInPlace<'a, Sheer, E>>() {}
 /// in_place::<u8, Vec<u8>>();
 /// in_place::<u8, BTreeSet<u8>>();
 /// in_place::<(u8, u8), BTreeMap<u8, u8>>();
@@ -1865,28 +1865,28 @@ pub enum AMarkedSelectorOverAnUnmarkedOne {}
 ///
 /// ```compile_fail,E0277
 /// use std::rc::Rc;
-/// use brina_proto::{codec::GrowInPlace, brina::Brina};
-/// fn in_place<'a, C: GrowInPlace<'a, Brina, u8>>() {}
+/// use brina_proto::{codec::GrowInPlace, sheer::Sheer};
+/// fn in_place<'a, C: GrowInPlace<'a, Sheer, u8>>() {}
 /// in_place::<Rc<[u8]>>();
 /// ```
 ///
 /// ```compile_fail,E0277
 /// use std::sync::Arc;
-/// use brina_proto::{codec::GrowInPlace, brina::Brina};
-/// fn in_place<'a, C: GrowInPlace<'a, Brina, u8>>() {}
+/// use brina_proto::{codec::GrowInPlace, sheer::Sheer};
+/// fn in_place<'a, C: GrowInPlace<'a, Sheer, u8>>() {}
 /// in_place::<Arc<[u8]>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{codec::GrowInPlace, brina::Brina};
-/// fn in_place<'a, C: GrowInPlace<'a, Brina, u8>>() {}
+/// use brina_proto::{codec::GrowInPlace, sheer::Sheer};
+/// fn in_place<'a, C: GrowInPlace<'a, Sheer, u8>>() {}
 /// in_place::<Box<[u8]>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{codec::GrowInPlace, brina::Brina};
+/// use brina_proto::{codec::GrowInPlace, sheer::Sheer};
 /// use packvec::DefaultSize;
-/// fn in_place<'a, C: GrowInPlace<'a, Brina, u8>>() {}
+/// fn in_place<'a, C: GrowInPlace<'a, Sheer, u8>>() {}
 /// in_place::<packvec::Vec<u8, DefaultSize>>();
 /// ```
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -1895,16 +1895,16 @@ pub enum AContainerThatCannotGrowInPlace {}
 /// `bytes::Bytes` grows in a `Vec<u8>` until close, so it implements `Grow` but not `GrowInPlace`.
 ///
 /// ```
-/// use brina_proto::{codec::{Grow, GrowInPlace}, brina::Brina};
-/// fn grows<'a, C: Grow<'a, Brina, u8>>() {}
-/// fn in_place<'a, C: GrowInPlace<'a, Brina, u8>>() {}
+/// use brina_proto::{codec::{Grow, GrowInPlace}, sheer::Sheer};
+/// fn grows<'a, C: Grow<'a, Sheer, u8>>() {}
+/// fn in_place<'a, C: GrowInPlace<'a, Sheer, u8>>() {}
 /// grows::<bytes_1::Bytes>();
 /// in_place::<Vec<u8>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{codec::GrowInPlace, brina::Brina};
-/// fn in_place<'a, C: GrowInPlace<'a, Brina, u8>>() {}
+/// use brina_proto::{codec::GrowInPlace, sheer::Sheer};
+/// fn in_place<'a, C: GrowInPlace<'a, Sheer, u8>>() {}
 /// in_place::<bytes_1::Bytes>();
 /// ```
 #[cfg(all(feature = "bytes_1", any(feature = "std", feature = "alloc")))]
@@ -1914,16 +1914,16 @@ pub enum ABytesThatCannotGrowInPlace {}
 /// `GrowInPlace`.
 ///
 /// ```
-/// use brina_proto::{codec::{Grow, GrowInPlace}, brina::Brina};
-/// fn grows<'a, C: Grow<'a, Brina, u8>>() {}
-/// fn in_place<'a, C: GrowInPlace<'a, Brina, u8>>() {}
+/// use brina_proto::{codec::{Grow, GrowInPlace}, sheer::Sheer};
+/// fn grows<'a, C: Grow<'a, Sheer, u8>>() {}
+/// fn in_place<'a, C: GrowInPlace<'a, Sheer, u8>>() {}
 /// grows::<triomphe_0_1::Arc<[u8]>>();
 /// in_place::<Vec<u8>>();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::{codec::GrowInPlace, brina::Brina};
-/// fn in_place<'a, C: GrowInPlace<'a, Brina, u8>>() {}
+/// use brina_proto::{codec::GrowInPlace, sheer::Sheer};
+/// fn in_place<'a, C: GrowInPlace<'a, Sheer, u8>>() {}
 /// in_place::<triomphe_0_1::Arc<[u8]>>();
 /// ```
 #[cfg(all(
@@ -1937,68 +1937,68 @@ pub enum ATriompheSliceThatCannotGrowInPlace {}
 /// the identity; external types cannot implement it even when `Grow::Growing = Self`.
 ///
 /// ```
-/// use brina_proto::{brina::Brina, codec::GrowInPlace, numbers::Numbers};
-/// fn in_place<'a, C: GrowInPlace<'a, Brina, u32>>() {}
+/// use brina_proto::{sheer::Sheer, codec::GrowInPlace, numbers::Numbers};
+/// fn in_place<'a, C: GrowInPlace<'a, Sheer, u32>>() {}
 /// in_place::<Numbers<'_, u32>>();
 /// ```
 ///
 /// ```compile_fail,E0277
 /// use brina_proto::{
-///   brina::{Brina, Record},
+///   sheer::{Sheer, Record},
 ///   codec::{Grow, GrowInPlace},
 ///   context::DecodeCx,
 ///   error::DecodeError,
 /// };
 /// struct Mine;
-/// impl<'a> Grow<'a, Brina, u32> for Mine {
+/// impl<'a> Grow<'a, Sheer, u32> for Mine {
 ///   type Growing = Self;
-///   fn begin(_: u32, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+///   fn begin(_: u32, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
 ///     Ok(Self)
 ///   }
-///   fn resume(self, _: usize, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+///   fn resume(self, _: usize, _: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
 ///     Ok(self)
 ///   }
-///   fn grow(_: &mut Self, _: u32, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Brina>) -> Result<(), DecodeError> {
+///   fn grow(_: &mut Self, _: u32, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Sheer>) -> Result<(), DecodeError> {
 ///     Ok(())
 ///   }
-///   fn join(_: &mut Self, _: Self, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Brina>) -> Result<(), DecodeError> {
+///   fn join(_: &mut Self, _: Self, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Sheer>) -> Result<(), DecodeError> {
 ///     Ok(())
 ///   }
-///   fn close(growing: Self, _: usize, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+///   fn close(growing: Self, _: usize, _: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
 ///     Ok(growing)
 ///   }
 /// }
-/// impl<'a> GrowInPlace<'a, Brina, u32> for Mine {}
+/// impl<'a> GrowInPlace<'a, Sheer, u32> for Mine {}
 /// ```
 ///
 /// ```compile_fail,E0277
 /// use brina_proto::{
-///   brina::{Brina, Record},
+///   sheer::{Sheer, Record},
 ///   codec::{Grow, GrowInPlace},
 ///   context::DecodeCx,
 ///   error::DecodeError,
 /// };
 /// struct Buffered;
 /// struct Staging;
-/// impl<'a> Grow<'a, Brina, u32> for Buffered {
+/// impl<'a> Grow<'a, Sheer, u32> for Buffered {
 ///   type Growing = Staging;
-///   fn begin(_: u32, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Brina>) -> Result<Staging, DecodeError> {
+///   fn begin(_: u32, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Sheer>) -> Result<Staging, DecodeError> {
 ///     Ok(Staging)
 ///   }
-///   fn resume(self, _: usize, _: &mut DecodeCx<'_, Brina>) -> Result<Staging, DecodeError> {
+///   fn resume(self, _: usize, _: &mut DecodeCx<'_, Sheer>) -> Result<Staging, DecodeError> {
 ///     Ok(Staging)
 ///   }
-///   fn grow(_: &mut Staging, _: u32, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Brina>) -> Result<(), DecodeError> {
+///   fn grow(_: &mut Staging, _: u32, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Sheer>) -> Result<(), DecodeError> {
 ///     Ok(())
 ///   }
-///   fn join(_: &mut Staging, _: Self, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Brina>) -> Result<(), DecodeError> {
+///   fn join(_: &mut Staging, _: Self, _: usize, _: Record<'a>, _: &mut DecodeCx<'_, Sheer>) -> Result<(), DecodeError> {
 ///     Ok(())
 ///   }
-///   fn close(_: Staging, _: usize, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+///   fn close(_: Staging, _: usize, _: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
 ///     Ok(Self)
 ///   }
 /// }
-/// impl<'a> GrowInPlace<'a, Brina, u32> for Buffered {}
+/// impl<'a> GrowInPlace<'a, Sheer, u32> for Buffered {}
 /// ```
 pub enum AGrowInPlaceIsSealed {}
 
@@ -2007,7 +2007,7 @@ pub enum AGrowInPlaceIsSealed {}
 ///
 /// ```
 /// use brina_proto::{
-///   brina::{
+///   sheer::{
 ///     Context, SingleOf,
 ///     fetch::{self, Tag as _},
 ///     field::Head,
@@ -2056,7 +2056,7 @@ pub enum AGrowInPlaceIsSealed {}
 ///
 /// ```compile_fail,E0277
 /// use brina_proto::{
-///   brina::{
+///   sheer::{
 ///     Context, SingleOf,
 ///     field_encoder::{FieldWriter, Unnamed},
 ///     stream::StreamIds,
@@ -2083,7 +2083,7 @@ pub enum AGrowInPlaceIsSealed {}
 ///
 /// ```compile_fail,E0277
 /// use brina_proto::{
-///   brina::{
+///   sheer::{
 ///     Context, SingleOf,
 ///     field_encoder::{FieldWriter, Unnamed},
 ///     stream::StreamIds,
@@ -2111,7 +2111,7 @@ pub enum AGrowInPlaceIsSealed {}
 ///
 /// ```compile_fail,E0277
 /// use brina_proto::{
-///   brina::{
+///   sheer::{
 ///     Context, SingleOf,
 ///     field::Head,
 ///     field_encoder::{FieldWriter, Unnamed},
@@ -2144,7 +2144,7 @@ pub enum AGrowInPlaceIsSealed {}
 ///
 /// ```compile_fail,E0277
 /// use brina_proto::{
-///   brina::{
+///   sheer::{
 ///     Context, SingleOf,
 ///     field::Head,
 ///     field_encoder::{FieldWriter, Unnamed},
@@ -2179,7 +2179,7 @@ pub enum AGrowInPlaceIsSealed {}
 ///
 /// ```compile_fail,E0277
 /// use brina_proto::{
-///   brina::{SingleOf, fetch, stream::StreamIds},
+///   sheer::{SingleOf, fetch, stream::StreamIds},
 ///   marker::NullMarker,
 /// };
 /// type M = SingleOf<u32>;
@@ -2188,7 +2188,7 @@ pub enum AGrowInPlaceIsSealed {}
 ///
 /// ```compile_fail,E0277
 /// use brina_proto::{
-///   brina::{SingleOf, fetch, field::Head, stream::StreamIds},
+///   sheer::{SingleOf, fetch, field::Head, stream::StreamIds},
 ///   marker::NullMarker,
 /// };
 /// type M = SingleOf<u32>;
@@ -2200,7 +2200,7 @@ pub enum AGrowInPlaceIsSealed {}
 ///
 /// ```compile_fail,E0277
 /// use brina_proto::{
-///   brina::{SingleOf, fetch, stream::StreamIds},
+///   sheer::{SingleOf, fetch, stream::StreamIds},
 ///   marker::NullMarker,
 ///   selector::Want,
 /// };
@@ -2213,7 +2213,7 @@ pub enum AGrowInPlaceIsSealed {}
 ///
 /// ```compile_fail,E0277
 /// use brina_proto::{
-///   brina::{SingleOf, fetch, field::Head, stream::StreamIds},
+///   sheer::{SingleOf, fetch, field::Head, stream::StreamIds},
 ///   marker::NullMarker,
 ///   selector::Want,
 /// };
@@ -2227,7 +2227,7 @@ pub enum AGrowInPlaceIsSealed {}
 ///
 /// ```compile_fail,E0277
 /// use brina_proto::{
-///   brina::{
+///   sheer::{
 ///     Context, SingleOf,
 ///     field_encoder::{FieldWriter, Unnamed},
 ///     stream::StreamIds,

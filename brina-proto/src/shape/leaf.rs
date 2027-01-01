@@ -95,10 +95,10 @@ macro_rules! __leaf_lists {
   ($alloc:ident) => {
     #[inline]
     fn list_into_partial(
-      list: $crate::brina::__private::Vec<Self, $alloc>,
+      list: $crate::sheer::__private::Vec<Self, $alloc>,
       _: &mut $crate::limits::Budget<$alloc>,
     ) -> ::core::result::Result<
-      $crate::brina::__private::Vec<Self, $alloc>,
+      $crate::sheer::__private::Vec<Self, $alloc>,
       $crate::error::CompleteError,
     >
     where
@@ -109,10 +109,10 @@ macro_rules! __leaf_lists {
 
     #[inline]
     fn complete_list(
-      list: $crate::brina::__private::Vec<Self, $alloc>,
+      list: $crate::sheer::__private::Vec<Self, $alloc>,
       _: &mut $crate::limits::Budget<$alloc>,
     ) -> ::core::result::Result<
-      $crate::brina::__private::Vec<Self, $alloc>,
+      $crate::sheer::__private::Vec<Self, $alloc>,
       $crate::error::CompleteError,
     >
     where

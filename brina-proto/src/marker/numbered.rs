@@ -4,8 +4,8 @@ use core::marker::PhantomData;
 
 use super::{Marker, NonNullMarker, Wire, sealed::Sealed};
 use crate::{
-  brina::{Brina, WireType},
   shape::Selectable,
+  sheer::{Sheer, WireType},
 };
 
 /// A union, in any of its shapes.
@@ -25,9 +25,9 @@ impl<T: Selectable> Marker for InterfaceMarker<T> {
 }
 impl<T: Selectable> NonNullMarker for UnionMarker<T> {}
 impl<T: Selectable> NonNullMarker for InterfaceMarker<T> {}
-impl<T: Selectable> Wire<Brina> for UnionMarker<T> {
+impl<T: Selectable> Wire<Sheer> for UnionMarker<T> {
   const WIRE_TYPE: Option<WireType> = Some(WireType::LengthDelimited);
 }
-impl<T: Selectable> Wire<Brina> for InterfaceMarker<T> {
+impl<T: Selectable> Wire<Sheer> for InterfaceMarker<T> {
   const WIRE_TYPE: Option<WireType> = Some(WireType::LengthDelimited);
 }

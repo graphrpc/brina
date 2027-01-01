@@ -28,7 +28,6 @@ mod owned {
 
   use crate::{
     alloc::{Allocator, Global},
-    brina::{Brina, Reader},
     codec::{Decode, Each, Grow, PartialDecode, Put},
     context::DecodeCx,
     error::{CompleteError, DecodeError, DecodeErrorKind, KeepError},
@@ -41,6 +40,7 @@ mod owned {
       list::{list_shape, one_form, push, vec_lists},
       pointer::borrows_behind_a_box,
     },
+    sheer::{Reader, Sheer},
   };
 
   /// What `triomphe::Arc<T>` allocates: one strong count and the value.
@@ -240,10 +240,10 @@ mod owned {
   ]);
 
   // `triomphe::Arc<str>`
-  impl<'de> Decode<'de, Brina, StringMarker> for Arc<str> {
-    fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  impl<'de> Decode<'de, Sheer, StringMarker> for Arc<str> {
+    fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
       let at = r.offset();
-      let text = <&'de str as Decode<'de, Brina, StringMarker>>::decode(r, cx)?;
+      let text = <&'de str as Decode<'de, Sheer, StringMarker>>::decode(r, cx)?;
       let cost =
         slice_bytes::<u8>(text.len()).ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, at))?;
       cx.budget().charge_elements(1, cost, at)?;
@@ -253,10 +253,10 @@ mod owned {
     }
   }
 
-  leaf_partial_decode!([] Brina, StringMarker, Arc<str>, Global);
+  leaf_partial_decode!([] Sheer, StringMarker, Arc<str>, Global);
 
-  impl IntoOwnedShape<Brina, Arc<str>> for &str {
-    fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<Arc<str>, DecodeError> {
+  impl IntoOwnedShape<Sheer, Arc<str>> for &str {
+    fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<Arc<str>, DecodeError> {
       let cost =
         slice_bytes::<u8>(self.len()).ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, 0))?;
       cx.charge_copy(1, cost)?;
@@ -266,7 +266,7 @@ mod owned {
     }
   }
 
-  impl Shape<Brina> for Arc<str> {
+  impl Shape<Sheer> for Arc<str> {
     type Ref<'a>
       = &'a str
     where
@@ -280,29 +280,29 @@ mod owned {
     where
       Self: 'a;
     vec_lists!(Global);
-    one_form!(Brina, Global);
+    one_form!(Sheer, Global);
 
     #[inline]
     fn decode_ref<'a>(
       r: &mut Reader<'a>,
-      cx: &mut DecodeCx<'_, Brina>,
+      cx: &mut DecodeCx<'_, Sheer>,
     ) -> Result<&'a str, DecodeError>
     where
       Self: 'a,
     {
-      <&'a str as Decode<'a, Brina, StringMarker>>::decode(r, cx)
+      <&'a str as Decode<'a, Sheer, StringMarker>>::decode(r, cx)
     }
 
     #[inline]
     fn decode_partial_ref<'a>(
       r: &mut Reader<'a>,
       _: &(),
-      cx: &mut DecodeCx<'_, Brina>,
+      cx: &mut DecodeCx<'_, Sheer>,
     ) -> Result<&'a str, DecodeError>
     where
       Self: 'a,
     {
-      <&'a str as Decode<'a, Brina, StringMarker>>::decode(r, cx)
+      <&'a str as Decode<'a, Sheer, StringMarker>>::decode(r, cx)
     }
   }
 
@@ -636,10 +636,10 @@ mod owned {
   ]);
 
   // `triomphe::Arc<[u8]>` under `BytesMarker` (`Encode`/`PartialEncode` come from `points_to!`).
-  impl<'de> Decode<'de, Brina, BytesMarker> for Arc<[u8]> {
-    fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  impl<'de> Decode<'de, Sheer, BytesMarker> for Arc<[u8]> {
+    fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
       let at = r.offset();
-      let bytes = <&'de [u8] as Decode<'de, Brina, BytesMarker>>::decode(r, cx)?;
+      let bytes = <&'de [u8] as Decode<'de, Sheer, BytesMarker>>::decode(r, cx)?;
       let cost =
         slice_bytes::<u8>(bytes.len()).ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, at))?;
       cx.budget().charge_elements(1, cost, at)?;
@@ -649,5 +649,5 @@ mod owned {
     }
   }
 
-  leaf_partial_decode!([] Brina, BytesMarker, Arc<[u8]>, Global);
+  leaf_partial_decode!([] Sheer, BytesMarker, Arc<[u8]>, Global);
 }

@@ -121,12 +121,12 @@ mod owned {
 
   use super::*;
   use crate::{
-    brina::Brina,
     codec::{Decode, Each, Grow, PartialDecode, Put},
     context::DecodeCx,
     error::{DecodeError, DecodeErrorKind, Rejected},
     numbers::{NumberItem, Numbers},
     shape::{IntoOwnedList, IntoOwnedShape, list::push},
+    sheer::Sheer,
   };
 
   /// Local mirror of packvec's private shared-vector header layout (strong count, base pointer,
@@ -517,7 +517,7 @@ mod owned {
     }
   }
 
-  impl<E, S, A, B> IntoOwnedShape<Brina, packvec::Vec<E, S, B>, B> for Numbers<'_, E, A>
+  impl<E, S, A, B> IntoOwnedShape<Sheer, packvec::Vec<E, S, B>, B> for Numbers<'_, E, A>
   where
     E: NumberItem + Send + Sync,
     S: InlineSize,
@@ -526,7 +526,7 @@ mod owned {
   {
     fn to_owned_shape(
       &self,
-      cx: &mut DecodeCx<'_, Brina, B>,
+      cx: &mut DecodeCx<'_, Sheer, B>,
     ) -> Result<packvec::Vec<E, S, B>, DecodeError> {
       from_owned_list(self, cx)
     }
@@ -538,18 +538,18 @@ mod owned {
 
     use super::*;
     use crate::{
-      brina::{Context, Reader},
       codec::Elements,
       shape::Encodable,
+      sheer::{Context, Reader},
     };
 
-    type Element = <u32 as Encodable<Brina>>::Element;
+    type Element = <u32 as Encodable<Sheer>>::Element;
 
     #[test]
     fn packed_put_refuses_extra_elements() {
       let wrong = |at| Err(DecodeError::new(DecodeErrorKind::LengthMismatch, at));
       let context = Context::default();
-      let mut cx = DecodeCx::<Brina>::new(&context);
+      let mut cx = DecodeCx::<Sheer>::new(&context);
 
       let mut items = Vec::new();
       let put = PackedPut {
@@ -557,16 +557,16 @@ mod owned {
         limit: None,
       };
       let mut sink = Each::new(
-        <u32 as Decode<'_, Brina, Element>>::null,
-        <u32 as Decode<'_, Brina, Element>>::decode,
+        <u32 as Decode<'_, Sheer, Element>>::null,
+        <u32 as Decode<'_, Sheer, Element>>::decode,
         put,
       );
       let mut r = Reader::new(&[1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0]);
-      Elements::<Brina>::begin(&mut sink, Some(2), 0, &mut cx).unwrap();
-      Elements::<Brina>::value(&mut sink, &mut r, &mut cx).unwrap();
-      Elements::<Brina>::value(&mut sink, &mut r, &mut cx).unwrap();
+      Elements::<Sheer>::begin(&mut sink, Some(2), 0, &mut cx).unwrap();
+      Elements::<Sheer>::value(&mut sink, &mut r, &mut cx).unwrap();
+      Elements::<Sheer>::value(&mut sink, &mut r, &mut cx).unwrap();
       assert_eq!(
-        Elements::<Brina>::value(&mut sink, &mut r, &mut cx),
+        Elements::<Sheer>::value(&mut sink, &mut r, &mut cx),
         wrong(8)
       );
 
@@ -576,14 +576,14 @@ mod owned {
         limit: None,
       };
       let mut sink = Each::new(
-        <u32 as Decode<'_, Brina, Element>>::null,
-        <u32 as Decode<'_, Brina, Element>>::decode,
+        <u32 as Decode<'_, Sheer, Element>>::null,
+        <u32 as Decode<'_, Sheer, Element>>::decode,
         put,
       );
       let mut r = Reader::new(&[1, 0, 0, 0]);
-      Elements::<Brina>::begin(&mut sink, Some(0), 0, &mut cx).unwrap();
+      Elements::<Sheer>::begin(&mut sink, Some(0), 0, &mut cx).unwrap();
       assert_eq!(
-        Elements::<Brina>::value(&mut sink, &mut r, &mut cx),
+        Elements::<Sheer>::value(&mut sink, &mut r, &mut cx),
         wrong(0)
       );
     }
@@ -591,21 +591,21 @@ mod owned {
     #[test]
     fn packed_uncounted_finishes_with_header_room() {
       let context = Context::default();
-      let mut cx = DecodeCx::<Brina>::new(&context);
+      let mut cx = DecodeCx::<Sheer>::new(&context);
       let mut items = Vec::new();
       let put = PackedPut {
         items: &mut items,
         limit: None,
       };
       let mut sink = Each::new(
-        <u32 as Decode<'_, Brina, Element>>::null,
-        <u32 as Decode<'_, Brina, Element>>::decode,
+        <u32 as Decode<'_, Sheer, Element>>::null,
+        <u32 as Decode<'_, Sheer, Element>>::decode,
         put,
       );
       let mut r = Reader::new(&[7, 0, 0, 0, 8, 0, 0, 0, 9, 0, 0, 0]);
-      Elements::<Brina>::begin(&mut sink, None, 0, &mut cx).unwrap();
+      Elements::<Sheer>::begin(&mut sink, None, 0, &mut cx).unwrap();
       for _ in 0..3 {
-        Elements::<Brina>::value(&mut sink, &mut r, &mut cx).unwrap();
+        Elements::<Sheer>::value(&mut sink, &mut r, &mut cx).unwrap();
       }
       let packed: packvec::Vec<u32, DefaultSize> = finish(items, false, 0, cx.budget()).unwrap();
       assert_eq!(packed.as_slice(), [7, 8, 9]);
@@ -623,16 +623,16 @@ mod owned {
         Err(DecodeError::new(DecodeErrorKind::MemoryLimit, 29))
       );
       let context = Context::default();
-      let mut cx = DecodeCx::<Brina>::new(&context);
+      let mut cx = DecodeCx::<Sheer>::new(&context);
       let a = std::vec![(), ()];
       let b = std::vec![(), (), ()];
       let first: packvec::Vec<(), DefaultSize> = finish(a, false, 0, cx.budget()).unwrap();
       let second: packvec::Vec<(), DefaultSize> = finish(b, false, 0, cx.budget()).unwrap();
       let mut growing =
-        <packvec::Vec<(), DefaultSize> as Grow<'_, Brina, ()>>::resume(first, 5, &mut cx).unwrap();
+        <packvec::Vec<(), DefaultSize> as Grow<'_, Sheer, ()>>::resume(first, 5, &mut cx).unwrap();
       join_vecs(&mut growing.0, second, 11, cx.budget()).unwrap();
       let joined =
-        <packvec::Vec<(), DefaultSize> as Grow<'_, Brina, ()>>::close(growing, 0, &mut cx).unwrap();
+        <packvec::Vec<(), DefaultSize> as Grow<'_, Sheer, ()>>::close(growing, 0, &mut cx).unwrap();
       assert_eq!(joined.len(), 5);
     }
   }

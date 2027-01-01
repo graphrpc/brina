@@ -7,13 +7,13 @@
 use smallvec_1::SmallVec;
 
 use crate::{
-  brina::{Brina, Out},
   codec::{Encode, PartialEncode},
   context::{SizeCx, WriteCx},
   error::{EncodeError, KeepError},
   limits::Budget,
   marker::BytesMarker,
   shape::{Keep, OwnedShape, list::list},
+  sheer::{Out, Sheer},
 };
 
 list!([, const N: usize] SmallVec<[T; N]>);
@@ -29,22 +29,22 @@ impl<S, R: Keep<S>, const N: usize> Keep<S> for SmallVec<[R; N]> {
   }
 }
 
-impl<const N: usize> Encode<Brina, BytesMarker> for SmallVec<[u8; N]> {
+impl<const N: usize> Encode<Sheer, BytesMarker> for SmallVec<[u8; N]> {
   #[inline]
-  fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
-    <[u8] as Encode<Brina, BytesMarker>>::encoded_len(self, cx)
+  fn encoded_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
+    <[u8] as Encode<Sheer, BytesMarker>>::encoded_len(self, cx)
   }
 
   #[inline]
-  fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
-    <[u8] as Encode<Brina, BytesMarker>>::encode(self, out, cx)
+  fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
+    <[u8] as Encode<Sheer, BytesMarker>>::encode(self, out, cx)
   }
 }
 
-impl<const N: usize> PartialEncode<Brina, BytesMarker> for SmallVec<[u8; N]> {
+impl<const N: usize> PartialEncode<Sheer, BytesMarker> for SmallVec<[u8; N]> {
   #[inline]
-  fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Brina>) -> usize {
-    <[u8] as Encode<Brina, BytesMarker>>::encoded_len(self, cx)
+  fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Sheer>) -> usize {
+    <[u8] as Encode<Sheer, BytesMarker>>::encoded_len(self, cx)
   }
 
   #[inline]
@@ -52,9 +52,9 @@ impl<const N: usize> PartialEncode<Brina, BytesMarker> for SmallVec<[u8; N]> {
     &self,
     _: &(),
     out: &mut Out<'_>,
-    cx: &mut WriteCx<'_, Brina>,
+    cx: &mut WriteCx<'_, Sheer>,
   ) -> Result<(), EncodeError> {
-    <[u8] as Encode<Brina, BytesMarker>>::encode(self, out, cx)
+    <[u8] as Encode<Sheer, BytesMarker>>::encode(self, out, cx)
   }
 }
 
@@ -64,7 +64,6 @@ mod owned {
 
   use crate::{
     alloc::Global,
-    brina::{Brina, Reader},
     codec::{Decode, Each, Grow, GrowInPlace, PartialDecode, Put},
     context::DecodeCx,
     error::{CompleteError, DecodeError, DecodeErrorKind},
@@ -72,6 +71,7 @@ mod owned {
     limits::Budget,
     marker::{BytesMarker, ListMarker, Wire},
     shape::{Complete, IntoOwnedList, IntoOwnedShape, list::list_shape},
+    sheer::{Reader, Sheer},
   };
 
   /// Pushes an element for which room already exists; refuses a full buffer rather than letting
@@ -351,10 +351,10 @@ mod owned {
     }
   }
 
-  impl<'de, const N: usize> Decode<'de, Brina, BytesMarker> for SmallVec<[u8; N]> {
-    fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  impl<'de, const N: usize> Decode<'de, Sheer, BytesMarker> for SmallVec<[u8; N]> {
+    fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
       let at = r.offset();
-      let bytes = <&'de [u8] as Decode<'de, Brina, BytesMarker>>::decode(r, cx)?;
+      let bytes = <&'de [u8] as Decode<'de, Sheer, BytesMarker>>::decode(r, cx)?;
       let mut out = Self::new();
       if bytes.len() > out.capacity() {
         cx.budget().charge_elements(bytes.len(), 1, at)?;
@@ -367,14 +367,14 @@ mod owned {
     }
   }
 
-  impl<'de, const N: usize> PartialDecode<'de, Brina, BytesMarker> for SmallVec<[u8; N]> {
+  impl<'de, const N: usize> PartialDecode<'de, Sheer, BytesMarker> for SmallVec<[u8; N]> {
     #[inline]
     fn partial_decode(
       r: &mut Reader<'de>,
       _: &(),
-      cx: &mut DecodeCx<'_, Brina>,
+      cx: &mut DecodeCx<'_, Sheer>,
     ) -> Result<Self, DecodeError> {
-      <Self as Decode<'de, Brina, BytesMarker>>::decode(r, cx)
+      <Self as Decode<'de, Sheer, BytesMarker>>::decode(r, cx)
     }
   }
 
