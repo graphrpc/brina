@@ -1738,3 +1738,128 @@ fn allocator_and_needs_refusals() {
     );
   }
 }
+
+#[test]
+fn equivalent_unreadable_reference_refused_at_reference() {
+  check(
+    "#[brina(equivalent = Target)] struct Alt<'a> { #[brina(tag = 1)] name: «&»'a mut str }",
+    &["an equivalent declaration cannot hold a reference that cannot be lent from an input"],
+  );
+}
+
+#[test]
+fn reserved_brina_prefix_is_refused_on_items_fields_and_variants() {
+  let msg = |name: &str| {
+    format!("`{name}` starts with `__Brina` or `__brina`, which is reserved for generated code")
+  };
+  check(
+    "struct «__BrinaMessage» { #[brina(tag = 1)] id: u32 }",
+    &[&msg("__BrinaMessage")],
+  );
+  check(
+    "struct M { #[brina(tag = 1)] «__brina_field»: u32 }",
+    &[&msg("__brina_field")],
+  );
+  check(
+    "struct M { #[brina(tag = 1)] id: u32, #[brina(skip)] «__BrinaSkip»: u32 }",
+    &[&msg("__BrinaSkip")],
+  );
+  check(
+    "#[brina(repr = u8)] enum E { #[brina(number = 1)] «__BrinaVar» }",
+    &[&msg("__BrinaVar")],
+  );
+  check(
+    "enum U { #[brina(number = 1)] «__brina_member»(Alpha) }",
+    &[&msg("__brina_member")],
+  );
+}
+
+#[test]
+fn repr_packed_is_refused_at_packed_token() {
+  let expected = "`#[repr(packed)]` is not supported: generated codecs take references to fields";
+  check(
+    "#[repr(C, «packed»)] struct M { #[brina(tag = 1)] id: u32 }",
+    &[expected],
+  );
+  check(
+    "#[repr(«packed»)] struct M { #[brina(tag = 1)] id: u32 }",
+    &[expected],
+  );
+  check(
+    "#[repr(C, «packed»(2))] struct M { #[brina(tag = 1)] id: u32 }",
+    &[expected],
+  );
+  check(
+    "#[r#repr(C, «r#packed»)] struct M { #[brina(tag = 1)] id: u32 }",
+    &[expected],
+  );
+}
+
+#[test]
+fn raw_brina_attribute_and_projected_union_parameter_are_checked() {
+  check(
+    "#[r#brina(«bogus»)] struct M { #[brina(tag = 1)] id: u32 }",
+    &[
+      "unknown word `bogus`. A type takes: `flavors`, `lazy`, `unknown_inline`, `crate`, \
+       `field_codecs`, `equivalent`, `shapes`, `deny_unknown_fields`, `id`, `repr`, `reserved`, \
+       `keep_source`, `interface`, `implementors`, `allocator` and `needs`",
+    ],
+  );
+  check(
+    "enum U<T> { #[brina(number = 1)] Value(«T::NonNull») }",
+    &["a member is a message. Wrap the parameter in one: `struct Left<T> { value: T }`"],
+  );
+}
+
+#[test]
+fn deny_unknown_fields_on_unreadable_borrowing_message_is_refused_at_word() {
+  let expected = "`deny_unknown_fields` is a decoding policy, and this type has no reader";
+  check(
+    "#[brina(«deny_unknown_fields»)] struct Output<'a> { #[brina(tag = 1)] text: &'a mut str }",
+    &[expected],
+  );
+  check(
+    "#[brina(«deny_unknown_fields»)] struct Output<'a> { #[brina(tag = 1)] id: &'a u32 }",
+    &[expected],
+  );
+  check(
+    "#[brina(«deny_unknown_fields»)] struct Output<'a> { #[brina(tag = 1)] text: &'static str }",
+    &[expected],
+  );
+}
+
+#[test]
+fn integer_literals_with_unknown_suffix_are_refused_at_literal() {
+  check(
+    "struct S { #[brina(tag = «1O»)] id: u32 }",
+    &["unknown integer suffix `O`"],
+  );
+  check(
+    "enum E { #[brina(number = «3x»)] Ready }",
+    &["unknown integer suffix `x`"],
+  );
+  check(
+    "enum E { #[brina(number = -«3x»)] Ready }",
+    &["unknown integer suffix `x`"],
+  );
+  check(
+    "enum U { #[brina(number = «3x»)] Ready(Item) }",
+    &["unknown integer suffix `x`"],
+  );
+  check(
+    "#[brina(reserved(«1O»))] struct S { #[brina(tag = 2)] id: u32 }",
+    &["unknown integer suffix `O`"],
+  );
+  check(
+    "#[brina(reserved(3, «1O»))] struct S { #[brina(tag = 2)] id: u32 }",
+    &["unknown integer suffix `O`"],
+  );
+  check(
+    "#[brina(reserved(3, «1O», «2x»))] struct S { #[brina(tag = 2)] id: u32 }",
+    &["unknown integer suffix `O`", "unknown integer suffix `x`"],
+  );
+  check(
+    "#[brina(id = «1O»)] struct S { #[brina(tag = 1)] id: u32 }",
+    &["unknown integer suffix `O`"],
+  );
+}
