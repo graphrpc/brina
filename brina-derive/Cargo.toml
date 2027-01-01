@@ -1,0 +1,24 @@
+[package]
+name = "brina-derive"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+proc-macro = true
+
+[dependencies]
+brina-codegen = { path = "../brina-codegen" }
+brina-grammar = { path = "../brina-grammar" }
+proc-macro2 = "1"
+syn = { version = "3", features = ["full"] }
+
+[dev-dependencies]
+brina-proto = { path = "../brina-proto" }
+packvec.workspace = true
+
+[lints]
+workspace = true
