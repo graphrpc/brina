@@ -65,10 +65,10 @@ jobs:
         run: rustup toolchain install nightly --profile minimal --component miri --component rust-src --no-self-update
       - name: cargo miri setup
         run: cargo +nightly miri setup --target ${{ matrix.target }}
-      - name: cargo miri test -p brina-proto
-        run: cargo +nightly miri test -p brina-proto --target ${{ matrix.target }} --${{ matrix.features }}
-      # A command of its own: the family asks for `std`, and in one build with `brina-proto` it would
+      - name: cargo miri test -p swan-proto
+        run: cargo +nightly miri test -p swan-proto --target ${{ matrix.target }} --${{ matrix.features }}
+      # A command of its own: the family asks for `std`, and in one build with `swan-proto` it would
       # give a heap to the tests that have to run without one. So it has no leg without a heap.
-      - name: cargo miri test -p brina-family
+      - name: cargo miri test -p swan-family
         if: matrix.features == 'all-features'
-        run: cargo +nightly miri test -p brina-family --target ${{ matrix.target }}
+        run: cargo +nightly miri test -p swan-family --target ${{ matrix.target }}
