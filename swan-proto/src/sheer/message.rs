@@ -582,26 +582,26 @@ fn two_bodies(r: &Reader<'_>) -> DecodeError {
   DecodeError::new(DecodeErrorKind::DuplicateField, r.offset())
 }
 
-/// Writes what follows from the body codecs of a message under brina.
+/// Writes what follows from the body codecs of a message under swan.
 ///
 /// ```ignore
-/// brina_proto::sheer_codec! {
+/// swan_proto::sheer_codec! {
 ///   message [] User;
 ///   shapes [] 'a User = PartialUser, UserRef<'a>, PartialUserRef<'a>;
 /// }
-/// brina_proto::sheer_codec! {
+/// swan_proto::sheer_codec! {
 ///   message [T: EncodeParam<Scope, Sheer>] Page<T>;
 ///   shapes [T: Param<Scope, Sheer>] 'a Page<T> = PartialPage<T>, PageRef<'a, T>, PartialPageRef<'a, T>;
 /// }
-/// brina_proto::sheer_codec! {
+/// swan_proto::sheer_codec! {
 ///   message ['a, 'b] Event<'a, 'b>;
 ///   read ['de: 'a + 'b, 'a, 'b] 'de Event<'a, 'b> as Event<'a, 'b>;
 /// }
-/// brina_proto::sheer_codec! {
+/// swan_proto::sheer_codec! {
 ///   message [A: Allocator] Trade<A>;
 ///   shapes [A: Allocator + Clone] in A: 'a Trade<A> = PartialTrade<A>, TradeRef<'a, A>, PartialTradeRef<'a, A>;
 /// }
-/// brina_proto::sheer_codec! {
+/// swan_proto::sheer_codec! {
 ///   message [] Price;
 ///   shapes [] for [A: Allocator + Clone] in A: 'a Price = PartialPrice, PriceRef<'a>, PartialPriceRef<'a>;
 /// }
@@ -804,7 +804,7 @@ macro_rules! sheer_codec {
       $message:ty = $part:ty, $lent:ty, $lent_part:ty where [$($where:tt)*];
     $($rest:tt)*
   ) => {
-    $crate::__brina_shape_impl! {
+    $crate::__swan_shape_impl! {
       [$($generics)*] [$($reader)*] in $alloc: $a
         $message = $part, $lent, $lent_part where [$($where)*];
     }
@@ -834,18 +834,18 @@ macro_rules! sheer_codec {
     {
       fn encoded_len(
         &self,
-        __brina_cx: &mut $crate::context::SizeCx<'_, $crate::sheer::Sheer>,
+        __swan_cx: &mut $crate::context::SizeCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::primitive::usize {
-        __brina_cx.delimited(|__brina_cx| $crate::sheer::Body::body_len(self, __brina_cx))
+        __swan_cx.delimited(|__swan_cx| $crate::sheer::Body::body_len(self, __swan_cx))
       }
 
       fn encode(
         &self,
         out: &mut $crate::sheer::Out<'_>,
-        __brina_cx: &mut $crate::context::WriteCx<'_, $crate::sheer::Sheer>,
+        __swan_cx: &mut $crate::context::WriteCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::result::Result<(), $crate::error::EncodeError> {
-        __brina_cx.delimited(out, |out, __brina_cx| {
-          $crate::sheer::Body::encode_body(self, out, __brina_cx)
+        __swan_cx.delimited(out, |out, __swan_cx| {
+          $crate::sheer::Body::encode_body(self, out, __swan_cx)
         })
       }
     }
@@ -858,22 +858,22 @@ macro_rules! sheer_codec {
     {
       fn partial_encoded_len(
         &self,
-        __brina_sel: &<$message as $crate::shape::Selectable>::Selector,
-        __brina_cx: &mut $crate::context::SizeCx<'_, $crate::sheer::Sheer>,
+        __swan_sel: &<$message as $crate::shape::Selectable>::Selector,
+        __swan_cx: &mut $crate::context::SizeCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::primitive::usize {
-        __brina_cx.delimited(|__brina_cx| {
-          $crate::sheer::PartialBody::partial_body_len(self, __brina_sel, __brina_cx)
+        __swan_cx.delimited(|__swan_cx| {
+          $crate::sheer::PartialBody::partial_body_len(self, __swan_sel, __swan_cx)
         })
       }
 
       fn partial_encode(
         &self,
-        __brina_sel: &<$message as $crate::shape::Selectable>::Selector,
+        __swan_sel: &<$message as $crate::shape::Selectable>::Selector,
         out: &mut $crate::sheer::Out<'_>,
-        __brina_cx: &mut $crate::context::WriteCx<'_, $crate::sheer::Sheer>,
+        __swan_cx: &mut $crate::context::WriteCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::result::Result<(), $crate::error::EncodeError> {
-        __brina_cx.delimited(out, |out, __brina_cx| {
-          $crate::sheer::PartialBody::partial_encode_body(self, __brina_sel, out, __brina_cx)
+        __swan_cx.delimited(out, |out, __swan_cx| {
+          $crate::sheer::PartialBody::partial_encode_body(self, __swan_sel, out, __swan_cx)
         })
       }
     }
@@ -918,21 +918,21 @@ macro_rules! sheer_codec {
         <Self as $crate::sheer::DecodeBody<$de, $alloc>>::SINGLE_BODY;
 
       fn decode(
-        __brina_r: &mut $crate::sheer::Reader<$de>,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
+        __swan_r: &mut $crate::sheer::Reader<$de>,
+        __swan_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
-        __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| {
-          <Self as $crate::sheer::DecodeBody<$de, $alloc>>::decode_body(__brina_r, __brina_cx)
+        __swan_cx.nested(__swan_r, |__swan_r, __swan_cx| {
+          <Self as $crate::sheer::DecodeBody<$de, $alloc>>::decode_body(__swan_r, __swan_cx)
         })
       }
 
       fn merge(
         self,
-        __brina_r: &mut $crate::sheer::Reader<$de>,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
+        __swan_r: &mut $crate::sheer::Reader<$de>,
+        __swan_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
-        __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| {
-          <Self as $crate::sheer::DecodeBody<$de, $alloc>>::merge_body(self, __brina_r, __brina_cx)
+        __swan_cx.nested(__swan_r, |__swan_r, __swan_cx| {
+          <Self as $crate::sheer::DecodeBody<$de, $alloc>>::merge_body(self, __swan_r, __swan_cx)
         })
       }
     }
@@ -980,24 +980,24 @@ macro_rules! sheer_codec {
       >>::SINGLE_BODY;
 
       fn partial_decode(
-        __brina_r: &mut $crate::sheer::Reader<$de>,
-        __brina_sel: &<$message as $crate::shape::Selectable>::Selector,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
+        __swan_r: &mut $crate::sheer::Reader<$de>,
+        __swan_sel: &<$message as $crate::shape::Selectable>::Selector,
+        __swan_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
-        __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| {
-          $crate::sheer::PartialDecodeBody::partial_decode_body(__brina_r, __brina_sel, __brina_cx)
+        __swan_cx.nested(__swan_r, |__swan_r, __swan_cx| {
+          $crate::sheer::PartialDecodeBody::partial_decode_body(__swan_r, __swan_sel, __swan_cx)
         })
       }
 
       fn partial_merge(
         self,
-        __brina_r: &mut $crate::sheer::Reader<$de>,
-        __brina_sel: &<$message as $crate::shape::Selectable>::Selector,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
+        __swan_r: &mut $crate::sheer::Reader<$de>,
+        __swan_sel: &<$message as $crate::shape::Selectable>::Selector,
+        __swan_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
-        __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| {
+        __swan_cx.nested(__swan_r, |__swan_r, __swan_cx| {
           $crate::sheer::PartialDecodeBody::partial_merge_body(
-            self, __brina_r, __brina_sel, __brina_cx,
+            self, __swan_r, __swan_sel, __swan_cx,
           )
         })
       }
@@ -1011,7 +1011,7 @@ macro_rules! sheer_codec {
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[doc(hidden)]
 #[macro_export]
-macro_rules! __brina_shape_lists {
+macro_rules! __swan_shape_lists {
   ($alloc:ty, $a:lifetime, $lent:ty, $lent_part:ty) => {
     type ListRef<$a>
       = $crate::sheer::__private::Vec<$lent, $alloc>
@@ -1035,7 +1035,7 @@ macro_rules! __brina_shape_lists {
 #[cfg(not(any(feature = "std", feature = "alloc")))]
 #[doc(hidden)]
 #[macro_export]
-macro_rules! __brina_shape_lists {
+macro_rules! __swan_shape_lists {
   ($alloc:ty, $a:lifetime, $lent:ty, $lent_part:ty) => {
     type ListRef<$a>
       = <Self as $crate::shape::NonNullLists<$a, $crate::sheer::Sheer, $alloc>>::ListRef
@@ -1062,7 +1062,7 @@ macro_rules! __brina_shape_lists {
 /// crate's heap features.
 #[doc(hidden)]
 #[macro_export]
-macro_rules! __brina_shape_impl {
+macro_rules! __swan_shape_impl {
   (
     [$($generics:tt)*] [$($reader:tt)*] in $alloc:ty: $a:lifetime
       $message:ty = $part:ty, $lent:ty, $lent_part:ty where [$($where:tt)*];
@@ -1084,74 +1084,74 @@ macro_rules! __brina_shape_impl {
         = $lent_part
       where
         Self: $a;
-      $crate::__brina_shape_lists!($alloc, $a, $lent, $lent_part);
+      $crate::__swan_shape_lists!($alloc, $a, $lent, $lent_part);
 
       #[inline]
       fn decode_ref<$a>(
-        __brina_r: &mut $crate::sheer::Reader<$a>,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
+        __swan_r: &mut $crate::sheer::Reader<$a>,
+        __swan_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<$lent, $crate::error::DecodeError>
       where
         Self: $a,
       {
-        __brina_cx.nested(__brina_r, <$lent as $crate::sheer::DecodeBody<$a, $alloc>>::decode_body)
+        __swan_cx.nested(__swan_r, <$lent as $crate::sheer::DecodeBody<$a, $alloc>>::decode_body)
       }
 
       #[inline]
       fn decode_ref_element<$a>(
-        __brina_r: &mut $crate::sheer::Reader<$a>,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
+        __swan_r: &mut $crate::sheer::Reader<$a>,
+        __swan_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<$lent, $crate::error::DecodeError>
       where
         Self: $a,
       {
-        __brina_cx.nested(__brina_r, <$lent as $crate::sheer::DecodeBody<$a, $alloc>>::decode_body)
+        __swan_cx.nested(__swan_r, <$lent as $crate::sheer::DecodeBody<$a, $alloc>>::decode_body)
       }
 
       #[inline]
       fn decode_partial_ref<$a>(
-        __brina_r: &mut $crate::sheer::Reader<$a>,
-        __brina_sel: &<Self as $crate::shape::Selectable>::Selector,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
+        __swan_r: &mut $crate::sheer::Reader<$a>,
+        __swan_sel: &<Self as $crate::shape::Selectable>::Selector,
+        __swan_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<$lent_part, $crate::error::DecodeError>
       where
         Self: $a,
       {
-        __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| {
+        __swan_cx.nested(__swan_r, |__swan_r, __swan_cx| {
           <$lent_part as $crate::sheer::PartialDecodeBody<$a, _, $alloc>>::partial_decode_body(
-            __brina_r, __brina_sel, __brina_cx,
+            __swan_r, __swan_sel, __swan_cx,
           )
         })
       }
 
       #[inline]
       fn decode_partial_ref_single<$a>(
-        __brina_r: &mut $crate::sheer::Reader<$a>,
-        __brina_sel: &<Self as $crate::shape::Selectable>::Selector,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
+        __swan_r: &mut $crate::sheer::Reader<$a>,
+        __swan_sel: &<Self as $crate::shape::Selectable>::Selector,
+        __swan_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<$lent_part, $crate::error::DecodeError>
       where
         Self: $a,
       {
-        __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| {
+        __swan_cx.nested(__swan_r, |__swan_r, __swan_cx| {
           <$lent_part as $crate::sheer::PartialDecodeBody<$a, _, $alloc>>::partial_decode_body(
-            __brina_r, __brina_sel, __brina_cx,
+            __swan_r, __swan_sel, __swan_cx,
           )
         })
       }
 
       #[inline]
       fn decode_partial_ref_element<$a>(
-        __brina_r: &mut $crate::sheer::Reader<$a>,
-        __brina_sel: &<Self as $crate::shape::Selectable>::Selector,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
+        __swan_r: &mut $crate::sheer::Reader<$a>,
+        __swan_sel: &<Self as $crate::shape::Selectable>::Selector,
+        __swan_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<$lent_part, $crate::error::DecodeError>
       where
         Self: $a,
       {
-        __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| {
+        __swan_cx.nested(__swan_r, |__swan_r, __swan_cx| {
           <$lent_part as $crate::sheer::PartialDecodeBody<$a, _, $alloc>>::partial_decode_body(
-            __brina_r, __brina_sel, __brina_cx,
+            __swan_r, __swan_sel, __swan_cx,
           )
         })
       }
