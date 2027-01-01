@@ -353,3 +353,54 @@ pub enum APartWhereTheWholeIsAskedFor {}
 ///   .finish();
 /// ```
 pub enum AFieldTwiceNeverOrStillWaiting {}
+
+/// A whole loan of a union or interface satisfies `Source`; its partial shapes do not.
+///
+/// ```
+/// use brina_family::{
+///   closed_media::{ClosedMedia, ClosedMediaRef},
+///   media::{Media, MediaRef},
+///   node::{NodeDispatch, NodeDispatchRef},
+/// };
+/// use brina_proto::{brina::{Brina, SingleOf}, marker::Wire, source::Source};
+/// fn assert_source<M: Wire<Brina>, V: Source<Brina, M>>() {}
+/// assert_source::<SingleOf<Media>, MediaRef<'_>>();
+/// assert_source::<SingleOf<ClosedMedia>, ClosedMediaRef<'_>>();
+/// assert_source::<SingleOf<NodeDispatch>, NodeDispatchRef<'_>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_family::media::{Media, PartialMedia};
+/// use brina_proto::{brina::{Brina, SingleOf}, marker::Wire, source::Source};
+/// fn assert_source<M: Wire<Brina>, V: Source<Brina, M>>() {}
+/// assert_source::<SingleOf<Media>, PartialMedia>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_family::media::{Media, PartialMediaRef};
+/// use brina_proto::{brina::{Brina, SingleOf}, marker::Wire, source::Source};
+/// fn assert_source<M: Wire<Brina>, V: Source<Brina, M>>() {}
+/// assert_source::<SingleOf<Media>, PartialMediaRef<'_>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_family::closed_media::{ClosedMedia, PartialClosedMediaRef};
+/// use brina_proto::{brina::{Brina, SingleOf}, marker::Wire, source::Source};
+/// fn assert_source<M: Wire<Brina>, V: Source<Brina, M>>() {}
+/// assert_source::<SingleOf<ClosedMedia>, PartialClosedMediaRef<'_>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_family::node::{NodeDispatch, PartialNodeDispatch};
+/// use brina_proto::{brina::{Brina, SingleOf}, marker::Wire, source::Source};
+/// fn assert_source<M: Wire<Brina>, V: Source<Brina, M>>() {}
+/// assert_source::<SingleOf<NodeDispatch>, PartialNodeDispatch>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_family::node::{NodeDispatch, PartialNodeDispatchRef};
+/// use brina_proto::{brina::{Brina, SingleOf}, marker::Wire, source::Source};
+/// fn assert_source<M: Wire<Brina>, V: Source<Brina, M>>() {}
+/// assert_source::<SingleOf<NodeDispatch>, PartialNodeDispatchRef<'_>>();
+/// ```
+pub enum ANumberedPartWhereTheWholeIsAskedFor {}
