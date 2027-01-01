@@ -45,6 +45,10 @@ pub trait Body {
 
 /// A message that an entry point can read.
 pub trait DecodeBody<'de, A = Global>: Sized {
+  /// Whether this shape retains a single input body.
+  #[doc(hidden)]
+  const SINGLE_BODY: bool = false;
+
   /// Reads all records. The body ends where the reader does.
   ///
   /// # Errors
@@ -532,6 +536,10 @@ impl Pass for Write<'_, '_, '_> {
 
 /// A part of a message that an entry point can read. `S` is the message's selector.
 pub trait PartialDecodeBody<'de, S, A = Global>: Sized {
+  /// Whether this shape retains a single input body.
+  #[doc(hidden)]
+  const SINGLE_BODY: bool = false;
+
   /// Reads all records, and keeps what `sel` wants. Nothing is missing in a part: a field that did not
   /// come is one that is not there. A field that is not wanted is passed over, and nothing in it is
   /// looked at but its frame.
@@ -902,6 +910,9 @@ macro_rules! brina_codec {
     where
       $($where)*
     {
+      const SINGLE_BODY: ::core::primitive::bool =
+        <Self as $crate::brina::DecodeBody<$de, $alloc>>::SINGLE_BODY;
+
       fn decode(
         r: &mut $crate::brina::Reader<$de>,
         cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
@@ -956,6 +967,12 @@ macro_rules! brina_codec {
     where
       $($where)*
     {
+      const SINGLE_BODY: ::core::primitive::bool = <Self as $crate::brina::PartialDecodeBody<
+        $de,
+        <$message as $crate::shape::Selectable>::Selector,
+        $alloc,
+      >>::SINGLE_BODY;
+
       fn partial_decode(
         r: &mut $crate::brina::Reader<$de>,
         sel: &<$message as $crate::shape::Selectable>::Selector,
