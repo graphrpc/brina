@@ -21,7 +21,7 @@ use brina_proto::{
   marker::{BytesMarker, ListMarker, MapMarker, ScalarMarker, SetMarker, StringMarker, Wire},
   narrow::narrow,
   numbers::Numbers,
-  selector::{InPlace, Selector, Want},
+  selector::{InPlace, Merge, Selector, Want},
   shape::{Complete, Encodable, IntoOwnedShape, Keep},
 };
 use packvec::{
@@ -350,7 +350,9 @@ fn nobody_asks_global() {
     .expect("narrowed");
     assert!(narrowed_global.legs.is_some() && narrowed_global.id.is_none());
     let mut merged = built;
-    merged.merge(sel);
+    merged
+      .merge(sel, &mut Budget::new_in(Limits::DEFAULT, &sel_arena))
+      .unwrap();
     assert_eq!(sel_arena.asked(), before);
     assert!(merged.is_subset_of(&wider));
   });

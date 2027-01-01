@@ -30,8 +30,9 @@ class ByType:
     def __eq__(s, o): return isinstance(o, ByType) and (s.rest, s.types) == (o.rest, o.types)
     def __repr__(s): return f'by type {s.types}, else {s.rest}'
 def by_type(rest, types):
-    """A type of which it says nothing is named only where it says something of the others. No reader takes it otherwise."""
-    types = {i: x for i, x in types.items() if x != {} or rest != {}}; return ByType(rest, types) if types else rest
+    """Neither of the two redundant extreme rows has a spelling of its own."""
+    types = {i: x for i, x in types.items() if not (x == rest and x in ({}, EVERYTHING))}
+    return ByType(rest, types) if types else rest
 
 # A schema is LEAF, the list of what stands at each place of a message or a union, or an Interface.
 LEAF, RESERVED, UNKNOWN = None, 'reserved', 'unknown'     # UNKNOWN: a field that this reader does not have
@@ -108,12 +109,14 @@ def one(r, kind, limit, inside=False, typed=False):
 # ---------------------------------------------------------------- what a reader makes of it
 def resolve(s, kind):
     """What this version of the schema knows of it, as a program holds it. A field that it knows stays wanted, though it may
-    know nothing of what is wanted inside. A type that it does not know stays named: what was wanted of it stands in the place
-    of what is wanted of the others, so a value of it is not written as theirs are."""
+    know nothing of what is wanted inside. An unknown named type stays named: everything stays everything, while a finite
+    row leaves nothing locally known and is reported separately."""
     if s == EVERYTHING or kind is LEAF: return s
     if isinstance(kind, Interface):
         if not isinstance(s, ByType): return resolve(s, places(kind.common))
-        return of_interface(kind, resolve(s.rest, places(kind.common)), {i: resolve(x, places(kind.types[i])) if i in kind.types else {} for i, x in s.types.items()})
+        rows = {i: resolve(x, places(kind.types[i])) if i in kind.types else (EVERYTHING if x == EVERYTHING else {})
+                for i, x in s.types.items()}
+        return of_interface(kind, resolve(s.rest, places(kind.common)), rows)
     return {p: resolve(x, at(kind, p)) for p, x in s.items() if at(kind, p) != UNKNOWN}
 def unknown(s, kind):
     """What this version does not know of it, as a selection of its own: the one that came, without everything that is known.
@@ -122,7 +125,9 @@ def unknown(s, kind):
     if s == EVERYTHING or kind is LEAF: return {}
     if isinstance(kind, Interface):
         if not isinstance(s, ByType): return unknown(s, places(kind.common))
-        return by_type(unknown(s.rest, places(kind.common)), {i: unknown(x, places(kind.types[i]) if i in kind.types else UNKNOWN) for i, x in s.types.items()})
+        rows = {i: unknown(x, places(kind.types[i])) if i in kind.types else ({} if x == EVERYTHING else x)
+                for i, x in s.types.items()}
+        return by_type(unknown(s.rest, places(kind.common)), rows)
     parts = {p: x if at(kind, p) == UNKNOWN else unknown(x, at(kind, p)) for p, x in s.items()}
     return {p: x for p, x in parts.items() if x != {}}
 def again(s, kind):
@@ -133,18 +138,76 @@ def both(a, b):
     if EVERYTHING in (a, b): return EVERYTHING
     return {p: both(a[p], b[p]) if p in a and p in b else a.get(p, b.get(p)) for p in a | b}
 def onto(rest, kind, fields):
-    """What a selection of the common fields selects of one type, whose own places are others."""
+    """Project known common places by tag; unknown ranks need resolve/report or a newer schema."""
     if rest == EVERYTHING: return rest
-    tags, mine = sorted(kind.common), sorted(fields); return {mine.index(tags[p]): x for p, x in rest.items()}
+    tags, mine = sorted(kind.common), sorted(fields)
+    projected = {}
+    for p, value in rest.items():
+        if p < 0 or p >= len(tags):
+            raise ValueError(f'unknown common place {p}: resolve with its report or supply a newer schema')
+        tag = tags[p]
+        if tag not in fields:
+            raise ValueError(f'implementor does not declare common tag {tag}')
+        projected[mine.index(tag)] = value
+    return projected
 def of_type(s, kind, i):
     """What it selects of a value of one type, by the places of that type. By those of the common fields where this version does
     not know the type, and for `None`: a type that nobody named."""
     rest, own = (s.rest, s.types) if isinstance(s, ByType) else (s, {})
     return own[i] if i in own else onto(rest, kind, kind.types[i]) if i in kind.types else rest
 def of_interface(kind, rest, types):
-    """How a program holds what is wanted of each type, and writes it: it names a type where that is not what `rest` says of it."""
-    own = {i: s for i, s in types.items() if s != of_type(rest, kind, i)}
-    return ByType(rest, own) if own else rest
+    """Omit redundant known rows by tag; unknown rows have only the two redundant extremes."""
+    own = {i: s for i, s in types.items() if i not in kind.types or s != of_type(rest, kind, i)}
+    return by_type(rest, own)
+
+def merge(a, b, kind):
+    """Union two raw selections. For an unknown type a mixed row can conservatively ask for all.
+
+    Raw rows are kept for the algebra. `resolve` and `unknown` separately describe what an older
+    reader selects locally and reports to the sender.
+    """
+    if EVERYTHING in (a, b): return EVERYTHING
+    if isinstance(kind, Interface) or isinstance(a, ByType) or isinstance(b, ByType):
+        ar, atypes = (a.rest, a.types) if isinstance(a, ByType) else (a, {})
+        br, btypes = (b.rest, b.types) if isinstance(b, ByType) else (b, {})
+        common_kind = places(kind.common) if isinstance(kind, Interface) else UNKNOWN
+        rest = merge(ar, br, common_kind)
+        types = {}
+        for i in atypes.keys() | btypes.keys():
+            if isinstance(kind, Interface) and i in kind.types:
+                fields = kind.types[i]
+                left = atypes[i] if i in atypes else onto(ar, kind, fields)
+                right = btypes[i] if i in btypes else onto(br, kind, fields)
+                types[i] = merge(left, right, places(fields))
+            elif i in atypes and i in btypes:
+                types[i] = merge(atypes[i], btypes[i], UNKNOWN)
+            else:
+                own, other = (atypes[i], br) if i in atypes else (btypes[i], ar)
+                types[i] = own if other == {} else EVERYTHING
+        return of_interface(kind, rest, types) if isinstance(kind, Interface) else by_type(rest, types)
+    if kind is LEAF: return EVERYTHING
+    return {p: merge(a[p], b[p], at(kind, p)) if p in a and p in b else a.get(p, b.get(p))
+            for p in a.keys() | b.keys()}
+
+def flip(s, kind):
+    """Complement the fields this schema knows; an unknown named type becomes empty."""
+    if kind == UNKNOWN: return {}
+    if kind is LEAF: return EVERYTHING
+    if isinstance(kind, Interface):
+        rest, own = (s.rest, s.types) if isinstance(s, ByType) else (s, {})
+        common = flip(rest, places(kind.common))
+        types = {i: flip(of_type(s, kind, i), places(fields)) for i, fields in kind.types.items()}
+        types.update({i: {} for i in own if i not in kind.types})
+        return of_interface(kind, common, types)
+    if s == EVERYTHING: return {}
+    flipped = {}
+    for p, field in enumerate(kind):
+        if field in (RESERVED, UNKNOWN): continue
+        if p not in s: flipped[p] = EVERYTHING
+        elif s[p] != EVERYTHING:
+            part = flip(s[p], field)
+            if part != {}: flipped[p] = part
+    return flipped
 
 # ---------------------------------------------------------------- the worked examples
 def named(*places, **parts): return {p: EVERYTHING for p in places} | {int(k[1:]): v for k, v in parts.items()}
@@ -181,7 +244,7 @@ READ_TOO = [
     ('a message', '45 02 14', named(0, p4=INSIDE), named(p4=named(3))),
     ('a message', '41 01 10', named(p4={}), named(p4=named(3))),
     ('an interface', '07 05 02 04', ByType(named(0), {5: {}}), ByType({}, {5: named(1)})),
-    ('an interface', '07 05 02 01', ByType(named(0), {5: {}}), ByType({}, {5: EVERYTHING})),
+    ('an interface', '07 05 02 01', ByType(named(0), {5: EVERYTHING}), {}),
     ('an interface', '07 05 02 00', ByType(named(0), {5: {}}), {}),
     ('an interface', '07 ad 02 0a 02', named(0), ByType(named(2), {301: {}})),
     ('an interface', '07 ad 02 10 10', {}, ByType(named(3), {301: named(3)})),
