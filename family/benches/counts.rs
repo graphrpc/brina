@@ -358,7 +358,7 @@ fn times<T>(times: u32, mut what: impl FnMut() -> T) {
   }
 }
 
-const CASES: [&str; 27] = [
+const CASES: [&str; 34] = [
   "read-user",
   "read-user-one-match",
   "read-user-walk",
@@ -368,11 +368,18 @@ const CASES: [&str; 27] = [
   "read-twelve-walk",
   "read-twelve-ref",
   "read-twelve-ref-walk",
+  "read-derived-user",
   "read-scalars",
   "read-scalars-one-match",
   "read-thread",
   "read-vec-packed",
   "read-vec-streamed",
+  "read-derived-ten",
+  "read-ten-one-match",
+  "read-derived-ten-ref",
+  "read-derived-twentyfour",
+  "read-twentyfour-one-match",
+  "read-derived-twentyfour-ref",
   "part-user",
   "part-scalars",
   "part-thread",
@@ -861,6 +868,10 @@ fn main() {
   let comment_body = to_vec(&comment, &context).expect("written");
   let vec_packed_body = to_vec(&sample_vec, &context).expect("written");
   let vec_streamed_body = to_vec(&StreamedSampleSizes(&sample_vec), &context).expect("written");
+  let derived_ten = derived_bench::ten();
+  let derived_ten_body = to_vec(&derived_ten, &context).expect("written");
+  let derived_twentyfour = derived_bench::twentyfour();
+  let derived_twentyfour_body = to_vec(&derived_twentyfour, &context).expect("written");
   // What the second loop and the second writer do is what the family does.
   assert_eq!(user_one_match(&user_body, &context), Ok(user.clone()));
   assert_eq!(user_walk(&user_body, &context), Ok(user.clone()));
@@ -882,6 +893,30 @@ fn main() {
   assert_eq!(
     walk_twelve::ref_walk(&twelve_body, &context),
     decode::<walk_twelve::TwelveRef<'_>>(&twelve_body, &context)
+  );
+  assert_eq!(
+    decode::<derived_bench::DerivedUser>(&user_body, &context),
+    Ok(derived_bench::user())
+  );
+  assert_eq!(
+    derived_bench::ten_one_match(&derived_ten_body, &context),
+    Ok(derived_ten.clone())
+  );
+  assert_eq!(
+    decode::<derived_bench::DerivedTen>(&derived_ten_body, &context),
+    Ok(derived_ten)
+  );
+  assert!(decode::<derived_bench::DerivedTenRef<'_>>(&derived_ten_body, &context).is_ok());
+  assert_eq!(
+    derived_bench::twentyfour_one_match(&derived_twentyfour_body, &context),
+    Ok(derived_twentyfour.clone())
+  );
+  assert_eq!(
+    decode::<derived_bench::DerivedTwentyFour>(&derived_twentyfour_body, &context),
+    Ok(derived_twentyfour)
+  );
+  assert!(
+    decode::<derived_bench::DerivedTwentyFourRef<'_>>(&derived_twentyfour_body, &context).is_ok()
   );
   assert_eq!(
     scalars_one_match(&scalars_body, &context),
@@ -939,6 +974,9 @@ fn main() {
     "read-twelve-ref-walk" => times(n, || {
       walk_twelve::ref_walk(black_box(&twelve_body), &context)
     }),
+    "read-derived-user" => times(n, || {
+      decode::<derived_bench::DerivedUser>(black_box(&user_body), &context)
+    }),
     "read-scalars" => times(n, || decode::<Scalars>(black_box(&scalars_body), &context)),
     "read-scalars-one-match" => times(n, || scalars_one_match(black_box(&scalars_body), &context)),
     "read-thread" => times(n, || decode::<Thread>(black_box(&thread_body), &context)),
@@ -947,6 +985,27 @@ fn main() {
     }),
     "read-vec-streamed" => times(n, || {
       decode::<Sample>(black_box(&vec_streamed_body), &context)
+    }),
+    "read-derived-ten" => times(n, || {
+      decode::<derived_bench::DerivedTen>(black_box(&derived_ten_body), &context)
+    }),
+    "read-ten-one-match" => times(n, || {
+      derived_bench::ten_one_match(black_box(&derived_ten_body), &context)
+    }),
+    "read-derived-ten-ref" => times(n, || {
+      decode::<derived_bench::DerivedTenRef<'_>>(black_box(&derived_ten_body), &context)
+    }),
+    "read-derived-twentyfour" => times(n, || {
+      decode::<derived_bench::DerivedTwentyFour>(black_box(&derived_twentyfour_body), &context)
+    }),
+    "read-twentyfour-one-match" => times(n, || {
+      derived_bench::twentyfour_one_match(black_box(&derived_twentyfour_body), &context)
+    }),
+    "read-derived-twentyfour-ref" => times(n, || {
+      decode::<derived_bench::DerivedTwentyFourRef<'_>>(
+        black_box(&derived_twentyfour_body),
+        &context,
+      )
     }),
     "part-user" => times(n, || {
       partial_decode::<PartialUser, _>(black_box(&user_body), &user_part, &context)
@@ -1008,5 +1067,296 @@ fn main() {
       .map(|bytes| bytes.len())
     }),
     other => panic!("no case {other}"),
+  }
+}
+
+mod derived_bench {
+  use super::Identifier;
+  use brina_derive::Brina;
+  use brina_proto::{
+    brina::{
+      Brina, Context, Key, Reader, SingleOf,
+      field::{Form, Head, finish_field, read_fields},
+    },
+    context::DecodeCx,
+    error::DecodeError,
+  };
+  use packvec::Utf8Bytes;
+
+  #[derive(Debug, Clone, PartialEq, Brina)]
+  pub struct DerivedUser {
+    #[brina(tag = 1)]
+    pub id: u32,
+    #[brina(tag = 2)]
+    pub name: Utf8Bytes,
+    #[brina(tag = 3)]
+    pub nick: Option<Utf8Bytes>,
+    #[brina(tag = 4)]
+    pub admin: bool,
+  }
+
+  pub fn user() -> DerivedUser {
+    DerivedUser {
+      id: 300,
+      name: "Ada".into(),
+      nick: Some("countess".into()),
+      admin: true,
+    }
+  }
+
+  #[derive(Debug, Clone, PartialEq, Brina)]
+  pub struct DerivedTen {
+    #[brina(tag = 1)]
+    pub f01: u32,
+    #[brina(tag = 2)]
+    pub f02: bool,
+    #[brina(tag = 3)]
+    pub f03: i64,
+    #[brina(tag = 4)]
+    pub f04: Utf8Bytes,
+    #[brina(tag = 5)]
+    pub f05: Option<u32>,
+    #[brina(tag = 6)]
+    pub f06: u32,
+    #[brina(tag = 7)]
+    pub f07: bool,
+    #[brina(tag = 8)]
+    pub f08: i64,
+    #[brina(tag = 9)]
+    pub f09: Utf8Bytes,
+    #[brina(tag = 10)]
+    pub f10: Option<u32>,
+  }
+
+  pub fn ten() -> DerivedTen {
+    DerivedTen {
+      f01: 1,
+      f02: true,
+      f03: -3,
+      f04: "four".into(),
+      f05: Some(5),
+      f06: 6,
+      f07: false,
+      f08: -8,
+      f09: "nine".into(),
+      f10: Some(10),
+    }
+  }
+
+  pub fn ten_one_match(body: &[u8], context: &Context) -> Result<DerivedTen, DecodeError> {
+    const H01: u32 = Head::field::<SingleOf<u32>>(1).identifier();
+    const H02: u32 = Head::field::<SingleOf<bool>>(2).identifier();
+    const H03: u32 = Head::field::<SingleOf<i64>>(3).identifier();
+    const H04: u32 = Head::field::<SingleOf<Utf8Bytes>>(4).identifier();
+    const H05: u32 = Head::field::<SingleOf<Option<u32>>>(5).identifier();
+    const H06: u32 = Head::field::<SingleOf<u32>>(6).identifier();
+    const H07: u32 = Head::field::<SingleOf<bool>>(7).identifier();
+    const H08: u32 = Head::field::<SingleOf<i64>>(8).identifier();
+    const H09: u32 = Head::field::<SingleOf<Utf8Bytes>>(9).identifier();
+    const H10: u32 = Head::field::<SingleOf<Option<u32>>>(10).identifier();
+    let r = &mut Reader::new(body);
+    let cx = &mut DecodeCx::<Brina>::new(context);
+    let at = r.offset();
+    let (mut f01, mut f02, mut f03, mut f04, mut f05) = (None, None, None, None, None);
+    let (mut f06, mut f07, mut f08, mut f09, mut f10) = (None, None, None, None, None);
+    let every = |key: Key| Some((Identifier(key.identifier()), Form::Value));
+    read_fields::<1, _, _>(r, cx, every, |field, record| match field.0 {
+      H01 => record.value::<SingleOf<u32>, _>(&mut f01),
+      H02 => record.value::<SingleOf<bool>, _>(&mut f02),
+      H03 => record.value::<SingleOf<i64>, _>(&mut f03),
+      H04 => record.value::<SingleOf<Utf8Bytes>, _>(&mut f04),
+      H05 => record.value::<SingleOf<Option<u32>>, _>(&mut f05),
+      H06 => record.value::<SingleOf<u32>, _>(&mut f06),
+      H07 => record.value::<SingleOf<bool>, _>(&mut f07),
+      H08 => record.value::<SingleOf<i64>, _>(&mut f08),
+      H09 => record.value::<SingleOf<Utf8Bytes>, _>(&mut f09),
+      H10 => record.value::<SingleOf<Option<u32>>, _>(&mut f10),
+      _ => unreachable!("the body has no other record"),
+    })?;
+    Ok(DerivedTen {
+      f01: finish_field::<SingleOf<u32>, _, _>(f01, "DerivedTen.f01", at, cx)?,
+      f02: finish_field::<SingleOf<bool>, _, _>(f02, "DerivedTen.f02", at, cx)?,
+      f03: finish_field::<SingleOf<i64>, _, _>(f03, "DerivedTen.f03", at, cx)?,
+      f04: finish_field::<SingleOf<Utf8Bytes>, _, _>(f04, "DerivedTen.f04", at, cx)?,
+      f05: finish_field::<SingleOf<Option<u32>>, _, _>(f05, "DerivedTen.f05", at, cx)?,
+      f06: finish_field::<SingleOf<u32>, _, _>(f06, "DerivedTen.f06", at, cx)?,
+      f07: finish_field::<SingleOf<bool>, _, _>(f07, "DerivedTen.f07", at, cx)?,
+      f08: finish_field::<SingleOf<i64>, _, _>(f08, "DerivedTen.f08", at, cx)?,
+      f09: finish_field::<SingleOf<Utf8Bytes>, _, _>(f09, "DerivedTen.f09", at, cx)?,
+      f10: finish_field::<SingleOf<Option<u32>>, _, _>(f10, "DerivedTen.f10", at, cx)?,
+    })
+  }
+
+  #[derive(Debug, Clone, PartialEq, Brina)]
+  pub struct DerivedTwentyFour {
+    #[brina(tag = 1)]
+    pub f01: u32,
+    #[brina(tag = 2)]
+    pub f02: bool,
+    #[brina(tag = 3)]
+    pub f03: i64,
+    #[brina(tag = 4)]
+    pub f04: Utf8Bytes,
+    #[brina(tag = 5)]
+    pub f05: Option<u32>,
+    #[brina(tag = 6)]
+    pub f06: u32,
+    #[brina(tag = 7)]
+    pub f07: bool,
+    #[brina(tag = 8)]
+    pub f08: i64,
+    #[brina(tag = 9)]
+    pub f09: Utf8Bytes,
+    #[brina(tag = 10)]
+    pub f10: Option<u32>,
+    #[brina(tag = 11)]
+    pub f11: u32,
+    #[brina(tag = 12)]
+    pub f12: bool,
+    #[brina(tag = 13)]
+    pub f13: i64,
+    #[brina(tag = 14)]
+    pub f14: Utf8Bytes,
+    #[brina(tag = 15)]
+    pub f15: Option<u32>,
+    #[brina(tag = 16)]
+    pub f16: u32,
+    #[brina(tag = 17)]
+    pub f17: bool,
+    #[brina(tag = 18)]
+    pub f18: i64,
+    #[brina(tag = 19)]
+    pub f19: Utf8Bytes,
+    #[brina(tag = 20)]
+    pub f20: Option<u32>,
+    #[brina(tag = 21)]
+    pub f21: u32,
+    #[brina(tag = 22)]
+    pub f22: bool,
+    #[brina(tag = 23)]
+    pub f23: i64,
+    #[brina(tag = 24)]
+    pub f24: Utf8Bytes,
+  }
+
+  pub fn twentyfour() -> DerivedTwentyFour {
+    DerivedTwentyFour {
+      f01: 1,
+      f02: true,
+      f03: -3,
+      f04: "f04".into(),
+      f05: Some(5),
+      f06: 6,
+      f07: false,
+      f08: -8,
+      f09: "f09".into(),
+      f10: Some(10),
+      f11: 11,
+      f12: true,
+      f13: -13,
+      f14: "f14".into(),
+      f15: Some(15),
+      f16: 16,
+      f17: false,
+      f18: -18,
+      f19: "f19".into(),
+      f20: Some(20),
+      f21: 21,
+      f22: true,
+      f23: -23,
+      f24: "f24".into(),
+    }
+  }
+
+  pub fn twentyfour_one_match(
+    body: &[u8],
+    context: &Context,
+  ) -> Result<DerivedTwentyFour, DecodeError> {
+    const H01: u32 = Head::field::<SingleOf<u32>>(1).identifier();
+    const H02: u32 = Head::field::<SingleOf<bool>>(2).identifier();
+    const H03: u32 = Head::field::<SingleOf<i64>>(3).identifier();
+    const H04: u32 = Head::field::<SingleOf<Utf8Bytes>>(4).identifier();
+    const H05: u32 = Head::field::<SingleOf<Option<u32>>>(5).identifier();
+    const H06: u32 = Head::field::<SingleOf<u32>>(6).identifier();
+    const H07: u32 = Head::field::<SingleOf<bool>>(7).identifier();
+    const H08: u32 = Head::field::<SingleOf<i64>>(8).identifier();
+    const H09: u32 = Head::field::<SingleOf<Utf8Bytes>>(9).identifier();
+    const H10: u32 = Head::field::<SingleOf<Option<u32>>>(10).identifier();
+    const H11: u32 = Head::field::<SingleOf<u32>>(11).identifier();
+    const H12: u32 = Head::field::<SingleOf<bool>>(12).identifier();
+    const H13: u32 = Head::field::<SingleOf<i64>>(13).identifier();
+    const H14: u32 = Head::field::<SingleOf<Utf8Bytes>>(14).identifier();
+    const H15: u32 = Head::field::<SingleOf<Option<u32>>>(15).identifier();
+    const H16: u32 = Head::field::<SingleOf<u32>>(16).identifier();
+    const H17: u32 = Head::field::<SingleOf<bool>>(17).identifier();
+    const H18: u32 = Head::field::<SingleOf<i64>>(18).identifier();
+    const H19: u32 = Head::field::<SingleOf<Utf8Bytes>>(19).identifier();
+    const H20: u32 = Head::field::<SingleOf<Option<u32>>>(20).identifier();
+    const H21: u32 = Head::field::<SingleOf<u32>>(21).identifier();
+    const H22: u32 = Head::field::<SingleOf<bool>>(22).identifier();
+    const H23: u32 = Head::field::<SingleOf<i64>>(23).identifier();
+    const H24: u32 = Head::field::<SingleOf<Utf8Bytes>>(24).identifier();
+    let r = &mut Reader::new(body);
+    let cx = &mut DecodeCx::<Brina>::new(context);
+    let at = r.offset();
+    let (mut f01, mut f02, mut f03, mut f04, mut f05) = (None, None, None, None, None);
+    let (mut f06, mut f07, mut f08, mut f09, mut f10) = (None, None, None, None, None);
+    let (mut f11, mut f12, mut f13, mut f14, mut f15) = (None, None, None, None, None);
+    let (mut f16, mut f17, mut f18, mut f19, mut f20) = (None, None, None, None, None);
+    let (mut f21, mut f22, mut f23, mut f24) = (None, None, None, None);
+    let every = |key: Key| Some((Identifier(key.identifier()), Form::Value));
+    read_fields::<1, _, _>(r, cx, every, |field, record| match field.0 {
+      H01 => record.value::<SingleOf<u32>, _>(&mut f01),
+      H02 => record.value::<SingleOf<bool>, _>(&mut f02),
+      H03 => record.value::<SingleOf<i64>, _>(&mut f03),
+      H04 => record.value::<SingleOf<Utf8Bytes>, _>(&mut f04),
+      H05 => record.value::<SingleOf<Option<u32>>, _>(&mut f05),
+      H06 => record.value::<SingleOf<u32>, _>(&mut f06),
+      H07 => record.value::<SingleOf<bool>, _>(&mut f07),
+      H08 => record.value::<SingleOf<i64>, _>(&mut f08),
+      H09 => record.value::<SingleOf<Utf8Bytes>, _>(&mut f09),
+      H10 => record.value::<SingleOf<Option<u32>>, _>(&mut f10),
+      H11 => record.value::<SingleOf<u32>, _>(&mut f11),
+      H12 => record.value::<SingleOf<bool>, _>(&mut f12),
+      H13 => record.value::<SingleOf<i64>, _>(&mut f13),
+      H14 => record.value::<SingleOf<Utf8Bytes>, _>(&mut f14),
+      H15 => record.value::<SingleOf<Option<u32>>, _>(&mut f15),
+      H16 => record.value::<SingleOf<u32>, _>(&mut f16),
+      H17 => record.value::<SingleOf<bool>, _>(&mut f17),
+      H18 => record.value::<SingleOf<i64>, _>(&mut f18),
+      H19 => record.value::<SingleOf<Utf8Bytes>, _>(&mut f19),
+      H20 => record.value::<SingleOf<Option<u32>>, _>(&mut f20),
+      H21 => record.value::<SingleOf<u32>, _>(&mut f21),
+      H22 => record.value::<SingleOf<bool>, _>(&mut f22),
+      H23 => record.value::<SingleOf<i64>, _>(&mut f23),
+      H24 => record.value::<SingleOf<Utf8Bytes>, _>(&mut f24),
+      _ => unreachable!("the body has no other record"),
+    })?;
+    Ok(DerivedTwentyFour {
+      f01: finish_field::<SingleOf<u32>, _, _>(f01, "DerivedTwentyFour.f01", at, cx)?,
+      f02: finish_field::<SingleOf<bool>, _, _>(f02, "DerivedTwentyFour.f02", at, cx)?,
+      f03: finish_field::<SingleOf<i64>, _, _>(f03, "DerivedTwentyFour.f03", at, cx)?,
+      f04: finish_field::<SingleOf<Utf8Bytes>, _, _>(f04, "DerivedTwentyFour.f04", at, cx)?,
+      f05: finish_field::<SingleOf<Option<u32>>, _, _>(f05, "DerivedTwentyFour.f05", at, cx)?,
+      f06: finish_field::<SingleOf<u32>, _, _>(f06, "DerivedTwentyFour.f06", at, cx)?,
+      f07: finish_field::<SingleOf<bool>, _, _>(f07, "DerivedTwentyFour.f07", at, cx)?,
+      f08: finish_field::<SingleOf<i64>, _, _>(f08, "DerivedTwentyFour.f08", at, cx)?,
+      f09: finish_field::<SingleOf<Utf8Bytes>, _, _>(f09, "DerivedTwentyFour.f09", at, cx)?,
+      f10: finish_field::<SingleOf<Option<u32>>, _, _>(f10, "DerivedTwentyFour.f10", at, cx)?,
+      f11: finish_field::<SingleOf<u32>, _, _>(f11, "DerivedTwentyFour.f11", at, cx)?,
+      f12: finish_field::<SingleOf<bool>, _, _>(f12, "DerivedTwentyFour.f12", at, cx)?,
+      f13: finish_field::<SingleOf<i64>, _, _>(f13, "DerivedTwentyFour.f13", at, cx)?,
+      f14: finish_field::<SingleOf<Utf8Bytes>, _, _>(f14, "DerivedTwentyFour.f14", at, cx)?,
+      f15: finish_field::<SingleOf<Option<u32>>, _, _>(f15, "DerivedTwentyFour.f15", at, cx)?,
+      f16: finish_field::<SingleOf<u32>, _, _>(f16, "DerivedTwentyFour.f16", at, cx)?,
+      f17: finish_field::<SingleOf<bool>, _, _>(f17, "DerivedTwentyFour.f17", at, cx)?,
+      f18: finish_field::<SingleOf<i64>, _, _>(f18, "DerivedTwentyFour.f18", at, cx)?,
+      f19: finish_field::<SingleOf<Utf8Bytes>, _, _>(f19, "DerivedTwentyFour.f19", at, cx)?,
+      f20: finish_field::<SingleOf<Option<u32>>, _, _>(f20, "DerivedTwentyFour.f20", at, cx)?,
+      f21: finish_field::<SingleOf<u32>, _, _>(f21, "DerivedTwentyFour.f21", at, cx)?,
+      f22: finish_field::<SingleOf<bool>, _, _>(f22, "DerivedTwentyFour.f22", at, cx)?,
+      f23: finish_field::<SingleOf<i64>, _, _>(f23, "DerivedTwentyFour.f23", at, cx)?,
+      f24: finish_field::<SingleOf<Utf8Bytes>, _, _>(f24, "DerivedTwentyFour.f24", at, cx)?,
+    })
   }
 }

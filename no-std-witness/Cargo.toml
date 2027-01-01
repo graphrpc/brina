@@ -1,0 +1,11 @@
+[package]
+name = "brina-no-std-witness"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+brina-derive = { path = "../brina-derive" }
+brina-proto = { path = "../brina-proto", default-features = false }
