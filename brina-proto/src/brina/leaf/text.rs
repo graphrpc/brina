@@ -2,7 +2,7 @@
 
 use crate::{
   brina::{Brina, Out, Reader, WireType, flavor::delimited_len},
-  codec::{Decode, Encode},
+  codec::{Decode, Encode, PartialDecode},
   context::{DecodeCx, SizeCx, WriteCx},
   error::{DecodeError, DecodeErrorKind, EncodeError},
   marker::{Leaf, StringMarker, Wire},
@@ -59,6 +59,17 @@ impl<'de: 'a, 'a, A> Decode<'de, Brina, StringMarker, A> for &'a str {
     let text = r.delimited()?;
     core::str::from_utf8(text.rest())
       .map_err(|_| DecodeError::new(DecodeErrorKind::InvalidUtf8, text.offset()))
+  }
+}
+
+impl<'de: 'a, 'a, A> PartialDecode<'de, Brina, StringMarker, A> for &'a str {
+  #[inline]
+  fn partial_decode(
+    r: &mut Reader<'de>,
+    _: &(),
+    cx: &mut DecodeCx<'_, Brina, A>,
+  ) -> Result<Self, DecodeError> {
+    Self::decode(r, cx)
   }
 }
 

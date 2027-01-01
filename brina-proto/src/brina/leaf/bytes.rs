@@ -57,6 +57,17 @@ impl<'de: 'a, 'a, A> Decode<'de, Brina, BytesMarker, A> for &'a [u8] {
   }
 }
 
+impl<'de: 'a, 'a, A> PartialDecode<'de, Brina, BytesMarker, A> for &'a [u8] {
+  #[inline]
+  fn partial_decode(
+    r: &mut Reader<'de>,
+    _: &(),
+    cx: &mut DecodeCx<'_, Brina, A>,
+  ) -> Result<Self, DecodeError> {
+    Self::decode(r, cx)
+  }
+}
+
 impl<const N: usize> Encode<Brina, BytesMarker> for [u8; N] {
   #[inline]
   fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {

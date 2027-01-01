@@ -9,10 +9,11 @@ use core::cell::Cell;
 
 use crate::{
   alloc::Allocator,
-  codec::{EachRef, Whole},
+  codec::{EachRef, PartialEncode, Whole},
   context::{SizeCx, WriteCx},
   error::EncodeError,
   marker::Wire,
+  selector::Want,
   source::Source,
 };
 
@@ -114,6 +115,69 @@ impl<'c, S: Space, L: LengthMemory> FieldWriter<'c, S, L> {
     })
   }
 
+  /// Writes one field through its selected child. An unwanted field does not inspect `value`.
+  pub fn selected_field<M, V>(
+    &mut self,
+    head: &Head,
+    value: &V,
+    want: Want<'_, M::Selector>,
+  ) -> Result<(), EncodeError>
+  where
+    M: Wire<Brina>,
+    V: PartialEncode<Brina, M> + ?Sized,
+  {
+    if matches!(want, Want::None) {
+      return Ok(());
+    }
+    let mut sizes = self.lengths.sizes(self.context);
+    let expected =
+      sizes.project(|sizes| field::len_through::<M, _>(head, Some(value), want, sizes));
+    if expected == 0 && !M::NULLABLE {
+      return Err(EncodeError::SizeMismatch);
+    }
+    let mut write = WriteCx::after(sizes)?;
+    self.space.record(expected, |out| {
+      write.project(|write| field::put_through::<M, _>(head, Some(value), want, out, write))?;
+      write.finish()
+    })
+  }
+
+  /// Writes one selected list as a stream, projecting every item.
+  pub fn selected_list<M, E, V>(
+    &mut self,
+    ids: &StreamIds,
+    list: &V,
+    want: Want<'_, M::Selector>,
+  ) -> Result<(), EncodeError>
+  where
+    M: Wire<Brina>,
+    E: PartialEncode<Brina, M> + ?Sized,
+    V: EachRef<E> + ?Sized,
+  {
+    if matches!(want, Want::None) {
+      return Ok(());
+    }
+    let seen = Cell::new(0_u64);
+    let counted = Counted {
+      value: list,
+      seen: &seen,
+    };
+    let mut sizes = self.lengths.sizes(self.context);
+    let expected =
+      sizes.project(|sizes| stream::list_len_through::<M, E, _>(ids, Some(&counted), want, sizes));
+    let measured = seen.replace(0);
+    let mut write = WriteCx::after(sizes)?;
+    self.space.record(expected, |out| {
+      write.project(|write| {
+        stream::write_list_through::<M, E, _>(ids, Some(&counted), want, out, write)
+      })?;
+      if seen.get() != measured {
+        return Err(EncodeError::SizeMismatch);
+      }
+      write.finish()
+    })
+  }
+
   /// Finishes the message and returns the place's output.
   pub fn finish(self) -> Result<S::Output, EncodeError> {
     self.space.done()
@@ -134,6 +198,22 @@ impl<S: Space, L: LengthMemory> crate::brina::fetch::Writer for FieldWriter<'_, 
     value: &V,
   ) -> Result<(), EncodeError> {
     FieldWriter::list::<M, E, V>(self, ids, value)
+  }
+  fn selected_field<M: Wire<Brina>, V: PartialEncode<Brina, M> + ?Sized>(
+    &mut self,
+    head: &Head,
+    value: &V,
+    want: Want<'_, M::Selector>,
+  ) -> Result<(), EncodeError> {
+    FieldWriter::selected_field::<M, V>(self, head, value, want)
+  }
+  fn selected_list<M: Wire<Brina>, E: PartialEncode<Brina, M> + ?Sized, V: EachRef<E> + ?Sized>(
+    &mut self,
+    ids: &StreamIds,
+    value: &V,
+    want: Want<'_, M::Selector>,
+  ) -> Result<(), EncodeError> {
+    FieldWriter::selected_list::<M, E, V>(self, ids, value, want)
   }
 }
 

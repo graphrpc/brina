@@ -1,9 +1,10 @@
 //! Named, runtime-independent futures for groups of fields.
 use crate::{
   brina::{Brina, field::Head, stream::StreamIds},
-  codec::EachRef,
+  codec::{EachRef, PartialEncode},
   error::EncodeError,
   marker::Wire,
+  selector::Want,
   source::Source,
 };
 use core::{
@@ -28,6 +29,20 @@ pub trait Writer {
     ids: &StreamIds,
     value: &V,
   ) -> Result<(), EncodeError>;
+  /// Writes a selected field.
+  fn selected_field<M: Wire<Brina>, V: PartialEncode<Brina, M> + ?Sized>(
+    &mut self,
+    head: &Head,
+    value: &V,
+    want: Want<'_, M::Selector>,
+  ) -> Result<(), EncodeError>;
+  /// Writes a selected streamed list.
+  fn selected_list<M: Wire<Brina>, E: PartialEncode<Brina, M> + ?Sized, V: EachRef<E> + ?Sized>(
+    &mut self,
+    ids: &StreamIds,
+    value: &V,
+    want: Want<'_, M::Selector>,
+  ) -> Result<(), EncodeError>;
 }
 /// No pending fields.
 #[doc(hidden)]
@@ -41,16 +56,29 @@ pin_project_lite::pin_project! {
     #[pin] future: Option<F>,
     value: Option<V>,
     tag: T,
+    enabled: bool,
   }
 }
 /// Appends a future to a pending group.
 #[doc(hidden)]
 pub fn more<P, F, V, T>(rest: P, future: F, tag: T) -> More<P, F, V, T> {
+  more_if(rest, future, tag, true)
+}
+/// Appends a future, dropping it immediately when the field is not selected.
+#[doc(hidden)]
+pub fn more_if<P, F, V, T>(rest: P, future: F, tag: T, enabled: bool) -> More<P, F, V, T> {
+  let future = if enabled {
+    Some(future)
+  } else {
+    drop(future);
+    None
+  };
   More {
     rest,
-    future: Some(future),
+    future,
     value: None,
     tag,
+    enabled,
   }
 }
 /// Polls a group until every value is ready.
@@ -136,6 +164,56 @@ impl<W: Writer, M: Wire<Brina>, E: Source<Brina, M> + ?Sized, V: EachRef<E>> Tag
     writer.list::<M, E, V>(&self.ids, value)
   }
 }
+/// A singular field and its selected child.
+#[doc(hidden)]
+pub struct SelectedField<'s, M: Wire<Brina>> {
+  head: Head,
+  want: Want<'s, M::Selector>,
+  marker: PhantomData<fn() -> M>,
+}
+/// Makes a selected singular-field tag.
+#[doc(hidden)]
+pub fn selected_field<M: Wire<Brina>>(
+  head: Head,
+  want: Want<'_, M::Selector>,
+) -> SelectedField<'_, M> {
+  SelectedField {
+    head,
+    want,
+    marker: PhantomData,
+  }
+}
+impl<W: Writer, M: Wire<Brina>, V: PartialEncode<Brina, M>> Tag<W, V> for SelectedField<'_, M> {
+  fn write(&self, writer: &mut W, value: &V) -> Result<(), EncodeError> {
+    writer.selected_field::<M, V>(&self.head, value, self.want)
+  }
+}
+/// A streamed list and its selected child.
+#[doc(hidden)]
+pub struct SelectedStream<'s, M: Wire<Brina>, E: ?Sized> {
+  ids: StreamIds,
+  want: Want<'s, M::Selector>,
+  marker: PhantomData<fn(&E) -> M>,
+}
+/// Makes a selected stream tag.
+#[doc(hidden)]
+pub fn selected_stream<M: Wire<Brina>, E: ?Sized>(
+  ids: StreamIds,
+  want: Want<'_, M::Selector>,
+) -> SelectedStream<'_, M, E> {
+  SelectedStream {
+    ids,
+    want,
+    marker: PhantomData,
+  }
+}
+impl<W: Writer, M: Wire<Brina>, E: PartialEncode<Brina, M> + ?Sized, V: EachRef<E>> Tag<W, V>
+  for SelectedStream<'_, M, E>
+{
+  fn write(&self, writer: &mut W, value: &V) -> Result<(), EncodeError> {
+    writer.selected_list::<M, E, V>(&self.ids, value, self.want)
+  }
+}
 /// Writes a completed group in its original order.
 #[doc(hidden)]
 pub trait Writes<W: Writer> {
@@ -151,6 +229,9 @@ impl<W: Writer, P: Writes<W>, F, V, T: Tag<W, V>> Writes<W> for More<P, F, V, T>
   fn write(self: Pin<&mut Self>, writer: &mut W) -> Result<(), EncodeError> {
     let this = self.project();
     this.rest.write(writer)?;
+    if !*this.enabled {
+      return Ok(());
+    }
     let value = this.value.take().ok_or(EncodeError::SizeMismatch)?;
     this.tag.write(writer, &value)
   }
@@ -211,6 +292,85 @@ impl<W, P: Runs<E>, E: From<EncodeError>> Future for Join<W, P, E> {
             Poll::Ready(Err(E::from(error)))
           }
         }
+      }
+    }
+  }
+}
+
+/// A field whose selector can be removed after a condition denies it.
+#[doc(hidden)]
+pub trait RetainField<S> {
+  /// Removes the field without widening the rest of the selection.
+  fn remove(&self, selector: &mut S);
+}
+
+/// Applies the results of a completed group of conditions.
+#[doc(hidden)]
+pub trait Retains<S> {
+  /// Removes the fields whose enabled conditions returned false.
+  fn retain(self: Pin<&mut Self>, selector: &mut S);
+}
+impl<S> Retains<S> for Nil {
+  fn retain(self: Pin<&mut Self>, _: &mut S) {}
+}
+impl<S, P: Retains<S>, F, T: RetainField<S>> Retains<S> for More<P, F, bool, T> {
+  fn retain(self: Pin<&mut Self>, selector: &mut S) {
+    let this = self.project();
+    this.rest.retain(selector);
+    if *this.enabled
+      && !this
+        .value
+        .take()
+        .expect("a completed condition has a result")
+    {
+      this.tag.remove(selector);
+    }
+  }
+}
+pin_project_lite::pin_project! {
+  /// A named future which runs conditions and narrows the original selection.
+  #[doc(hidden)]
+  #[must_use = "a retain join polls nothing and narrows nothing unless it is awaited"]
+  pub struct RetainJoin<S, P, E> {
+    selector: Option<S>,
+    #[pin] pending: Option<P>,
+    error: PhantomData<fn() -> E>,
+  }
+}
+/// Makes a future for a pending group of conditions.
+#[doc(hidden)]
+pub fn retain_join<S, P, E>(selector: S, pending: P) -> RetainJoin<S, P, E> {
+  RetainJoin {
+    selector: Some(selector),
+    pending: Some(pending),
+    error: PhantomData,
+  }
+}
+impl<S, P: Runs<E> + Retains<S>, E> Future for RetainJoin<S, P, E> {
+  type Output = Result<S, E>;
+  fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+    let mut this = self.project();
+    let status = match this.pending.as_mut().as_pin_mut() {
+      Some(pending) => pending.run(cx),
+      None => panic!("a completed join was polled again"),
+    };
+    match status {
+      Poll::Pending => Poll::Pending,
+      Poll::Ready(Err(error)) => {
+        this.pending.set(None);
+        drop(this.selector.take());
+        Poll::Ready(Err(error))
+      }
+      Poll::Ready(Ok(())) => {
+        let mut selector = this.selector.take().expect("a live join has a selector");
+        this
+          .pending
+          .as_mut()
+          .as_pin_mut()
+          .expect("a live join has its group")
+          .retain(&mut selector);
+        this.pending.set(None);
+        Poll::Ready(Ok(selector))
       }
     }
   }
