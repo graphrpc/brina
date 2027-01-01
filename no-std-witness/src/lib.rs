@@ -217,19 +217,19 @@ pub enum OpenEnum {
 }
 
 /// Borrowed numeric list shape available without heap features.
-pub type Values<'a> = <u32 as brina_proto::shape::Shape<brina_proto::brina::Brina>>::ListRef<'a>;
+pub type Values<'a> = <u32 as brina_proto::shape::Shape<brina_proto::sheer::Sheer>>::ListRef<'a>;
 
 /// Borrowed nullable numeric list shape available without heap features.
 pub type NullableValues<'a> =
-  <u32 as brina_proto::shape::Shape<brina_proto::brina::Brina>>::NullListRef<'a>;
+  <u32 as brina_proto::shape::Shape<brina_proto::sheer::Sheer>>::NullListRef<'a>;
 
 /// Borrowed `Option<u32>` list shape available without heap features.
 pub type OptionValues<'a> =
-  <Option<u32> as brina_proto::shape::Shape<brina_proto::brina::Brina>>::ListRef<'a>;
+  <Option<u32> as brina_proto::shape::Shape<brina_proto::sheer::Sheer>>::ListRef<'a>;
 
 /// Borrowed enum list shape available without heap features.
 pub type EnumValues<'a> =
-  <ClosedEnum as brina_proto::shape::Shape<brina_proto::brina::Brina>>::ListRef<'a>;
+  <ClosedEnum as brina_proto::shape::Shape<brina_proto::sheer::Sheer>>::ListRef<'a>;
 
 /// Resolved heap-free borrowed list views.
 pub struct HeaplessNumberLists<'a> {
@@ -250,8 +250,8 @@ pub fn assert_heapless_number_list_types<'a>(
   optional: OptionValues<'a>,
   enums: EnumValues<'a>,
 ) -> HeaplessNumberLists<'a> {
-  let _: <u32 as brina_proto::shape::Shape<brina_proto::brina::Brina>>::PartialListRef<'a> = values;
-  let _: <u32 as brina_proto::shape::Shape<brina_proto::brina::Brina>>::NullPartialListRef<'a> =
+  let _: <u32 as brina_proto::shape::Shape<brina_proto::sheer::Sheer>>::PartialListRef<'a> = values;
+  let _: <u32 as brina_proto::shape::Shape<brina_proto::sheer::Sheer>>::NullPartialListRef<'a> =
     nullable;
   HeaplessNumberLists {
     values,
@@ -266,9 +266,9 @@ mod tests {
   use core::mem::MaybeUninit;
 
   use brina_proto::{
-    brina::{Context, decode, encode, partial_decode},
     enumeration::Enum,
     shape::IntoOwnedShape,
+    sheer::{Context, decode, encode, partial_decode},
   };
 
   use super::*;

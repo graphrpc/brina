@@ -3,10 +3,6 @@
 
 use brina_proto::{
   alloc::Global,
-  brina::{
-    Brina, Context, DecodeBody, Projection, Reader, decode, decode_in, partial_decode,
-    partial_decode_in, to_vec,
-  },
   context::{
     Common, DecodeCx,
     DuplicateFieldPolicy::{LastWins, ProtobufMerge, Refuse},
@@ -15,6 +11,10 @@ use brina_proto::{
   limits::{Budget, Limits},
   narrow::narrow,
   shape::{IntoOwnedShape, Keep},
+  sheer::{
+    Context, DecodeBody, Projection, Reader, Sheer, decode, decode_in, partial_decode,
+    partial_decode_in, to_vec,
+  },
 };
 use packvec::Utf8Bytes;
 use vitrina::Presence;
@@ -32,7 +32,7 @@ fn check_four_shapes(body: &[u8], sel: &PatchSelector, context: &Context) -> (Pa
   let lent = decode::<PatchRef<'_>>(body, context).expect("lent");
   let part = partial_decode::<PartialPatch, _>(body, sel, context).expect("part");
   let lent_part = partial_decode::<PartialPatchRef<'_>, _>(body, sel, context).expect("lent_part");
-  let cx = &mut DecodeCx::<Brina>::new(context);
+  let cx = &mut DecodeCx::<Sheer>::new(context);
 
   assert_eq!(bytes(&whole, context), bytes(&lent, context));
   assert_eq!(lent.to_owned_shape(cx).unwrap(), whole);
@@ -255,7 +255,7 @@ fn presence_policies_and_merge_body() {
   let body1 = hex("0f 01 00 12 01 61 38 01");
   let body2 = hex("17 01 00 3f 02 00");
   let ctx = under(ProtobufMerge);
-  let mut cx = DecodeCx::<Brina>::new(&ctx);
+  let mut cx = DecodeCx::<Sheer>::new(&ctx);
   let first = Patch::decode_body(&mut Reader::new(&body1), &mut cx).unwrap();
   let combined = first.merge_body(&mut Reader::new(&body2), &mut cx).unwrap();
   assert_eq!(combined.count, Presence::Null);
@@ -305,7 +305,7 @@ fn presence_zero_budget_and_cross_allocator() {
 
   let lent_in = decode_in::<PatchRef<'_, &Box<Global>>, _>(&wire, &ctx, &arena).unwrap();
   let copied: Patch<Global> = lent_in
-    .to_owned_shape(&mut DecodeCx::<Brina>::new(&ctx))
+    .to_owned_shape(&mut DecodeCx::<Sheer>::new(&ctx))
     .unwrap();
   assert_eq!(copied, heavy);
 
@@ -313,7 +313,7 @@ fn presence_zero_budget_and_cross_allocator() {
     partial_decode_in::<PartialPatchRef<'_, &Box<Global>>, _, _>(&wire, &sel, &ctx, &arena)
       .unwrap();
   let copied_part: PartialPatch<Global> = lent_part_in
-    .to_owned_shape(&mut DecodeCx::<Brina>::new(&ctx))
+    .to_owned_shape(&mut DecodeCx::<Sheer>::new(&ctx))
     .unwrap();
   assert_eq!(to_vec(&copied_part, &ctx).unwrap(), wire);
 }

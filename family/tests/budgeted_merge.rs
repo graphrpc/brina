@@ -2,17 +2,17 @@
 use brina_family::{node_selector::NodeSelector, page::PageSelector};
 use brina_proto::{
   alloc::{Allocator, Global},
-  brina::{
-    Brina, Context, Out, Reader,
+  context::DecodeCx,
+  error::{DecodeError, DecodeErrorKind, EncodeError, MergeError},
+  limits::{Budget, Limits},
+  selector::{Merge, Part, Selector, TryCloneIn, Want, merge_ref_field, within},
+  sheer::{
+    Context, Out, Reader, Sheer,
     selector::{
       self, ReadSelector, UnknownPart, WireSelector,
       by_type::{ReadInterface, read_interface},
     },
   },
-  context::DecodeCx,
-  error::{DecodeError, DecodeErrorKind, EncodeError, MergeError},
-  limits::{Budget, Limits},
-  selector::{Merge, Part, Selector, TryCloneIn, Want, merge_ref_field, within},
 };
 use core::{
   fmt,
@@ -240,7 +240,7 @@ impl<A: Allocator + Clone> ReadSelector<A> for Nested<A> {
     &mut self,
     r: &mut Reader<'_>,
     report: &mut UnknownPart<A>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     read_interface(self, r, report, cx)
   }
@@ -262,7 +262,7 @@ impl<A: Allocator + Clone> ReadInterface<A> for Nested<A> {
     _: u32,
     r: &mut Reader<'_>,
     report: &mut UnknownPart<A>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     self.row = Some(<KnownSelector<A> as Selector>::ALL);
     self.row.as_mut().unwrap().read(r, report, cx)
@@ -272,7 +272,7 @@ impl<A: Allocator + Clone> ReadInterface<A> for Nested<A> {
     _: u32,
     _: bool,
     at: usize,
-    _: &mut DecodeCx<'_, Brina, A>,
+    _: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     Err(DecodeError::new(DecodeErrorKind::InvalidSelector, at))
   }

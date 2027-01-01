@@ -10,11 +10,11 @@ use std::{
 
 use brina_family::{fill::Fill, sheet::Sheet, trade::Trade, user::User};
 use brina_proto::{
-  brina::{self, Brina, Context, Pass, SingleOf, Whole, WriteFields, field::Head},
   codec::PartialEncode,
   error::EncodeError,
   marker::Wire,
   selector::Want,
+  sheer::{self, Context, Pass, Sheer, SingleOf, Whole, WriteFields, field::Head},
   source::{Source, distinct, each, entries, joined, shown},
 };
 use packvec::{Bytes, Utf8Bytes};
@@ -27,17 +27,17 @@ struct Body<M, V> {
   value: V,
   marker: PhantomData<fn() -> M>,
 }
-impl<M: Wire<Brina>, V> Whole for Body<M, V> {
+impl<M: Wire<Sheer>, V> Whole for Body<M, V> {
   type Selector = M::Selector;
 }
-impl<M: Wire<Brina>, V: PartialEncode<Brina, M>> WriteFields<M::Selector> for Body<M, V> {
+impl<M: Wire<Sheer>, V: PartialEncode<Sheer, M>> WriteFields<M::Selector> for Body<M, V> {
   fn write_fields<P: Pass>(&self, _: &M::Selector, pass: &mut P) -> Result<(), P::Stop> {
     let head = Head::field::<M>(1);
     pass.field::<M, _>(&head, Some(&self.value), Want::All)
   }
 }
-fn whole<M: Wire<Brina>, V: PartialEncode<Brina, M>>(value: V, context: &Context) -> Vec<u8> {
-  brina::to_vec(
+fn whole<M: Wire<Sheer>, V: PartialEncode<Sheer, M>>(value: V, context: &Context) -> Vec<u8> {
+  sheer::to_vec(
     &Body::<M, V> {
       value,
       marker: PhantomData,
@@ -46,7 +46,7 @@ fn whole<M: Wire<Brina>, V: PartialEncode<Brina, M>>(value: V, context: &Context
   )
   .unwrap()
 }
-fn sheet_list<V: Source<Brina, List>>(value: V, context: &Context) -> Result<Vec<u8>, EncodeError> {
+fn sheet_list<V: Source<Sheer, List>>(value: V, context: &Context) -> Result<Vec<u8>, EncodeError> {
   let mut memory = [0_u8; 256];
   Ok(
     Sheet::<u32>::encoder(&mut memory[..], context)
@@ -62,7 +62,7 @@ fn sheet_list<V: Source<Brina, List>>(value: V, context: &Context) -> Result<Vec
 #[test]
 fn sources_in_whole_and_field_encoders() -> Result<(), EncodeError> {
   let context = Context::default();
-  let expected_field = brina::to_vec(
+  let expected_field = sheer::to_vec(
     &Sheet::<u32> {
       items: vec![1, 2],
       maybe: 3,
@@ -120,7 +120,7 @@ fn sources_in_whole_and_field_encoders() -> Result<(), EncodeError> {
     first: map,
     feed: vec![],
   };
-  let expected_bytes = brina::to_vec(&expected, &context).unwrap();
+  let expected_bytes = sheer::to_vec(&expected, &context).unwrap();
   let mut memory = [0_u8; 512];
   let actual = Sheet::<Map>::encoder(&mut memory[..], &context)
     .encode_items(Vec::<Map>::new())?
@@ -141,7 +141,7 @@ fn sources_in_whole_and_field_encoders() -> Result<(), EncodeError> {
     first: set,
     feed: vec![],
   };
-  let expected_bytes = brina::to_vec(&expected, &context).unwrap();
+  let expected_bytes = sheer::to_vec(&expected, &context).unwrap();
   let mut memory = [0_u8; 512];
   let actual = Sheet::<Set>::encoder(&mut memory[..], &context)
     .encode_items(Vec::<Set>::new())?
@@ -166,7 +166,7 @@ fn sources_in_whole_and_field_encoders() -> Result<(), EncodeError> {
     nick: None,
     admin: true,
   };
-  let expected_bytes = brina::to_vec(&expected, &context).unwrap();
+  let expected_bytes = sheer::to_vec(&expected, &context).unwrap();
   let mut memory = [0_u8; 64];
   let actual = User::encoder(&mut memory[..], &context)
     .encode_id(1_u32)?
@@ -261,7 +261,7 @@ fn stream_and_nullable_sheet() -> Result<(), EncodeError> {
       first: user.clone(),
       feed,
     };
-    let expected = brina::to_vec(&value, &context).unwrap();
+    let expected = sheer::to_vec(&value, &context).unwrap();
     let allocator = System;
     let mut memory = [0_u8; 512];
     let actual = Sheet::<User>::encoder_in(&mut memory[..], &context, &allocator)
@@ -279,7 +279,7 @@ fn stream_and_nullable_sheet() -> Result<(), EncodeError> {
     first: 5,
     feed: vec![Some(2), None],
   };
-  let expected = brina::to_vec(&value, &context).unwrap();
+  let expected = sheer::to_vec(&value, &context).unwrap();
   let mut memory = [0_u8; 256];
   let actual = Sheet::<Option<u32>>::encoder(&mut memory[..], &context)
     .encode_items(each(value.items.iter().copied()))?
@@ -351,7 +351,7 @@ fn stream_count_changes_with_same_byte_length() {
   assert_eq!(rounds.get(), 2, "one walk in each pass");
 }
 
-fn user_name<V: Source<Brina, SingleOf<Utf8Bytes>>>(
+fn user_name<V: Source<Sheer, SingleOf<Utf8Bytes>>>(
   value: V,
   context: &Context,
 ) -> Result<Vec<u8>, EncodeError> {
@@ -365,7 +365,7 @@ fn user_name<V: Source<Brina, SingleOf<Utf8Bytes>>>(
       .to_vec(),
   )
 }
-fn trade_raw<V: Source<Brina, SingleOf<Bytes>>>(
+fn trade_raw<V: Source<Sheer, SingleOf<Bytes>>>(
   value: V,
   context: &Context,
 ) -> Result<Vec<u8>, EncodeError> {
@@ -388,7 +388,7 @@ fn scalar_text_and_bytes_sources() -> Result<(), EncodeError> {
   let context = Context::default();
   type Text = SingleOf<Utf8Bytes>;
   type Raw = SingleOf<Bytes>;
-  let expected_name = brina::to_vec(
+  let expected_name = sheer::to_vec(
     &User {
       id: 1,
       name: "Ada".into(),
@@ -424,7 +424,7 @@ fn scalar_text_and_bytes_sources() -> Result<(), EncodeError> {
   same_text!(Utf8Bytes::copy_from_str("Ada"));
   same_text!(joined(["A", "a"], "d"));
 
-  let expected_raw = brina::to_vec(
+  let expected_raw = sheer::to_vec(
     &Trade {
       id: 1,
       fills: vec![],
@@ -473,7 +473,7 @@ fn nested_each_as_message_value() -> Result<(), EncodeError> {
     first: inner,
     feed: vec![],
   };
-  let expected_bytes = brina::to_vec(&expected, &context).unwrap();
+  let expected_bytes = sheer::to_vec(&expected, &context).unwrap();
   let mut memory = [0_u8; 256];
   let actual = Sheet::<Vec<u32>>::encoder(&mut memory[..], &context)
     .encode_items(each([] as [Vec<u32>; 0]))?
@@ -500,18 +500,18 @@ fn all_eager_shapes_at_a_message_field() -> Result<(), EncodeError> {
     nick: None,
     admin: true,
   };
-  let body = brina::to_vec(&user, &context).unwrap();
-  let loan: UserRef<'_> = brina::decode(&body, &context).unwrap();
-  let part: PartialUser = brina::partial_decode(&body, &UserSelector::ALL, &context).unwrap();
+  let body = sheer::to_vec(&user, &context).unwrap();
+  let loan: UserRef<'_> = sheer::decode(&body, &context).unwrap();
+  let part: PartialUser = sheer::partial_decode(&body, &UserSelector::ALL, &context).unwrap();
   let part_loan: PartialUserRef<'_> =
-    brina::partial_decode(&body, &UserSelector::ALL, &context).unwrap();
+    sheer::partial_decode(&body, &UserSelector::ALL, &context).unwrap();
   let expected = Sheet::<User> {
     items: vec![],
     maybe: user.clone(),
     first: user.clone(),
     feed: vec![],
   };
-  let expected_bytes = brina::to_vec(&expected, &context).unwrap();
+  let expected_bytes = sheer::to_vec(&expected, &context).unwrap();
   assert_eq!(expected_bytes, b"\x0b\x01\x00\x12\x09\x08\x07\x12\x03Ada\x20\x01\x1a\x09\x08\x07\x12\x03Ada\x20\x01\x23\x01\x00");
   macro_rules! check {
     ($source:expr) => {{
@@ -530,7 +530,7 @@ fn all_eager_shapes_at_a_message_field() -> Result<(), EncodeError> {
   check!(user.clone());
   check!(loan);
   // A part is written by itself, and the encoder of a whole sheet takes none.
-  assert_eq!(brina::to_vec(&part, &context).unwrap(), body);
-  assert_eq!(brina::to_vec(&part_loan, &context).unwrap(), body);
+  assert_eq!(sheer::to_vec(&part, &context).unwrap(), body);
+  assert_eq!(sheer::to_vec(&part_loan, &context).unwrap(), body);
   Ok(())
 }

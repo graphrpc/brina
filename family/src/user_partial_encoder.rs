@@ -2,14 +2,14 @@
 use super::{ADMIN, ID, NAME, NICK, User, UserSelector};
 use brina_proto::{
   alloc::Allocator,
-  brina::{
-    Brina, Context, SingleOf,
-    fetch::{self, Join, More, Nil, Runs, SelectedField, Writes},
-    field_encoder::{FieldWriter, LengthMemory, Place, Space, Unnamed},
-  },
   codec::PartialEncode,
   error::EncodeError,
   selector::Want,
+  sheer::{
+    Context, Sheer, SingleOf,
+    fetch::{self, Join, More, Nil, Runs, SelectedField, Writes},
+    field_encoder::{FieldWriter, LengthMemory, Place, Space, Unnamed},
+  },
 };
 use core::future::Future;
 use packvec::Utf8Bytes;
@@ -74,12 +74,12 @@ macro_rules! field {
    [$($before:tt),*] => [$($after:tt),*]) => {
     impl<'s, 'c, S: Space, L: LengthMemory, P, $(const $parameter: bool),*> PartialUserEncoder<'s, 'c, S, L, $($before),*, P> {
       #[doc = "Writes this field when selected."]
-      pub fn $encode<V: PartialEncode<Brina, $marker>>(mut self, value: V) -> Result<PartialUserEncoder<'s, 'c, S, L, $($after),*, P>, EncodeError> {
+      pub fn $encode<V: PartialEncode<Sheer, $marker>>(mut self, value: V) -> Result<PartialUserEncoder<'s, 'c, S, L, $($after),*, P>, EncodeError> {
         self.writer.selected_field::<$marker, _>(&$head, &value, self.selector.$want())?;
         Ok(PartialUserEncoder { writer: self.writer, selector: self.selector, pending: self.pending })
       }
       #[doc = "Queues this field when selected, otherwise dropping the future without a poll."]
-      pub fn $fetch<V: PartialEncode<Brina, $marker>, E, F: Future<Output = Result<V, E>>>(self, future: F) -> PartialUserEncoder<'s, 'c, S, L, $($after),*, More<P, F, V, SelectedField<'s, $marker>>> {
+      pub fn $fetch<V: PartialEncode<Sheer, $marker>, E, F: Future<Output = Result<V, E>>>(self, future: F) -> PartialUserEncoder<'s, 'c, S, L, $($after),*, More<P, F, V, SelectedField<'s, $marker>>> {
         let want = self.selector.$want();
         let enabled = !matches!(want, Want::None);
         PartialUserEncoder { writer: self.writer, selector: self.selector, pending: fetch::more_if(self.pending, future, fetch::selected_field($head, want), enabled) }
@@ -95,7 +95,7 @@ impl<'s, 'c, S: Space, L: LengthMemory, P, const I: bool, const N: bool, const D
   PartialUserEncoder<'s, 'c, S, L, I, N, false, D, P>
 {
   /// Writes a selected nickname, or no record for `None`.
-  pub fn encode_nick<V: PartialEncode<Brina, SingleOf<Utf8Bytes>>>(
+  pub fn encode_nick<V: PartialEncode<Sheer, SingleOf<Utf8Bytes>>>(
     mut self,
     value: Option<V>,
   ) -> Result<PartialUserEncoder<'s, 'c, S, L, I, N, true, D, P>, EncodeError> {
@@ -110,7 +110,7 @@ impl<'s, 'c, S: Space, L: LengthMemory, P, const I: bool, const N: bool, const D
   }
   /// Queues a selected nickname, dropping an unselected future without a poll.
   pub fn fetch_nick<
-    V: PartialEncode<Brina, SingleOf<Utf8Bytes>>,
+    V: PartialEncode<Sheer, SingleOf<Utf8Bytes>>,
     E,
     F: Future<Output = Result<Option<V>, E>>,
   >(

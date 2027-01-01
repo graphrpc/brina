@@ -2,10 +2,10 @@
 
 use brina_derive::Brina;
 use brina_proto::{
-  brina::{Context, decode, to_vec},
   enumeration::Enum,
   error::DecodeErrorKind,
   shape::IntoOwnedShape,
+  sheer::{Context, decode, to_vec},
 };
 
 macro_rules! borrowed_bytes_message {
@@ -244,12 +244,12 @@ impl PartialHijackedDefault {
 fn inherent_default_on_partial_does_not_hijack_partial_decode() {
   let cx = Context::default();
   let empty: PartialHijackedDefault =
-    brina_proto::brina::partial_decode(&[], &HijackedDefaultSelector::NONE, &cx).unwrap();
+    brina_proto::sheer::partial_decode(&[], &HijackedDefaultSelector::NONE, &cx).unwrap();
   assert_eq!(empty, PartialHijackedDefault { id: None });
 
   let bytes = to_vec(&HijackedDefault { id: 7 }, &cx).unwrap();
   let decoded: PartialHijackedDefault =
-    brina_proto::brina::partial_decode(&bytes, &HijackedDefaultSelector::ALL, &cx).unwrap();
+    brina_proto::sheer::partial_decode(&bytes, &HijackedDefaultSelector::ALL, &cx).unwrap();
   assert_eq!(decoded, PartialHijackedDefault { id: Some(7) });
 }
 
@@ -447,14 +447,14 @@ struct EquivLentSubset<'a> {
 #[test]
 fn equivalent_views_skip_target_known_unheld_fields_under_strict_decoding() {
   use brina_proto::{
-    brina::{
+    context::DecodeCx,
+    error::DecodeError,
+    marker::{NullMarker, StringMarker},
+    sheer::{
       DecodeBody, Flags, Key, Reader, SingleOf,
       field::{Form, Head, finish_field, read_selected_fields},
       partial_decode,
     },
-    context::DecodeCx,
-    error::DecodeError,
-    marker::{NullMarker, StringMarker},
   };
 
   let lenient = Context::default();
@@ -777,7 +777,7 @@ struct MultiDefaulted {
 
 #[test]
 fn multiple_defaulted_fields_classify_null_and_unknown_records() {
-  use brina_proto::brina::{Flags, field::Head};
+  use brina_proto::sheer::{Flags, field::Head};
 
   let cx = Context::default();
   let strict = Context::default().with_flag(Flags::ERR_ON_UNKNOWN);

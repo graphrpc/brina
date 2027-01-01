@@ -15,16 +15,16 @@ use DecodeErrorKind::{
 
 use super::*;
 use crate::{
-  brina::{
-    Context,
-    encoding::{Fixed8, Fixed32, Varint},
-  },
   codec::{Decode, PartialDecode},
   context::{Common, Flags},
   error::DecodeErrorKind,
   marker::{MapMarker, NullMarker, ScalarMarker, SetMarker, StringMarker},
   numbers::Numbers,
   shape::{IntoOwnedShape, Shape, tree},
+  sheer::{
+    Context,
+    encoding::{Fixed8, Fixed32, Varint},
+  },
   testing::{
     Refusal, Single, borrow, read, read_within, refusals, refused, same, written, written_part,
   },
@@ -143,8 +143,8 @@ fn a_map_under_a_marker_by_name() {
 fn a_part_under_a_marker_by_name() {
   fn part<'de, M, T>(bytes: &'de [u8]) -> T
   where
-    M: Wire<Brina, Selector = ()>,
-    T: PartialDecode<'de, Brina, M>,
+    M: Wire<Sheer, Selector = ()>,
+    T: PartialDecode<'de, Sheer, M>,
   {
     let context = Context::default();
     T::partial_decode(&mut Reader::new(bytes), &(), &mut DecodeCx::new(&context)).unwrap()
@@ -168,7 +168,7 @@ type Row = (&'static [u8], Refusal);
 #[test]
 fn maps_that_are_refused() {
   #[track_caller]
-  fn each<T: Shape<Brina> + 'static>(rows: &[Row]) {
+  fn each<T: Shape<Sheer> + 'static>(rows: &[Row]) {
     for (bytes, refusal) in rows {
       assert_eq!(refused::<T>(bytes), *refusal, "{bytes:02x?}");
     }
@@ -219,7 +219,7 @@ fn the_frame_of_the_keys_comes_first() {
 #[track_caller]
 fn twice<T>(bytes: &[u8], refusal: Refusal)
 where
-  T: Shape<Brina> + PartialEq + Debug + 'static,
+  T: Shape<Sheer> + PartialEq + Debug + 'static,
 {
   assert_eq!(
     refusals::<T>(bytes, 1 << 20),
@@ -230,7 +230,7 @@ where
 
   // To copy it is to build the owned one.
   let context = Context::default();
-  let copy = IntoOwnedShape::<Brina, T>::to_owned_shape(&borrowed, &mut DecodeCx::new(&context));
+  let copy = IntoOwnedShape::<Sheer, T>::to_owned_shape(&borrowed, &mut DecodeCx::new(&context));
   assert_eq!(copy, Err(DecodeError::new(refusal.0, 0)));
 }
 
@@ -263,10 +263,10 @@ fn a_key_that_comes_twice_before_a_wrong_value() {
 /// With a flag off, the later value of a key stands. Each flag is about its own container.
 #[test]
 fn a_flag_that_is_off() {
-  fn with<T: Shape<Brina>>(off: Flags, bytes: &[u8]) -> Result<T, DecodeErrorKind> {
+  fn with<T: Shape<Sheer>>(off: Flags, bytes: &[u8]) -> Result<T, DecodeErrorKind> {
     let common = Common::default().without_flag(off);
     let context = Context::default().with_common(common);
-    <T as Decode<'_, Brina, Single<T>>>::decode(
+    <T as Decode<'_, Sheer, Single<T>>>::decode(
       &mut Reader::new(bytes),
       &mut DecodeCx::new(&context),
     )
@@ -321,9 +321,9 @@ impl PartialEq for Caseless {
 
 impl Eq for Caseless {}
 
-impl<'de> Decode<'de, Brina, StringMarker> for Caseless {
-  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
-    <String as Decode<'de, Brina, StringMarker>>::decode(r, cx).map(Self)
+impl<'de> Decode<'de, Sheer, StringMarker> for Caseless {
+  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
+    <String as Decode<'de, Sheer, StringMarker>>::decode(r, cx).map(Self)
   }
 }
 
@@ -336,7 +336,7 @@ fn which_of_two_equal_keys_stays() {
   let context = Context::default().with_common(common);
 
   let bytes = [0x05, 0x02, 1, b'A', 1, b'a'];
-  let set = <BTreeSet<Caseless> as Decode<'_, Brina, SetMarker<StringMarker>>>::decode(
+  let set = <BTreeSet<Caseless> as Decode<'_, Sheer, SetMarker<StringMarker>>>::decode(
     &mut Reader::new(&bytes),
     &mut DecodeCx::new(&context),
   )
@@ -345,7 +345,7 @@ fn which_of_two_equal_keys_stays() {
   assert_eq!(texts, ["A"]);
 
   let bytes = [0x0d, 0x02, 1, b'A', 1, b'a', 1, 0, 0, 0, 2, 0, 0, 0];
-  let map = <BTreeMap<Caseless, u32> as Decode<'_, Brina, MapMarker<StringMarker, U32>>>::decode(
+  let map = <BTreeMap<Caseless, u32> as Decode<'_, Sheer, MapMarker<StringMarker, U32>>>::decode(
     &mut Reader::new(&bytes),
     &mut DecodeCx::new(&context),
   )
@@ -399,8 +399,8 @@ fn what_a_map_is_charged() {
 #[test]
 fn a_key_that_is_not_read_whole() {
   struct Short;
-  impl<'de> Decode<'de, Brina, StringMarker> for Short {
-    fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  impl<'de> Decode<'de, Sheer, StringMarker> for Short {
+    fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
       r.take(1).map(|_| Self)
     }
   }

@@ -1,13 +1,13 @@
 use brina_family::user::{PartialUser, User, UserIndex, UserSelector};
 use brina_proto::{
   alloc::Global,
-  brina::{
+  error::DecodeErrorKind,
+  selector::{Place, Want},
+  sheer::{
     Context, SingleOf, ValueOf,
     field::{cursor::Cursor, map_form},
     stream::StreamIds,
   },
-  error::DecodeErrorKind,
-  selector::{Place, Want},
 };
 use std::collections::BTreeMap;
 #[derive(Clone, Copy)]
@@ -32,7 +32,7 @@ fn selected_map_reads_whole_keys_and_projected_values() {
   ];
   let cx = Context::default();
   let selector = UserSelector::of(&[UserIndex::Name]);
-  let classify = |key: brina_proto::brina::Key| {
+  let classify = |key: brina_proto::sheer::Key| {
     if key.tag() == 5 {
       map_form(key).map(|form| (Field::Values, form))
     } else {

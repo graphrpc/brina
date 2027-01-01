@@ -14,10 +14,10 @@ mod counting;
 
 use brina_family::sample::{Sample, SampleRef};
 use brina_proto::{
-  brina::{Context, decode, to_vec},
   context::{Common, DuplicateFieldPolicy},
   error::DecodeErrorKind,
   limits::Limits,
+  sheer::{Context, decode, to_vec},
 };
 use libfuzzer_sys::fuzz_target;
 

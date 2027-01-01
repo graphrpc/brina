@@ -8,14 +8,14 @@ use brina_family::{
 };
 use brina_proto::{
   alloc::Allocator,
-  brina::{Brina, Context, Out, Reader, SingleOf, ValueOf},
   codec::{Decode, Encode, PartialDecode, PartialEncode},
   context::{DecodeCx, SizeCx, WriteCx},
   marker::Wire,
+  sheer::{Context, Out, Reader, Sheer, SingleOf, ValueOf},
 };
 use packvec::{Bytes, Utf8Bytes};
 
-fn bytes<M: Wire<Brina>, V: Encode<Brina, M> + ?Sized>(value: &V, context: &Context) -> Vec<u8> {
+fn bytes<M: Wire<Sheer>, V: Encode<Sheer, M> + ?Sized>(value: &V, context: &Context) -> Vec<u8> {
   let mut sizes = SizeCx::new(context);
   let len = value.encoded_len(&mut sizes);
   let mut memory = vec![0; len];
@@ -28,7 +28,7 @@ fn bytes<M: Wire<Brina>, V: Encode<Brina, M> + ?Sized>(value: &V, context: &Cont
   memory
 }
 
-fn selected<M: Wire<Brina>, V: PartialEncode<Brina, M> + ?Sized>(
+fn selected<M: Wire<Sheer>, V: PartialEncode<Sheer, M> + ?Sized>(
   value: &V,
   selector: &M::Selector,
   context: &Context,
@@ -45,7 +45,7 @@ fn selected<M: Wire<Brina>, V: PartialEncode<Brina, M> + ?Sized>(
   memory
 }
 
-fn read<'de, M: Wire<Brina>, T: Decode<'de, Brina, M, A>, A: Allocator>(
+fn read<'de, M: Wire<Sheer>, T: Decode<'de, Sheer, M, A>, A: Allocator>(
   input: &'de [u8],
   context: &Context,
   alloc: A,
@@ -57,7 +57,7 @@ fn read<'de, M: Wire<Brina>, T: Decode<'de, Brina, M, A>, A: Allocator>(
   .unwrap()
 }
 
-fn read_part<'de, M: Wire<Brina>, T: PartialDecode<'de, Brina, M, A>, A: Allocator>(
+fn read_part<'de, M: Wire<Sheer>, T: PartialDecode<'de, Sheer, M, A>, A: Allocator>(
   input: &'de [u8],
   selector: &M::Selector,
   context: &Context,

@@ -2,14 +2,14 @@ use std::vec::Vec;
 
 use super::*;
 use crate::{
-  brina::{Brina, Context, Reader},
   context::Common,
   limits::Limits,
   marker::NullMarker,
   shape::Encodable,
+  sheer::{Context, Reader, Sheer},
 };
 
-type Element = <u32 as Encodable<Brina>>::Element;
+type Element = <u32 as Encodable<Sheer>>::Element;
 type Nullable = NullMarker<Element>;
 
 fn within(memory: usize) -> Context {
@@ -20,18 +20,18 @@ fn within(memory: usize) -> Context {
 /// Reads into `list` as a flavor does that does not know how many elements will come. `f` gets the
 /// sink, a reader of 7, 8 and 9, and room for three elements.
 fn uncounted(
-  f: impl for<'de> FnOnce(&mut dyn Elements<'de, Brina>, &mut Reader<'de>, &mut DecodeCx<'_, Brina>),
+  f: impl for<'de> FnOnce(&mut dyn Elements<'de, Sheer>, &mut Reader<'de>, &mut DecodeCx<'_, Sheer>),
 ) -> Vec<Option<u32>> {
   let context = within(3 * size_of::<Option<u32>>());
   let mut cx = DecodeCx::new(&context);
   let mut list = Vec::new();
   let mut sink = Each::new(
-    <Option<u32> as Decode<'_, Brina, Nullable>>::null,
-    <Option<u32> as Decode<'_, Brina, Nullable>>::decode,
+    <Option<u32> as Decode<'_, Sheer, Nullable>>::null,
+    <Option<u32> as Decode<'_, Sheer, Nullable>>::decode,
     &mut list,
   );
   let mut r = Reader::new(&[7, 0, 0, 0, 8, 0, 0, 0, 9, 0, 0, 0]);
-  Elements::<Brina>::begin(&mut sink, None, 0, &mut cx).unwrap();
+  Elements::<Sheer>::begin(&mut sink, None, 0, &mut cx).unwrap();
   f(&mut sink, &mut r, &mut cx);
   list
 }
@@ -61,16 +61,16 @@ fn a_count_that_nobody_knows() {
 #[test]
 fn a_null_that_the_elements_do_not_have() {
   let context = within(0);
-  let mut cx = DecodeCx::<Brina>::new(&context);
+  let mut cx = DecodeCx::<Sheer>::new(&context);
   let mut list = Vec::new();
   let mut sink = Each::new(
-    <u32 as Decode<'_, Brina, Element>>::null,
-    <u32 as Decode<'_, Brina, Element>>::decode,
+    <u32 as Decode<'_, Sheer, Element>>::null,
+    <u32 as Decode<'_, Sheer, Element>>::decode,
     &mut list,
   );
-  Elements::<Brina>::begin(&mut sink, None, 0, &mut cx).unwrap();
+  Elements::<Sheer>::begin(&mut sink, None, 0, &mut cx).unwrap();
   assert_eq!(
-    Elements::<Brina>::null(&mut sink, 1, &mut cx),
+    Elements::<Sheer>::null(&mut sink, 1, &mut cx),
     Err(DecodeError::new(DecodeErrorKind::UnexpectedNullElement, 1))
   );
 }
@@ -81,39 +81,39 @@ fn a_null_that_the_elements_do_not_have() {
 fn a_count_that_is_too_small() {
   let wrong = |at| Err(DecodeError::new(DecodeErrorKind::LengthMismatch, at));
   let context = Context::default();
-  let mut cx = DecodeCx::<Brina>::new(&context);
+  let mut cx = DecodeCx::<Sheer>::new(&context);
 
   let mut list = Vec::new();
   let mut sink = Each::new(
-    <Option<u32> as Decode<'_, Brina, Nullable>>::null,
-    <Option<u32> as Decode<'_, Brina, Nullable>>::decode,
+    <Option<u32> as Decode<'_, Sheer, Nullable>>::null,
+    <Option<u32> as Decode<'_, Sheer, Nullable>>::decode,
     &mut list,
   );
   let mut r = Reader::new(&[7, 0, 0, 0, 8, 0, 0, 0]);
-  Elements::<Brina>::begin(&mut sink, Some(2), 0, &mut cx).unwrap();
-  Elements::<Brina>::value(&mut sink, &mut r, &mut cx).unwrap();
-  Elements::<Brina>::null(&mut sink, 4, &mut cx).unwrap();
+  Elements::<Sheer>::begin(&mut sink, Some(2), 0, &mut cx).unwrap();
+  Elements::<Sheer>::value(&mut sink, &mut r, &mut cx).unwrap();
+  Elements::<Sheer>::null(&mut sink, 4, &mut cx).unwrap();
   assert_eq!(
-    Elements::<Brina>::value(&mut sink, &mut r, &mut cx),
+    Elements::<Sheer>::value(&mut sink, &mut r, &mut cx),
     wrong(4)
   );
-  assert_eq!(Elements::<Brina>::null(&mut sink, 9, &mut cx), wrong(9));
+  assert_eq!(Elements::<Sheer>::null(&mut sink, 9, &mut cx), wrong(9));
   assert_eq!((list.capacity(), &list[..]), (2, &[Some(7), None][..]));
 
   let mut entries = Vec::new();
   let mut sink = Pairs::new(
-    <u32 as Decode<'_, Brina, Element>>::decode,
-    <Option<u32> as Decode<'_, Brina, Nullable>>::null,
-    <Option<u32> as Decode<'_, Brina, Nullable>>::decode,
+    <u32 as Decode<'_, Sheer, Element>>::decode,
+    <Option<u32> as Decode<'_, Sheer, Nullable>>::null,
+    <Option<u32> as Decode<'_, Sheer, Nullable>>::decode,
     &mut entries,
   );
   let mut r = Reader::new(&[7, 0, 0, 0, 8, 0, 0, 0, 9, 0, 0, 0, 1, 0, 0, 0]);
-  Entries::<Brina>::begin(&mut sink, Some(1), 0, &mut cx).unwrap();
-  Entries::<Brina>::key(&mut sink, &mut r, &mut cx).unwrap();
-  Entries::<Brina>::value(&mut sink, &mut r, &mut cx).unwrap();
-  Entries::<Brina>::key(&mut sink, &mut r, &mut cx).unwrap();
+  Entries::<Sheer>::begin(&mut sink, Some(1), 0, &mut cx).unwrap();
+  Entries::<Sheer>::key(&mut sink, &mut r, &mut cx).unwrap();
+  Entries::<Sheer>::value(&mut sink, &mut r, &mut cx).unwrap();
+  Entries::<Sheer>::key(&mut sink, &mut r, &mut cx).unwrap();
   assert_eq!(
-    Entries::<Brina>::value(&mut sink, &mut r, &mut cx),
+    Entries::<Sheer>::value(&mut sink, &mut r, &mut cx),
     wrong(12)
   );
   assert_eq!((entries.capacity(), &entries[..]), (1, &[(7, Some(8))][..]));

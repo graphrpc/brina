@@ -2,7 +2,7 @@
 
 use std::process::Command;
 
-use brina_proto::{brina::Reader, error::DecodeError};
+use brina_proto::{error::DecodeError, sheer::Reader};
 
 /// How many bodies the script makes.
 const COUNT: usize = 50_000;

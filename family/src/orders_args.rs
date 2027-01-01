@@ -14,16 +14,16 @@
 
 use brina_proto::{
   alloc::Allocator,
-  brina::{
-    Brina, Context, DecodeBody, Key, Meta, NULL, PartialDecodeBody, Pass, Reader, SingleOf,
-    ValueOf, Whole, WriteFields,
-    field::{Form, Head, null_element, read_fields},
-  },
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
   narrow::{keep_field, keep_presence},
   shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
+  sheer::{
+    Context, DecodeBody, Key, Meta, NULL, PartialDecodeBody, Pass, Reader, Sheer, SingleOf,
+    ValueOf, Whole, WriteFields,
+    field::{Form, Head, null_element, read_fields},
+  },
 };
 use vitrina::Presence;
 
@@ -309,24 +309,24 @@ impl OrdersArgs {
   ///
   /// # Errors
   ///
-  /// As for [`brina_proto::brina::decode`].
+  /// As for [`brina_proto::sheer::decode`].
   #[inline]
   pub fn decode(input: &[u8], context: &Context) -> Result<Self, DecodeError> {
-    brina_proto::brina::decode(input, context)
+    brina_proto::sheer::decode(input, context)
   }
 
   /// Decodes [`OrdersArgs`] under `alloc`.
   ///
   /// # Errors
   ///
-  /// As for [`brina_proto::brina::decode_in`].
+  /// As for [`brina_proto::sheer::decode_in`].
   #[inline]
   pub fn decode_in<A: Allocator + Clone>(
     input: &[u8],
     context: &Context,
     alloc: A,
   ) -> Result<Self, DecodeError> {
-    brina_proto::brina::decode_in(input, context, alloc)
+    brina_proto::sheer::decode_in(input, context, alloc)
   }
 
   /// `old` is what an earlier body of the message gave.
@@ -334,7 +334,7 @@ impl OrdersArgs {
   fn __read<A: Allocator + Clone>(
     old: Option<Self>,
     r: &mut Reader<'_>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let mut first = None;
     let mut size = Presence::Absent;
@@ -372,7 +372,7 @@ impl OrdersArgs {
 impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for OrdersArgs {
   fn decode_body(
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::__read(None, r, cx)
   }
@@ -380,7 +380,7 @@ impl<'de, A: Allocator + Clone> DecodeBody<'de, A> for OrdersArgs {
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::__read(Some(self), r, cx)
   }
@@ -392,7 +392,7 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, OrdersArgsSelector, A>
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &OrdersArgsSelector,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::default().partial_merge_body(r, sel, cx)
   }
@@ -401,9 +401,9 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, OrdersArgsSelector, A>
     mut self,
     r: &mut Reader<'de>,
     sel: &OrdersArgsSelector,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -422,7 +422,7 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, OrdersArgsSelector, A>
 }
 
 impl<'a, A: Allocator + Clone> DecodeBody<'a, A> for OrdersArgsRef<'a> {
-  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
     let mut first = None;
     let mut size = Presence::Absent;
     read_fields::<1, _, _>(
@@ -448,14 +448,14 @@ impl<'a, A: Allocator + Clone> PartialDecodeBody<'a, OrdersArgsSelector, A>
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &OrdersArgsSelector,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let mut part = Self {
       first: None,
       size: Presence::Absent,
       __meta: Meta::new(),
     };
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -473,14 +473,14 @@ impl<'a, A: Allocator + Clone> PartialDecodeBody<'a, OrdersArgsSelector, A>
   }
 }
 
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   message [] OrdersArgs;
   shapes [] for [A: Allocator + Clone] in A: 'a
     OrdersArgs = PartialOrdersArgs, OrdersArgsRef<'a>, PartialOrdersArgsRef<'a>;
 }
 
-impl<A: Allocator + Clone> IntoOwnedShape<Brina, OrdersArgs, A> for OrdersArgsRef<'_> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, A>) -> Result<OrdersArgs, DecodeError> {
+impl<A: Allocator + Clone> IntoOwnedShape<Sheer, OrdersArgs, A> for OrdersArgsRef<'_> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<OrdersArgs, DecodeError> {
     Ok(OrdersArgs {
       first: match self.first {
         Some(value) => IntoOwnedShape::to_owned_shape(&value, cx)?,
@@ -495,12 +495,12 @@ impl<A: Allocator + Clone> IntoOwnedShape<Brina, OrdersArgs, A> for OrdersArgsRe
   }
 }
 
-impl<A: Allocator + Clone> IntoOwnedShape<Brina, PartialOrdersArgs, A>
+impl<A: Allocator + Clone> IntoOwnedShape<Sheer, PartialOrdersArgs, A>
   for PartialOrdersArgsRef<'_>
 {
   fn to_owned_shape(
     &self,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<PartialOrdersArgs, DecodeError> {
     Ok(PartialOrdersArgs {
       first: IntoOwnedShape::to_owned_shape(&self.first, cx)?,
@@ -650,7 +650,7 @@ impl<'a> BorrowedOrdersArgs<'a> {
   fn __read<'de: 'a, A: Allocator + Clone>(
     old: Option<Self>,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let mut first = None;
     let mut size = Presence::Absent;
@@ -705,7 +705,7 @@ impl<'a> BorrowedOrdersArgs<'a> {
 impl<'de: 'a, 'a, A: Allocator + Clone> DecodeBody<'de, A> for BorrowedOrdersArgs<'a> {
   fn decode_body(
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::__read(None, r, cx)
   }
@@ -713,13 +713,13 @@ impl<'de: 'a, 'a, A: Allocator + Clone> DecodeBody<'de, A> for BorrowedOrdersArg
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::__read(Some(self), r, cx)
   }
 }
 
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   message ['a] BorrowedOrdersArgs<'a>;
   read ['de: 'a, 'a,] for [A: Allocator + Clone] in A: 'de
     BorrowedOrdersArgs<'a> as BorrowedOrdersArgs<'a>;

@@ -3,13 +3,13 @@
 #[cfg(any(feature = "std", feature = "alloc"))]
 use brina_proto::limits::Limits;
 use brina_proto::{
-  brina::{
-    Brina, Context, Flags, Key, Reader, SingleOf,
-    field::{Form, cursor::Cursor, read_fields_with_policy, read_selected_fields_with_policy},
-  },
   context::{Common, DecodeCx, DuplicateFieldPolicy},
   error::{DecodeError, DecodeErrorKind},
   selector::Place,
+  sheer::{
+    Context, Flags, Key, Reader, Sheer, SingleOf,
+    field::{Form, cursor::Cursor, read_fields_with_policy, read_selected_fields_with_policy},
+  },
 };
 
 #[derive(Clone, Copy)]
@@ -40,7 +40,7 @@ fn classify(key: Key) -> Option<(Field, Form)> {
 fn local_policy_checks_original_order_and_preserves_context() {
   let cx = Context::default();
   let body = [8, 7, 40, 1];
-  let mut dcx = DecodeCx::<Brina>::new(&cx);
+  let mut dcx = DecodeCx::<Sheer>::new(&cx);
   let mut id: Option<u32> = None;
   let error = read_fields_with_policy::<1, _, _>(
     &mut Reader::new(&body),
@@ -172,7 +172,7 @@ fn policy_does_not_reset_the_decode_budget() {
     Common::default().with_limits(Limits::DEFAULT.with_element_memory(size_of::<u32>())),
   );
   let classify_list = |key: Key| (key.identifier() == 0x0b).then_some((Field::Id, Form::Value));
-  let mut dcx = DecodeCx::<Brina>::new(&cx);
+  let mut dcx = DecodeCx::<Sheer>::new(&cx);
   let mut first = None;
   read_fields_with_policy::<1, _, _>(
     &mut Reader::new(&body),

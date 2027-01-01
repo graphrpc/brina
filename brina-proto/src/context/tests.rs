@@ -1,10 +1,10 @@
 use super::*;
-use crate::brina::{Brina, Context};
+use crate::sheer::{Context, Sheer};
 
 /// Measures nested contents: `width` of them on each of `depth` levels, each one byte longer than
 /// what stands in it.
 #[cfg(any(feature = "std", feature = "alloc"))]
-fn nested(cx: &mut SizeCx<'_, Brina>, depth: usize, width: usize) -> usize {
+fn nested(cx: &mut SizeCx<'_, Sheer>, depth: usize, width: usize) -> usize {
   cx.measure(|cx| {
     let mut len = 1;
     if depth > 1 {
@@ -17,7 +17,7 @@ fn nested(cx: &mut SizeCx<'_, Brina>, depth: usize, width: usize) -> usize {
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
-fn expect(cx: &mut WriteCx<'_, Brina>, depth: usize, width: usize) -> u32 {
+fn expect(cx: &mut WriteCx<'_, Sheer>, depth: usize, width: usize) -> u32 {
   let len = cx.next_length().unwrap().unwrap();
   let mut inside = 1;
   if depth > 1 {
@@ -36,8 +36,8 @@ fn lengths_come_back_in_order() {
   let context = Context::default();
   for (depth, width) in [(1, 0), (3, 1), (2, 14), (2, 15), (2, 16), (17, 1), (4, 3)] {
     for mut sizes in [
-      SizeCx::<Brina>::new(&context),
-      SizeCx::<Brina>::new_in(&context, &Global),
+      SizeCx::<Sheer>::new(&context),
+      SizeCx::<Sheer>::new_in(&context, &Global),
     ] {
       nested(&mut sizes, depth, width);
       let mut cx = WriteCx::after(sizes).unwrap();
@@ -51,7 +51,7 @@ fn lengths_come_back_in_order() {
 #[test]
 fn a_length_that_is_left() {
   let context = Context::default();
-  let mut sizes = SizeCx::<Brina>::new(&context);
+  let mut sizes = SizeCx::<Sheer>::new(&context);
   sizes.measure(|_| 1);
   let cx = WriteCx::after(sizes).unwrap();
   assert_eq!(cx.finish(), Err(EncodeError::SizeMismatch));
@@ -62,7 +62,7 @@ fn measured_length_count_is_checked_on_missing_and_extra_requests() {
   let context = Context::default();
 
   // One length left over at finish.
-  let mut sizes = SizeCx::<Brina>::new(&context);
+  let mut sizes = SizeCx::<Sheer>::new(&context);
   sizes.measure(|_| 1);
   sizes.measure(|_| 2);
   let mut cx = WriteCx::after(sizes).unwrap();
@@ -70,7 +70,7 @@ fn measured_length_count_is_checked_on_missing_and_extra_requests() {
   assert_eq!(cx.finish(), Err(EncodeError::SizeMismatch));
 
   // One request too many.
-  let mut sizes = SizeCx::<Brina>::new(&context);
+  let mut sizes = SizeCx::<Sheer>::new(&context);
   sizes.measure(|_| 1);
   sizes.measure(|_| 2);
   let mut cx = WriteCx::after(sizes).unwrap();
@@ -80,7 +80,7 @@ fn measured_length_count_is_checked_on_missing_and_extra_requests() {
   assert_eq!(cx.finish(), Ok(()));
 
   // Zero measured lengths refuses any request and finishes cleanly.
-  let sizes = SizeCx::<Brina>::new(&context);
+  let sizes = SizeCx::<Sheer>::new(&context);
   let mut cx = WriteCx::after(sizes).unwrap();
   assert_eq!(cx.next_length(), Err(EncodeError::SizeMismatch));
   assert_eq!(cx.finish(), Ok(()));
@@ -90,7 +90,7 @@ fn measured_length_count_is_checked_on_missing_and_extra_requests() {
 #[test]
 fn a_length_of_more_than_32_bits() {
   let context = Context::default();
-  let mut sizes = SizeCx::<Brina>::new(&context);
+  let mut sizes = SizeCx::<Sheer>::new(&context);
   sizes.measure(|cx| cx.measure(|_| usize::MAX).saturating_add(1));
   assert_eq!(WriteCx::after(sizes).err(), Some(EncodeError::TooLong));
 }
@@ -100,7 +100,7 @@ fn a_length_of_more_than_32_bits() {
 fn a_length_of_32_bits() {
   let context = Context::default();
   for (len, fits) in [(u32::MAX as usize, true), (1 << 32, false)] {
-    let mut sizes = SizeCx::<Brina>::new(&context);
+    let mut sizes = SizeCx::<Sheer>::new(&context);
     sizes.measure(|_| len);
     assert_eq!(WriteCx::after(sizes).is_ok(), fits);
   }
@@ -110,7 +110,7 @@ fn a_length_of_32_bits() {
 #[test]
 fn a_context_that_is_replaced() {
   let context = Context::default();
-  let mut sizes = SizeCx::<Brina>::new(&context);
+  let mut sizes = SizeCx::<Sheer>::new(&context);
   sizes.measure(|cx| {
     *cx = SizeCx::new(&context);
     7
@@ -121,7 +121,7 @@ fn a_context_that_is_replaced() {
 #[test]
 fn without_a_first_pass() {
   let context = Context::default();
-  let mut cx = WriteCx::<Brina>::new(&context);
+  let mut cx = WriteCx::<Sheer>::new(&context);
   assert_eq!(cx.next_length(), Ok(None));
   cx.finish().unwrap();
 }
@@ -131,7 +131,7 @@ fn the_budget_is_that_of_the_limits() {
   let limits = Limits::DEFAULT.with_element_memory(10);
   let context = Context::default().with_common(Common::default().with_limits(limits));
   assert_eq!(context.common().limits(), limits);
-  let mut cx = DecodeCx::<Brina>::new(&context);
+  let mut cx = DecodeCx::<Sheer>::new(&context);
   cx.budget().charge_elements(5, 2, 0).unwrap();
   assert!(cx.budget().charge_elements(1, 1, 0).is_err());
 }
@@ -142,7 +142,7 @@ fn one_value_inside_another() {
   let refused = DecodeError::new(crate::error::DecodeErrorKind::DepthLimit, 7);
   let limits = Limits::DEFAULT.with_depth(1);
   let context = Context::default().with_common(Common::default().with_limits(limits));
-  let mut cx = DecodeCx::<Brina>::new(&context);
+  let mut cx = DecodeCx::<Sheer>::new(&context);
   let inside = cx.deeper::<u8, _>(0, |cx| {
     assert_eq!(cx.deeper::<u8, ()>(7, |_| unreachable!()), Err(refused));
     Ok(1)

@@ -11,8 +11,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use brina_proto::{
-  brina::{
-    Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, Whole,
+  context::DecodeCx,
+  error::{CompleteError, DecodeError, KeepError},
+  limits::Budget,
+  narrow::{complete_field, keep_field},
+  numbers::Numbers,
+  shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
+  sheer::{
+    DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, Sheer, SingleOf, ValueOf, Whole,
     WriteFields,
     field::{
       Filling, Form, Head, close_container, close_list_partial_ref, close_list_ref,
@@ -21,12 +27,6 @@ use brina_proto::{
     },
     stream::StreamIds,
   },
-  context::DecodeCx,
-  error::{CompleteError, DecodeError, KeepError},
-  limits::Budget,
-  narrow::{complete_field, keep_field},
-  numbers::Numbers,
-  shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
 };
 use packvec::Utf8Bytes;
 
@@ -464,7 +464,7 @@ impl Sample {
   fn __read(
     old: Option<Self>,
     r: &mut Reader<'_>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut id = None;
@@ -542,14 +542,14 @@ impl Sample {
 }
 
 impl<'de> DecodeBody<'de> for Sample {
-  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     Self::__read(None, r, cx)
   }
 
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::__read(Some(self), r, cx)
   }
@@ -559,7 +559,7 @@ impl<'de> PartialDecodeBody<'de, SampleSelector> for PartialSample {
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &SampleSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::default().partial_merge_body(r, sel, cx)
   }
@@ -568,7 +568,7 @@ impl<'de> PartialDecodeBody<'de, SampleSelector> for PartialSample {
     mut self,
     r: &mut Reader<'de>,
     sel: &SampleSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut sizes = Filling::from_option(self.sizes.take());
@@ -576,7 +576,7 @@ impl<'de> PartialDecodeBody<'de, SampleSelector> for PartialSample {
     let mut counts = Filling::from_option(self.counts.take());
     let mut marks = Filling::from_option(self.marks.take());
     let mut rows = Filling::from_option(self.rows.take());
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -604,7 +604,7 @@ impl<'de> PartialDecodeBody<'de, SampleSelector> for PartialSample {
 }
 
 impl<'a> DecodeBody<'a> for SampleRef<'a> {
-  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut id = None;
     let mut name = None;
@@ -665,7 +665,7 @@ impl<'a> PartialDecodeBody<'a, SampleSelector> for PartialSampleRef<'a> {
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &SampleSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut part = Self {
@@ -684,7 +684,7 @@ impl<'a> PartialDecodeBody<'a, SampleSelector> for PartialSampleRef<'a> {
     let mut counts = Filling::Empty;
     let mut marks = Filling::Empty;
     let mut rows = Filling::Empty;
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -730,13 +730,13 @@ impl<'a> PartialDecodeBody<'a, SampleSelector> for PartialSampleRef<'a> {
   }
 }
 
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   message [] Sample;
   shapes [] 'a Sample = PartialSample, SampleRef<'a>, PartialSampleRef<'a>;
 }
 
-impl IntoOwnedShape<Brina, Sample> for SampleRef<'_> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<Sample, DecodeError> {
+impl IntoOwnedShape<Sheer, Sample> for SampleRef<'_> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<Sample, DecodeError> {
     Ok(Sample {
       id: IntoOwnedShape::to_owned_shape(&self.id, cx)?,
       name: IntoOwnedShape::to_owned_shape(&self.name, cx)?,
@@ -750,8 +750,8 @@ impl IntoOwnedShape<Brina, Sample> for SampleRef<'_> {
   }
 }
 
-impl IntoOwnedShape<Brina, PartialSample> for PartialSampleRef<'_> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<PartialSample, DecodeError> {
+impl IntoOwnedShape<Sheer, PartialSample> for PartialSampleRef<'_> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<PartialSample, DecodeError> {
     Ok(PartialSample {
       id: IntoOwnedShape::to_owned_shape(&self.id, cx)?,
       name: IntoOwnedShape::to_owned_shape(&self.name, cx)?,

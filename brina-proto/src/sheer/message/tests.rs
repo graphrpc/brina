@@ -5,16 +5,16 @@ use packvec::BytesMutN;
 
 use super::*;
 use crate::{
-  brina::{
-    Key,
-    encoding::Varint,
-    field::{self, Form, Head, finish_field, read_fields},
-  },
   codec::{Decode, Whole},
   context::Common,
   limits::Limits,
   marker::{BytesMarker, NullMarker, ScalarMarker},
   shape::{Never, Selectable, ascending},
+  sheer::{
+    Key,
+    encoding::Varint,
+    field::{self, Form, Head, finish_field, read_fields},
+  },
 };
 
 type Number = ScalarMarker<u32, Varint>;
@@ -25,11 +25,11 @@ struct Id(u32);
 const ID: Head = Head::field::<Number>(1);
 
 impl Body for Id {
-  fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+  fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
     field::len::<Number, _, _>(&ID, Some(&self.0), &Whole, cx)
   }
 
-  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     field::put::<Number, _, _>(&ID, Some(&self.0), &Whole, out, cx)
   }
 }
@@ -85,14 +85,14 @@ struct Lies {
 }
 
 impl Body for Lies {
-  fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+  fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
     if self.keeps {
       cx.measure(|_| 0);
     }
     self.says
   }
 
-  fn encode_body(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode_body(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     for _ in 0..self.writes {
       out.put(&[7])?;
     }
@@ -171,11 +171,11 @@ fn a_buffer_that_cannot_grow() {
 struct Asks(Cell<bool>);
 
 impl Body for Asks {
-  fn body_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+  fn body_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
     2
   }
 
-  fn encode_body(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode_body(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     out.put(&[1, 2])?;
     self.0.set(out.put(&[0; 8]).is_ok());
     Ok(())
@@ -205,14 +205,14 @@ struct Node(Option<Box<Node>>);
 const NEXT: Head = Head::field::<BytesMarker>(1);
 
 impl Body for Node {
-  fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+  fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
     match &self.0 {
       Some(next) => NEXT.as_bytes().len() + cx.delimited(|cx| next.body_len(cx)),
       None => 0,
     }
   }
 
-  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     let Some(next) = &self.0 else {
       return Ok(());
     };
@@ -222,7 +222,7 @@ impl Body for Node {
 }
 
 impl<'de> DecodeBody<'de> for Node {
-  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     let mut next = None;
     while let Some(key) = r.key()? {
       if key.identifier() == NEXT.identifier() {
@@ -239,7 +239,7 @@ impl<'de> DecodeBody<'de> for Node {
 struct Many(usize);
 
 impl<'de> DecodeBody<'de> for Many {
-  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     let mut many = 0;
     while r.key()?.is_some() {
       cx.nested(r, Node::decode_body)?;
@@ -286,12 +286,12 @@ struct Wide<const N: usize> {
 /// Bytes that nobody sends. Then they are zero.
 struct Filler<const N: usize>([u8; N]);
 
-impl<'de, const N: usize> Decode<'de, Brina, BytesMarker> for Filler<N> {
-  fn null(_: usize, _: &mut DecodeCx<'_, Brina>) -> Result<Option<Self>, DecodeError> {
+impl<'de, const N: usize> Decode<'de, Sheer, BytesMarker> for Filler<N> {
+  fn null(_: usize, _: &mut DecodeCx<'_, Sheer>) -> Result<Option<Self>, DecodeError> {
     Ok(Some(Self([0; N])))
   }
 
-  fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     let bytes = r.delimited()?;
     let exact = bytes.rest().try_into().map(Self);
     exact.map_err(|_| DecodeError::new(DecodeErrorKind::LengthMismatch, bytes.offset()))
@@ -317,7 +317,7 @@ impl<const N: usize> Wide<N> {
   fn read(
     old: Option<Self>,
     r: &mut Reader<'_>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut next = None;
@@ -347,20 +347,20 @@ impl<const N: usize> Wide<N> {
 }
 
 impl<'de, const N: usize> DecodeBody<'de> for Wide<N> {
-  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     Self::read(None, r, cx)
   }
 
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::read(Some(self), r, cx)
   }
 }
 
-crate::brina_codec! {
+crate::sheer_codec! {
   read ['de, const N: usize] 'de Wide<N> as Wide<N>;
 }
 
@@ -555,7 +555,8 @@ fn the_stack_that_depth_needs() {
   use vitrina::Presence;
 
   use crate::{
-    brina::{
+    context::DuplicateFieldPolicy,
+    sheer::{
       SingleOf,
       field::{
         Filling, close_container, close_presence_container, finish_container, finish_field,
@@ -563,7 +564,6 @@ fn the_stack_that_depth_needs() {
       },
       stream::StreamIds,
     },
-    context::DuplicateFieldPolicy,
   };
 
   trait Chain: Sized {
@@ -609,7 +609,7 @@ fn the_stack_that_depth_needs() {
     fn read(
       old: Option<Self>,
       r: &mut Reader<'_>,
-      cx: &mut DecodeCx<'_, Brina>,
+      cx: &mut DecodeCx<'_, Sheer>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       let mut next = None;
@@ -642,20 +642,20 @@ fn the_stack_that_depth_needs() {
   }
 
   impl<'de, const N: usize> DecodeBody<'de> for WideArray<N> {
-    fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+    fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
       Self::read(None, r, cx)
     }
 
     fn merge_body(
       self,
       r: &mut Reader<'de>,
-      cx: &mut DecodeCx<'_, Brina>,
+      cx: &mut DecodeCx<'_, Sheer>,
     ) -> Result<Self, DecodeError> {
       Self::read(Some(self), r, cx)
     }
   }
 
-  crate::brina_codec! {
+  crate::sheer_codec! {
     read ['de, const N: usize] 'de WideArray<N> as WideArray<N>;
   }
 
@@ -721,7 +721,7 @@ fn the_stack_that_depth_needs() {
     fn read(
       old: Option<Self>,
       r: &mut Reader<'_>,
-      cx: &mut DecodeCx<'_, Brina>,
+      cx: &mut DecodeCx<'_, Sheer>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       let mut next = None;
@@ -755,20 +755,20 @@ fn the_stack_that_depth_needs() {
   }
 
   impl<'de, const N: usize> DecodeBody<'de> for WideReq<N> {
-    fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+    fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
       Self::read(None, r, cx)
     }
 
     fn merge_body(
       self,
       r: &mut Reader<'de>,
-      cx: &mut DecodeCx<'_, Brina>,
+      cx: &mut DecodeCx<'_, Sheer>,
     ) -> Result<Self, DecodeError> {
       Self::read(Some(self), r, cx)
     }
   }
 
-  crate::brina_codec! {
+  crate::sheer_codec! {
     read ['de, const N: usize] 'de WideReq<N> as WideReq<N>;
   }
 
@@ -810,7 +810,7 @@ fn the_stack_that_depth_needs() {
     fn read(
       old: Option<Self>,
       r: &mut Reader<'_>,
-      cx: &mut DecodeCx<'_, Brina>,
+      cx: &mut DecodeCx<'_, Sheer>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       let mut next = None;
@@ -843,20 +843,20 @@ fn the_stack_that_depth_needs() {
   }
 
   impl<'de, const N: usize> DecodeBody<'de> for WidePres<N> {
-    fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+    fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
       Self::read(None, r, cx)
     }
 
     fn merge_body(
       self,
       r: &mut Reader<'de>,
-      cx: &mut DecodeCx<'_, Brina>,
+      cx: &mut DecodeCx<'_, Sheer>,
     ) -> Result<Self, DecodeError> {
       Self::read(Some(self), r, cx)
     }
   }
 
-  crate::brina_codec! {
+  crate::sheer_codec! {
     read ['de, const N: usize] 'de WidePres<N> as WidePres<N>;
   }
 
@@ -872,14 +872,14 @@ fn the_stack_that_depth_needs() {
   struct PackedOnly<const N: usize>;
 
   impl<const N: usize> Body for PackedOnly<N> {
-    fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+    fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
       field::len::<SingleOf<[u64; N]>, _, _>(NUMS.packed(), Some(&[1_u64; N]), &Whole, cx)
     }
 
     fn encode_body(
       &self,
       out: &mut Out<'_>,
-      cx: &mut WriteCx<'_, Brina>,
+      cx: &mut WriteCx<'_, Sheer>,
     ) -> Result<(), EncodeError> {
       field::put::<SingleOf<[u64; N]>, _, _>(NUMS.packed(), Some(&[1_u64; N]), &Whole, out, cx)
     }
@@ -994,9 +994,9 @@ fn the_stack_that_depth_needs() {
     let mut chain = [0x41, 0x01].repeat(100);
     chain.push(0x02);
     let context = Context::default();
-    let (sel, unknown) = crate::brina::selector::decode::<ManySelector>(&chain, &context).unwrap();
+    let (sel, unknown) = crate::sheer::selector::decode::<ManySelector>(&chain, &context).unwrap();
     assert!(unknown.is_none());
-    assert_eq!(crate::brina::selector::to_vec(&sel.clone()).unwrap(), chain);
+    assert_eq!(crate::sheer::selector::to_vec(&sel.clone()).unwrap(), chain);
   };
   std::thread::Builder::new()
     .stack_size(1 << 20)
@@ -1007,17 +1007,17 @@ fn the_stack_that_depth_needs() {
 }
 
 #[test]
-fn brina_codec_shapes_keeps_reader_where_off_writers() {
+fn sheer_codec_shapes_keeps_reader_where_off_writers() {
   use crate::{
     alloc::Allocator,
-    brina::{
-      DecodeBody, PartialDecodeBody, SingleOf, ValueOf, Whole, WriteFields,
-      field::{finish_field_ref, null_element},
-    },
     error::CompleteError,
     limits::Budget,
     narrow::{complete_field, keep_field},
     shape::{Complete, IntoOwnedShape, Keep, Message, OwnedShape, Shape},
+    sheer::{
+      DecodeBody, PartialDecodeBody, SingleOf, ValueOf, Whole, WriteFields,
+      field::{finish_field_ref, null_element},
+    },
   };
 
   #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1031,12 +1031,12 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
   #[derive(Debug, Clone)]
   struct PingRef<'a> {
     v: u32,
-    _m: crate::brina::Meta<'a>,
+    _m: crate::sheer::Meta<'a>,
   }
   #[derive(Debug, Clone)]
   struct PartialPingRef<'a> {
     v: Option<u32>,
-    _m: crate::brina::Meta<'a>,
+    _m: crate::sheer::Meta<'a>,
   }
 
   crate::message_selector! {
@@ -1114,7 +1114,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
     type Selector = PingSelector;
   }
   impl WriteFields<PingSelector> for Ping {
-    fn write_fields<P: crate::brina::Pass>(
+    fn write_fields<P: crate::sheer::Pass>(
       &self,
       sel: &PingSelector,
       to: &mut P,
@@ -1126,7 +1126,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
     type Selector = PingSelector;
   }
   impl WriteFields<PingSelector> for PartialPing {
-    fn write_fields<P: crate::brina::Pass>(
+    fn write_fields<P: crate::sheer::Pass>(
       &self,
       sel: &PingSelector,
       to: &mut P,
@@ -1138,7 +1138,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
     type Selector = PingSelector;
   }
   impl WriteFields<PingSelector> for PingRef<'_> {
-    fn write_fields<P: crate::brina::Pass>(
+    fn write_fields<P: crate::sheer::Pass>(
       &self,
       sel: &PingSelector,
       to: &mut P,
@@ -1150,7 +1150,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
     type Selector = PingSelector;
   }
   impl WriteFields<PingSelector> for PartialPingRef<'_> {
-    fn write_fields<P: crate::brina::Pass>(
+    fn write_fields<P: crate::sheer::Pass>(
       &self,
       sel: &PingSelector,
       to: &mut P,
@@ -1161,7 +1161,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
   impl<'de, A> DecodeBody<'de, A> for Ping {
     fn decode_body(
       r: &mut Reader<'de>,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       let mut v = None;
@@ -1177,10 +1177,10 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
     fn partial_decode_body(
       r: &mut Reader<'de>,
       sel: &PingSelector,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let mut part = Self::default();
-      crate::brina::field::read_selected_fields::<1, _, _>(
+      crate::sheer::field::read_selected_fields::<1, _, _>(
         r,
         cx,
         field_of,
@@ -1193,7 +1193,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
   impl<'a, A: Allocator + Clone> DecodeBody<'a, A> for PingRef<'a> {
     fn decode_body(
       r: &mut Reader<'a>,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let at = r.offset();
       let mut v = None;
@@ -1202,7 +1202,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
       })?;
       Ok(Self {
         v: finish_field_ref::<u32, _>(v, "Ping.v", at, cx)?,
-        _m: crate::brina::Meta::new(),
+        _m: crate::sheer::Meta::new(),
       })
     }
   }
@@ -1210,13 +1210,13 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
     fn partial_decode_body(
       r: &mut Reader<'a>,
       sel: &PingSelector,
-      cx: &mut DecodeCx<'_, Brina, A>,
+      cx: &mut DecodeCx<'_, Sheer, A>,
     ) -> Result<Self, DecodeError> {
       let mut part = Self {
         v: None,
-        _m: crate::brina::Meta::new(),
+        _m: crate::sheer::Meta::new(),
       };
-      crate::brina::field::read_selected_fields::<1, _, _>(
+      crate::sheer::field::read_selected_fields::<1, _, _>(
         r,
         cx,
         field_of,
@@ -1226,19 +1226,19 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
       Ok(part)
     }
   }
-  impl<B> IntoOwnedShape<Brina, Ping, B> for PingRef<'_> {
-    fn to_owned_shape(&self, _: &mut DecodeCx<'_, Brina, B>) -> Result<Ping, DecodeError> {
+  impl<B> IntoOwnedShape<Sheer, Ping, B> for PingRef<'_> {
+    fn to_owned_shape(&self, _: &mut DecodeCx<'_, Sheer, B>) -> Result<Ping, DecodeError> {
       Ok(Ping { v: self.v })
     }
   }
-  impl<B> IntoOwnedShape<Brina, PartialPing, B> for PartialPingRef<'_> {
-    fn to_owned_shape(&self, _: &mut DecodeCx<'_, Brina, B>) -> Result<PartialPing, DecodeError> {
+  impl<B> IntoOwnedShape<Sheer, PartialPing, B> for PartialPingRef<'_> {
+    fn to_owned_shape(&self, _: &mut DecodeCx<'_, Sheer, B>) -> Result<PartialPing, DecodeError> {
       Ok(PartialPing { v: self.v })
     }
   }
 
   // Reader-only `where` predicate references `A` from `for [A]`; writer impls must not receive it.
-  crate::brina_codec! {
+  crate::sheer_codec! {
     message [] Ping;
     shapes [] for [A] where [A: Allocator + Clone] in A: 'a
       Ping = PartialPing, PingRef<'a>, PartialPingRef<'a>;
@@ -1324,7 +1324,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
         type Selector = PingSelector;
       }
       impl<T> WriteFields<PingSelector> for $name<T> {
-        fn write_fields<P: crate::brina::Pass>(
+        fn write_fields<P: crate::sheer::Pass>(
           &self,
           sel: &PingSelector,
           to: &mut P,
@@ -1336,7 +1336,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
         type Selector = PingSelector;
       }
       impl<T> WriteFields<PingSelector> for $part<T> {
-        fn write_fields<P: crate::brina::Pass>(
+        fn write_fields<P: crate::sheer::Pass>(
           &self,
           sel: &PingSelector,
           to: &mut P,
@@ -1348,7 +1348,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
         type Selector = PingSelector;
       }
       impl<T> WriteFields<PingSelector> for $ref_ty<'_, T> {
-        fn write_fields<P: crate::brina::Pass>(
+        fn write_fields<P: crate::sheer::Pass>(
           &self,
           sel: &PingSelector,
           to: &mut P,
@@ -1360,7 +1360,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
         type Selector = PingSelector;
       }
       impl<T> WriteFields<PingSelector> for $part_ref<'_, T> {
-        fn write_fields<P: crate::brina::Pass>(
+        fn write_fields<P: crate::sheer::Pass>(
           &self,
           sel: &PingSelector,
           to: &mut P,
@@ -1371,7 +1371,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
       impl<'de, T, A> DecodeBody<'de, A> for $name<T> {
         fn decode_body(
           r: &mut Reader<'de>,
-          cx: &mut DecodeCx<'_, Brina, A>,
+          cx: &mut DecodeCx<'_, Sheer, A>,
         ) -> Result<Self, DecodeError> {
           Ok(Self(Ping::decode_body(r, cx)?, core::marker::PhantomData))
         }
@@ -1380,7 +1380,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
         fn partial_decode_body(
           r: &mut Reader<'de>,
           sel: &PingSelector,
-          cx: &mut DecodeCx<'_, Brina, A>,
+          cx: &mut DecodeCx<'_, Sheer, A>,
         ) -> Result<Self, DecodeError> {
           Ok(Self(
             PartialPing::partial_decode_body(r, sel, cx)?,
@@ -1391,7 +1391,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
       impl<'a, T, A: Allocator + Clone> DecodeBody<'a, A> for $ref_ty<'a, T> {
         fn decode_body(
           r: &mut Reader<'a>,
-          cx: &mut DecodeCx<'_, Brina, A>,
+          cx: &mut DecodeCx<'_, Sheer, A>,
         ) -> Result<Self, DecodeError> {
           Ok(Self(
             PingRef::decode_body(r, cx)?,
@@ -1405,7 +1405,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
         fn partial_decode_body(
           r: &mut Reader<'a>,
           sel: &PingSelector,
-          cx: &mut DecodeCx<'_, Brina, A>,
+          cx: &mut DecodeCx<'_, Sheer, A>,
         ) -> Result<Self, DecodeError> {
           Ok(Self(
             PartialPingRef::partial_decode_body(r, sel, cx)?,
@@ -1413,13 +1413,13 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
           ))
         }
       }
-      impl<T, B> IntoOwnedShape<Brina, $name<T>, B> for $ref_ty<'_, T> {
-        fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, B>) -> Result<$name<T>, DecodeError> {
+      impl<T, B> IntoOwnedShape<Sheer, $name<T>, B> for $ref_ty<'_, T> {
+        fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer, B>) -> Result<$name<T>, DecodeError> {
           Ok($name(self.0.to_owned_shape(cx)?, core::marker::PhantomData))
         }
       }
-      impl<T, B> IntoOwnedShape<Brina, $part<T>, B> for $part_ref<'_, T> {
-        fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, B>) -> Result<$part<T>, DecodeError> {
+      impl<T, B> IntoOwnedShape<Sheer, $part<T>, B> for $part_ref<'_, T> {
+        fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer, B>) -> Result<$part<T>, DecodeError> {
           Ok($part(self.0.to_owned_shape(cx)?, core::marker::PhantomData))
         }
       }
@@ -1432,7 +1432,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
     DefaultShapesRef,
     PartialDefaultShapesRef
   );
-  crate::brina_codec! {
+  crate::sheer_codec! {
     message [T] DefaultShapes<T>;
     shapes [T] 'a DefaultShapes<T> = PartialDefaultShapes<T>, DefaultShapesRef<'a, T>, PartialDefaultShapesRef<'a, T>
       where [T: Copy + core::fmt::Debug];
@@ -1444,7 +1444,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
     DefaultShapeRef,
     PartialDefaultShapeRef
   );
-  crate::brina_codec! {
+  crate::sheer_codec! {
     message [T] DefaultShape<T>;
     shape [T] 'a DefaultShape<T> = PartialDefaultShape<T>, DefaultShapeRef<'a, T>, PartialDefaultShapeRef<'a, T>
       where [T: Copy + core::fmt::Debug];
@@ -1461,7 +1461,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
     ReaderShapeRef,
     PartialReaderShapeRef
   );
-  crate::brina_codec! {
+  crate::sheer_codec! {
     message [T] ReaderShape<T>;
     shape [T,] for [A: Allocator] where [A: Clone] in A: 'a
       ReaderShape<T> = PartialReaderShape<T>, ReaderShapeRef<'a, T>, PartialReaderShapeRef<'a, T>
@@ -1475,7 +1475,7 @@ fn brina_codec_shapes_keeps_reader_where_off_writers() {
     write ['a, T] PartialReaderShapeRef<'a, T> as ReaderShape<T> where [T: Copy + core::fmt::Debug];
   }
 
-  fn assert_shape<M: Shape<Brina, A>, A: Allocator + Clone>() {}
+  fn assert_shape<M: Shape<Sheer, A>, A: Allocator + Clone>() {}
   assert_shape::<Ping, crate::alloc::Global>();
   assert_shape::<DefaultShapes<u8>, crate::alloc::Global>();
   assert_shape::<DefaultShape<u8>, crate::alloc::Global>();

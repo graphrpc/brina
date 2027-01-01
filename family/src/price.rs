@@ -4,16 +4,16 @@
 
 use brina_proto::{
   alloc::Allocator,
-  brina::{
-    Brina, Context, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf,
-    Whole, WriteFields,
-    field::{Form, Head, finish_field, finish_field_ref, null_element, read_fields},
-  },
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
   narrow::{complete_field, keep_field},
   shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
+  sheer::{
+    Context, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, Sheer, SingleOf, ValueOf,
+    Whole, WriteFields,
+    field::{Form, Head, finish_field, finish_field_ref, null_element, read_fields},
+  },
 };
 
 /// A price. It owns no memory, so it has no allocator parameter and is read under every allocator.
@@ -240,7 +240,7 @@ impl Price {
   fn __read<A: Allocator>(
     old: Option<Self>,
     r: &mut Reader<'_>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut mantissa = None;
@@ -272,7 +272,7 @@ impl Price {
 impl<'de, A: Allocator> DecodeBody<'de, A> for Price {
   fn decode_body(
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::__read(None, r, cx)
   }
@@ -280,7 +280,7 @@ impl<'de, A: Allocator> DecodeBody<'de, A> for Price {
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::__read(Some(self), r, cx)
   }
@@ -290,7 +290,7 @@ impl<'de, A: Allocator> PartialDecodeBody<'de, PriceSelector, A> for PartialPric
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &PriceSelector,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::default().partial_merge_body(r, sel, cx)
   }
@@ -299,9 +299,9 @@ impl<'de, A: Allocator> PartialDecodeBody<'de, PriceSelector, A> for PartialPric
     mut self,
     r: &mut Reader<'de>,
     sel: &PriceSelector,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -322,7 +322,7 @@ impl<'de, A: Allocator> PartialDecodeBody<'de, PriceSelector, A> for PartialPric
 impl<'a, A: Allocator + Clone> DecodeBody<'a, A> for PriceRef<'a> {
   const SINGLE_BODY: bool = true;
 
-  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut mantissa = None;
     let mut exponent = None;
@@ -349,14 +349,14 @@ impl<'a, A: Allocator + Clone> PartialDecodeBody<'a, PriceSelector, A> for Parti
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &PriceSelector,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let mut part = Self {
       mantissa: None,
       exponent: None,
       __meta: Meta::new(),
     };
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -374,7 +374,7 @@ impl<'a, A: Allocator + Clone> PartialDecodeBody<'a, PriceSelector, A> for Parti
   }
 }
 
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   message [] Price;
   shape [] for [A: Allocator + Clone] in A: 'a
     Price = PartialPrice, PriceRef<'a>, PartialPriceRef<'a>;
@@ -392,27 +392,27 @@ impl Price {
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::brina::decode`].
+  /// Those of [`brina_proto::sheer::decode`].
   pub fn decode(input: &[u8], context: &Context) -> Result<Self, DecodeError> {
-    brina_proto::brina::decode(input, context)
+    brina_proto::sheer::decode(input, context)
   }
 
   /// Reads a [`Price`] from `input`, under `alloc`.
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::brina::decode_in`].
+  /// Those of [`brina_proto::sheer::decode_in`].
   pub fn decode_in<A: Allocator>(
     input: &[u8],
     context: &Context,
     alloc: A,
   ) -> Result<Self, DecodeError> {
-    brina_proto::brina::decode_in(input, context, alloc)
+    brina_proto::sheer::decode_in(input, context, alloc)
   }
 }
 
-impl<B> IntoOwnedShape<Brina, Price, B> for PriceRef<'_> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, B>) -> Result<Price, DecodeError> {
+impl<B> IntoOwnedShape<Sheer, Price, B> for PriceRef<'_> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer, B>) -> Result<Price, DecodeError> {
     Ok(Price {
       mantissa: IntoOwnedShape::to_owned_shape(&self.mantissa, cx)?,
       exponent: IntoOwnedShape::to_owned_shape(&self.exponent, cx)?,
@@ -420,8 +420,8 @@ impl<B> IntoOwnedShape<Brina, Price, B> for PriceRef<'_> {
   }
 }
 
-impl<B> IntoOwnedShape<Brina, PartialPrice, B> for PartialPriceRef<'_> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, B>) -> Result<PartialPrice, DecodeError> {
+impl<B> IntoOwnedShape<Sheer, PartialPrice, B> for PartialPriceRef<'_> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer, B>) -> Result<PartialPrice, DecodeError> {
     Ok(PartialPrice {
       mantissa: IntoOwnedShape::to_owned_shape(&self.mantissa, cx)?,
       exponent: IntoOwnedShape::to_owned_shape(&self.exponent, cx)?,

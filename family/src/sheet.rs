@@ -9,16 +9,6 @@ use core::fmt;
 
 use brina_proto::{
   alloc::{Allocator, DefaultIn, Global},
-  brina::{
-    Brina, Context, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf,
-    Whole, WriteFields,
-    field::{
-      Filling, Form, Head, close_container, close_list_partial_ref, finish_container, finish_field,
-      finish_field_ref, finish_list_ref, list_form, read_fields, require_container,
-      require_container_ref, require_field, require_field_ref, value_form,
-    },
-    stream::StreamIds,
-  },
   context::DecodeCx,
   error::{CompleteError, DecodeError, KeepError},
   limits::Budget,
@@ -26,6 +16,16 @@ use brina_proto::{
   shape::{
     Arg, Complete, CompleteArg, EncodeParam, IntoOwnedShape, Keep, Message, Never, OwnedArg,
     OwnedShape, Param, Selectable, Shape, ascending,
+  },
+  sheer::{
+    Context, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, Sheer, SingleOf, ValueOf,
+    Whole, WriteFields,
+    field::{
+      Filling, Form, Head, close_container, close_list_partial_ref, finish_container, finish_field,
+      finish_field_ref, finish_list_ref, list_form, read_fields, require_container,
+      require_container_ref, require_field, require_field_ref, value_form,
+    },
+    stream::StreamIds,
   },
 };
 use vitrina::Nullness;
@@ -114,17 +114,17 @@ where
 
 /// A [`Sheet`] that borrows from its input.
 #[allow(explicit_outlives_requirements)]
-pub struct SheetRef<'a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a = Global> {
+pub struct SheetRef<'a, T: Param<Scope, Sheer, A> + 'a, A: Allocator + Clone + 'a = Global> {
   items: T::ListRef<'a>,
   maybe: T::Ref<'a>,
-  first: <NonNull<T> as Shape<Brina, A>>::Ref<'a>,
+  first: <NonNull<T> as Shape<Sheer, A>>::Ref<'a>,
   feed: T::ListRef<'a>,
   __meta: Meta<'a, A>,
 }
 
 /// A part of a [`Sheet`] that borrows from its input.
 #[allow(explicit_outlives_requirements)]
-pub struct PartialSheetRef<'a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a = Global> {
+pub struct PartialSheetRef<'a, T: Param<Scope, Sheer, A> + 'a, A: Allocator + Clone + 'a = Global> {
   items: Option<T::PartialListRef<'a>>,
   maybe: Option<T::PartialRefValue<'a>>,
   first: Option<T::PartialRefValue<'a>>,
@@ -133,20 +133,20 @@ pub struct PartialSheetRef<'a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Cl
 }
 
 brina_proto::borrowed_shape! {
-  ['a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a] SheetRef<'a, T, A> as "SheetRef" {
+  ['a, T: Param<Scope, Sheer, A> + 'a, A: Allocator + Clone + 'a] SheetRef<'a, T, A> as "SheetRef" {
     /// What stands on the sheet.
     items -> &T::ListRef<'a> = lend,
     /// One more, which can be null where `T` can.
     maybe -> &T::Ref<'a> = lend,
     /// The first of all, which is never null.
-    first -> &<NonNull<T> as Shape<Brina, A>>::Ref<'a> = lend,
+    first -> &<NonNull<T> as Shape<Sheer, A>>::Ref<'a> = lend,
     /// What came since.
     feed -> &T::ListRef<'a> = lend,
   }
 }
 
 brina_proto::borrowed_shape! {
-  ['a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a] PartialSheetRef<'a, T, A> as "PartialSheetRef" {
+  ['a, T: Param<Scope, Sheer, A> + 'a, A: Allocator + Clone + 'a] PartialSheetRef<'a, T, A> as "PartialSheetRef" {
     /// What stands on the sheet. `None` where it was not wanted, and where it was not there.
     items -> Option<&T::PartialListRef<'a>> = as_ref,
     /// One more, which can be null where `T` can. `None` where it was not wanted, and where it was not there.
@@ -252,7 +252,7 @@ impl<T: OwnedShape, A: Allocator, __S: Allocator + Clone> Keep<SheetSelector<T::
   }
 }
 
-impl<T: Param<Scope, Brina, A>, A: Allocator + Clone, __S: Allocator + Clone>
+impl<T: Param<Scope, Sheer, A>, A: Allocator + Clone, __S: Allocator + Clone>
   Keep<SheetSelector<T::Selector, __S>> for PartialSheetRef<'_, T, A>
 {
   #[deny(unused_variables)]
@@ -277,7 +277,7 @@ impl<T: Param<Scope, Brina, A>, A: Allocator + Clone, __S: Allocator + Clone>
 }
 
 // They depend on `T`, so they are no constants of the module.
-impl<T: EncodeParam<Scope, Brina>> Sheet<T> {
+impl<T: EncodeParam<Scope, Sheer>> Sheet<T> {
   const __ITEMS: StreamIds = StreamIds::list::<SingleOf<T>>(1);
   const __MAYBE: Head = Head::field::<SingleOf<T>>(2);
   const __FIRST: Head = Head::field::<SingleOf<NonNull<T>>>(3);
@@ -305,7 +305,7 @@ pub use retain::SheetRetain;
 /// It matches the tag, and then compares the wire type: that of a type parameter is no constant that a
 /// pattern can hold.
 #[inline(always)]
-fn field_of<T: EncodeParam<Scope, Brina>>(key: Key) -> Option<(SheetIndex, Form)> {
+fn field_of<T: EncodeParam<Scope, Sheer>>(key: Key) -> Option<(SheetIndex, Form)> {
   let (field, form) = match key.tag() {
     1 => (SheetIndex::Items, list_form::<SingleOf<T>>(key)),
     2 => (SheetIndex::Maybe, value_form::<T>(key)),
@@ -316,11 +316,11 @@ fn field_of<T: EncodeParam<Scope, Brina>>(key: Key) -> Option<(SheetIndex, Form)
   form.map(|form| (field, form))
 }
 
-impl<T: EncodeParam<Scope, Brina>, A: Allocator + Clone> Whole for Sheet<T, A> {
+impl<T: EncodeParam<Scope, Sheer>, A: Allocator + Clone> Whole for Sheet<T, A> {
   type Selector = SheetSelector<T::Selector>;
 }
 
-impl<T: EncodeParam<Scope, Brina>, A: Allocator + Clone, __S: Allocator + Clone>
+impl<T: EncodeParam<Scope, Sheer>, A: Allocator + Clone, __S: Allocator + Clone>
   WriteFields<SheetSelector<T::Selector, __S>> for Sheet<T, A>
 {
   #[deny(unused_variables)]
@@ -347,11 +347,11 @@ impl<T: EncodeParam<Scope, Brina>, A: Allocator + Clone, __S: Allocator + Clone>
   }
 }
 
-impl<T: Param<Scope, Brina, A>, A: Allocator + Clone> Whole for PartialSheet<T, A> {
+impl<T: Param<Scope, Sheer, A>, A: Allocator + Clone> Whole for PartialSheet<T, A> {
   type Selector = SheetSelector<T::Selector>;
 }
 
-impl<T: Param<Scope, Brina, A>, A: Allocator + Clone, __S: Allocator + Clone>
+impl<T: Param<Scope, Sheer, A>, A: Allocator + Clone, __S: Allocator + Clone>
   WriteFields<SheetSelector<T::Selector, __S>> for PartialSheet<T, A>
 {
   #[deny(unused_variables)]
@@ -378,11 +378,11 @@ impl<T: Param<Scope, Brina, A>, A: Allocator + Clone, __S: Allocator + Clone>
   }
 }
 
-impl<T: Param<Scope, Brina, A>, A: Allocator + Clone> Whole for SheetRef<'_, T, A> {
+impl<T: Param<Scope, Sheer, A>, A: Allocator + Clone> Whole for SheetRef<'_, T, A> {
   type Selector = SheetSelector<T::Selector>;
 }
 
-impl<T: Param<Scope, Brina, A>, A: Allocator + Clone, __S: Allocator + Clone>
+impl<T: Param<Scope, Sheer, A>, A: Allocator + Clone, __S: Allocator + Clone>
   WriteFields<SheetSelector<T::Selector, __S>> for SheetRef<'_, T, A>
 {
   #[deny(unused_variables)]
@@ -410,11 +410,11 @@ impl<T: Param<Scope, Brina, A>, A: Allocator + Clone, __S: Allocator + Clone>
   }
 }
 
-impl<T: Param<Scope, Brina, A>, A: Allocator + Clone> Whole for PartialSheetRef<'_, T, A> {
+impl<T: Param<Scope, Sheer, A>, A: Allocator + Clone> Whole for PartialSheetRef<'_, T, A> {
   type Selector = SheetSelector<T::Selector>;
 }
 
-impl<T: Param<Scope, Brina, A>, A: Allocator + Clone, __S: Allocator + Clone>
+impl<T: Param<Scope, Sheer, A>, A: Allocator + Clone, __S: Allocator + Clone>
   WriteFields<SheetSelector<T::Selector, __S>> for PartialSheetRef<'_, T, A>
 {
   #[deny(unused_variables)]
@@ -442,13 +442,13 @@ impl<T: Param<Scope, Brina, A>, A: Allocator + Clone, __S: Allocator + Clone>
   }
 }
 
-impl<T: Param<Scope, Brina, A>, A: Allocator + Clone> Sheet<T, A> {
+impl<T: Param<Scope, Sheer, A>, A: Allocator + Clone> Sheet<T, A> {
   /// `old` is what an earlier body of the message gave.
   #[deny(unused_variables)]
   fn __read(
     old: Option<Self>,
     r: &mut Reader<'_>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut items = Filling::Empty;
@@ -495,10 +495,10 @@ impl<T: Param<Scope, Brina, A>, A: Allocator + Clone> Sheet<T, A> {
   }
 }
 
-impl<'de, T: Param<Scope, Brina, A>, A: Allocator + Clone> DecodeBody<'de, A> for Sheet<T, A> {
+impl<'de, T: Param<Scope, Sheer, A>, A: Allocator + Clone> DecodeBody<'de, A> for Sheet<T, A> {
   fn decode_body(
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::__read(None, r, cx)
   }
@@ -506,19 +506,19 @@ impl<'de, T: Param<Scope, Brina, A>, A: Allocator + Clone> DecodeBody<'de, A> fo
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::__read(Some(self), r, cx)
   }
 }
 
-impl<'de, T: Param<Scope, Brina, A>, A: Allocator + Clone, __S: Allocator + Clone>
+impl<'de, T: Param<Scope, Sheer, A>, A: Allocator + Clone, __S: Allocator + Clone>
   PartialDecodeBody<'de, SheetSelector<T::Selector, __S>, A> for PartialSheet<T, A>
 {
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &SheetSelector<T::Selector, __S>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self {
       items: None,
@@ -533,12 +533,12 @@ impl<'de, T: Param<Scope, Brina, A>, A: Allocator + Clone, __S: Allocator + Clon
     mut self,
     r: &mut Reader<'de>,
     sel: &SheetSelector<T::Selector, __S>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut items = Filling::from_option(self.items.take());
     let mut feed = Filling::from_option(self.feed.take());
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of::<T>(key),
@@ -568,12 +568,12 @@ impl<'de, T: Param<Scope, Brina, A>, A: Allocator + Clone, __S: Allocator + Clon
   }
 }
 
-impl<'a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a> DecodeBody<'a, A>
+impl<'a, T: Param<Scope, Sheer, A> + 'a, A: Allocator + Clone + 'a> DecodeBody<'a, A>
   for SheetRef<'a, T, A>
 {
   const SINGLE_BODY: bool = true;
 
-  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut items = Filling::Empty;
     let mut maybe = None;
@@ -604,7 +604,7 @@ impl<'a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a> DecodeBody<'
   }
 }
 
-impl<'a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a, __S: Allocator + Clone>
+impl<'a, T: Param<Scope, Sheer, A> + 'a, A: Allocator + Clone + 'a, __S: Allocator + Clone>
   PartialDecodeBody<'a, SheetSelector<T::Selector, __S>, A> for PartialSheetRef<'a, T, A>
 {
   const SINGLE_BODY: bool = true;
@@ -612,7 +612,7 @@ impl<'a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a, __S: Allocat
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &SheetSelector<T::Selector, __S>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut part = Self {
@@ -624,7 +624,7 @@ impl<'a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a, __S: Allocat
     };
     let mut items = Filling::Empty;
     let mut feed = Filling::Empty;
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of::<T>(key),
@@ -648,29 +648,29 @@ impl<'a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a, __S: Allocat
   }
 }
 
-brina_proto::brina_codec! {
-  message [T: EncodeParam<Scope, Brina>, A: Allocator + Clone,] Sheet<T, A> as [__S: Allocator + Clone] Sheet<T, __S>;
-  shapes [T: Param<Scope, Brina, A>, A: Allocator + Clone,] in A: 'a
+brina_proto::sheer_codec! {
+  message [T: EncodeParam<Scope, Sheer>, A: Allocator + Clone,] Sheet<T, A> as [__S: Allocator + Clone] Sheet<T, __S>;
+  shapes [T: Param<Scope, Sheer, A>, A: Allocator + Clone,] in A: 'a
     Sheet<T, A> = PartialSheet<T, A>, SheetRef<'a, T, A>, PartialSheetRef<'a, T, A>
     as [__S: Allocator + Clone] Sheet<T, __S>;
-  read ['a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a, __S: Allocator + Clone] in A: 'a
+  read ['a, T: Param<Scope, Sheer, A> + 'a, A: Allocator + Clone + 'a, __S: Allocator + Clone] in A: 'a
     SheetRef<'a, T, A> as Sheet<T, __S>;
-  read_part ['a, T: Param<Scope, Brina, A> + 'a, A: Allocator + Clone + 'a, __S: Allocator + Clone] in A: 'a
+  read_part ['a, T: Param<Scope, Sheer, A> + 'a, A: Allocator + Clone + 'a, __S: Allocator + Clone] in A: 'a
     PartialSheetRef<'a, T, A> as Sheet<T, __S>;
 }
 
-impl<T: Param<Scope, Brina, A>, A: Allocator + Clone> Sheet<T, A> {
+impl<T: Param<Scope, Sheer, A>, A: Allocator + Clone> Sheet<T, A> {
   /// Reads a [`Sheet`] from `input`, taking its memory from `alloc`.
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::brina::decode_in`].
+  /// Those of [`brina_proto::sheer::decode_in`].
   pub fn decode_in(input: &[u8], context: &Context, alloc: A) -> Result<Self, DecodeError> {
-    brina_proto::brina::decode_in(input, context, alloc)
+    brina_proto::sheer::decode_in(input, context, alloc)
   }
 }
 
-impl<T: Param<Scope, Brina>> Sheet<T, Global>
+impl<T: Param<Scope, Sheer>> Sheet<T, Global>
 where
   for<'x> Global: DefaultIn<'x>,
 {
@@ -678,23 +678,23 @@ where
   ///
   /// # Errors
   ///
-  /// Those of [`brina_proto::brina::decode`].
+  /// Those of [`brina_proto::sheer::decode`].
   pub fn decode(input: &[u8], context: &Context) -> Result<Self, DecodeError> {
     Self::decode_in(input, context, Global)
   }
 }
 
-impl<'a, T, A, U, B> IntoOwnedShape<Brina, Sheet<U, B>, B> for SheetRef<'a, T, A>
+impl<'a, T, A, U, B> IntoOwnedShape<Sheer, Sheet<U, B>, B> for SheetRef<'a, T, A>
 where
-  T: Param<Scope, Brina, A> + 'a,
+  T: Param<Scope, Sheer, A> + 'a,
   A: Allocator + Clone + 'a,
   U: Nullness<Scope>,
   B: Allocator + Clone,
-  T::ListRef<'a>: IntoOwnedShape<Brina, Vec<U, B>, B>,
-  T::Ref<'a>: IntoOwnedShape<Brina, U, B>,
-  <NonNull<T> as Shape<Brina, A>>::Ref<'a>: IntoOwnedShape<Brina, NonNull<U>, B>,
+  T::ListRef<'a>: IntoOwnedShape<Sheer, Vec<U, B>, B>,
+  T::Ref<'a>: IntoOwnedShape<Sheer, U, B>,
+  <NonNull<T> as Shape<Sheer, A>>::Ref<'a>: IntoOwnedShape<Sheer, NonNull<U>, B>,
 {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina, B>) -> Result<Sheet<U, B>, DecodeError> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer, B>) -> Result<Sheet<U, B>, DecodeError> {
     Ok(Sheet {
       items: IntoOwnedShape::to_owned_shape(&self.items, cx)?,
       maybe: IntoOwnedShape::to_owned_shape(&self.maybe, cx)?,
@@ -704,18 +704,18 @@ where
   }
 }
 
-impl<'a, T, A, U, B> IntoOwnedShape<Brina, PartialSheet<U, B>, B> for PartialSheetRef<'a, T, A>
+impl<'a, T, A, U, B> IntoOwnedShape<Sheer, PartialSheet<U, B>, B> for PartialSheetRef<'a, T, A>
 where
-  T: Param<Scope, Brina, A> + 'a,
+  T: Param<Scope, Sheer, A> + 'a,
   A: Allocator + Clone + 'a,
   U: OwnedShape,
   B: Allocator + Clone,
-  T::PartialListRef<'a>: IntoOwnedShape<Brina, Vec<U::Partial, B>, B>,
-  T::PartialRefValue<'a>: IntoOwnedShape<Brina, U::PartialValue, B>,
+  T::PartialListRef<'a>: IntoOwnedShape<Sheer, Vec<U::Partial, B>, B>,
+  T::PartialRefValue<'a>: IntoOwnedShape<Sheer, U::PartialValue, B>,
 {
   fn to_owned_shape(
     &self,
-    cx: &mut DecodeCx<'_, Brina, B>,
+    cx: &mut DecodeCx<'_, Sheer, B>,
   ) -> Result<PartialSheet<U, B>, DecodeError> {
     Ok(PartialSheet {
       items: IntoOwnedShape::to_owned_shape(&self.items, cx)?,

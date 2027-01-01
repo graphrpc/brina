@@ -2,11 +2,11 @@
 
 use brina_derive::Brina;
 use brina_proto::{
-  brina::{self, Context},
   codec::{Decode, Encode},
   context::{DecodeCx, SizeCx, WriteCx},
   marker::ObjectMarker,
   selector::Want,
+  sheer::{self, Context},
 };
 use core::{
   future::Future,
@@ -231,11 +231,11 @@ mod non_snake_case_fields {
       _opt: Some("ok".to_owned()),
       _count: 9,
     };
-    let bytes = brina::to_vec(&value, &cx).unwrap();
-    let decoded: LeadingUnderscoreAll = brina::decode(&bytes, &cx).unwrap();
+    let bytes = sheer::to_vec(&value, &cx).unwrap();
+    let decoded: LeadingUnderscoreAll = sheer::decode(&bytes, &cx).unwrap();
     assert_eq!(decoded, value);
 
-    let loan: LeadingUnderscoreAllRef<'_> = brina::decode(&bytes, &cx).unwrap();
+    let loan: LeadingUnderscoreAllRef<'_> = sheer::decode(&bytes, &cx).unwrap();
     assert_eq!(loan._id(), 11);
     assert_eq!(loan._name(), "ada");
     assert_eq!(loan._opt(), Some("ok"));
@@ -258,11 +258,11 @@ mod non_snake_case_fields {
     assert!(matches!(retained.want__id(), Want::All));
     assert!(matches!(retained.want__name(), Want::None));
 
-    let part: PartialLeadingUnderscoreAll = brina::partial_decode(&bytes, &retained, &cx).unwrap();
+    let part: PartialLeadingUnderscoreAll = sheer::partial_decode(&bytes, &retained, &cx).unwrap();
     assert_eq!(part._id, Some(11));
     assert_eq!(part._name, None);
     let part_ref: PartialLeadingUnderscoreAllRef<'_> =
-      brina::partial_decode(&bytes, &retained, &cx).unwrap();
+      sheer::partial_decode(&bytes, &retained, &cx).unwrap();
     assert_eq!(part_ref._id(), Some(11));
     assert_eq!(part_ref.into__id(), Some(11));
 
@@ -273,7 +273,7 @@ mod non_snake_case_fields {
       .encode__opt(Some("ok"))
       .unwrap();
     let encoded = block_on(encoded.join()).unwrap().finish().unwrap();
-    let decoded_codecs: LeadingUnderscoreAllCodecs = brina::decode(&encoded, &cx).unwrap();
+    let decoded_codecs: LeadingUnderscoreAllCodecs = sheer::decode(&encoded, &cx).unwrap();
     assert_eq!(decoded_codecs._id, 11);
     assert_eq!(decoded_codecs._name, "ada");
     assert_eq!(decoded_codecs._opt.as_deref(), Some("ok"));
@@ -283,8 +283,8 @@ mod non_snake_case_fields {
       displayName: "grace".to_owned(),
       _inner: value.clone(),
     };
-    let mbytes = brina::to_vec(&mixed, &cx).unwrap();
-    let mloan: MixedCaseAllCodecsRef<'_> = brina::decode(&mbytes, &cx).unwrap();
+    let mbytes = sheer::to_vec(&mixed, &cx).unwrap();
+    let mloan: MixedCaseAllCodecsRef<'_> = sheer::decode(&mbytes, &cx).unwrap();
     assert_eq!(mloan.userId(), 42);
     assert_eq!(mloan.displayName(), "grace");
     assert_eq!(mloan._inner()._id(), 11);
@@ -306,7 +306,7 @@ mod non_snake_case_fields {
       .encode__inner(&value)
       .unwrap();
     p_enc.finish().unwrap();
-    let mpart: PartialMixedCaseAllCodecs = brina::partial_decode(&part_bytes, &msel, &cx).unwrap();
+    let mpart: PartialMixedCaseAllCodecs = sheer::partial_decode(&part_bytes, &msel, &cx).unwrap();
     assert_eq!(mpart.userId, Some(42));
     assert_eq!(mpart.displayName, None);
 
@@ -316,22 +316,22 @@ mod non_snake_case_fields {
       _inner: value.clone(),
     };
     let len =
-      <MixedCaseEquiv<'_> as Encode<brina::Brina, ObjectMarker<MixedCaseAllCodecs>>>::encoded_len(
+      <MixedCaseEquiv<'_> as Encode<sheer::Sheer, ObjectMarker<MixedCaseAllCodecs>>>::encoded_len(
         &equiv,
         &mut SizeCx::new(&cx),
       );
     let mut ebuf = vec![0u8; len];
     let mut wcx = WriteCx::new(&cx);
-    <MixedCaseEquiv<'_> as Encode<brina::Brina, ObjectMarker<MixedCaseAllCodecs>>>::encode(
+    <MixedCaseEquiv<'_> as Encode<sheer::Sheer, ObjectMarker<MixedCaseAllCodecs>>>::encode(
       &equiv,
-      &mut brina::Out::new(&mut ebuf),
+      &mut sheer::Out::new(&mut ebuf),
       &mut wcx,
     )
     .unwrap();
-    let mut reader = brina::Reader::new(&ebuf);
+    let mut reader = sheer::Reader::new(&ebuf);
     let decoded_equiv = <MixedCaseEquiv<'_> as Decode<
       '_,
-      brina::Brina,
+      sheer::Sheer,
       ObjectMarker<MixedCaseAllCodecs>,
     >>::decode(&mut reader, &mut DecodeCx::new(&cx))
     .unwrap();
@@ -342,15 +342,15 @@ mod non_snake_case_fields {
       userName: "lin",
       _rawBytes: Some(b"xy"),
     };
-    let bbytes = brina::to_vec(&borrowed, &cx).unwrap();
-    let bdec: MixedCaseBorrowing<'_> = brina::decode(&bbytes, &cx).unwrap();
+    let bbytes = sheer::to_vec(&borrowed, &cx).unwrap();
+    let bdec: MixedCaseBorrowing<'_> = sheer::decode(&bbytes, &cx).unwrap();
     assert_eq!(bdec, borrowed);
 
     let alloc_msg = MixedCaseAlloc {
       _id: 8,
       isActive: true,
     };
-    let abytes = brina::to_vec(&alloc_msg, &cx).unwrap();
+    let abytes = sheer::to_vec(&alloc_msg, &cx).unwrap();
     let adec = MixedCaseAlloc::decode(&abytes, &cx).unwrap();
     assert_eq!(adec, alloc_msg);
 
@@ -606,10 +606,10 @@ mod deprecated_items {
       name: "legacy".to_owned(),
       count: 3,
     };
-    let bytes = brina::to_vec(&msg, &cx).unwrap();
-    let decoded: DeprecatedAll = brina::decode(&bytes, &cx).unwrap();
+    let bytes = sheer::to_vec(&msg, &cx).unwrap();
+    let decoded: DeprecatedAll = sheer::decode(&bytes, &cx).unwrap();
     assert_eq!(decoded, msg);
-    let loan: DeprecatedAllRef<'_> = brina::decode(&bytes, &cx).unwrap();
+    let loan: DeprecatedAllRef<'_> = sheer::decode(&bytes, &cx).unwrap();
     assert_eq!(
       (loan.id(), loan.name(), loan.count()),
       (7, "legacy", Some(3))
@@ -622,29 +622,29 @@ mod deprecated_items {
       .unwrap()
       .finish()
       .unwrap();
-    let cdec: DeprecatedAllCodecs = brina::decode(&cbytes, &cx).unwrap();
+    let cdec: DeprecatedAllCodecs = sheer::decode(&cbytes, &cx).unwrap();
     assert_eq!((cdec.id, cdec.name.as_str()), (7, "legacy"));
 
     let holder = HoldsDeprecatedNestedAll {
       id: 1,
       old: msg.clone(),
     };
-    let hbytes = brina::to_vec(&holder, &cx).unwrap();
-    let hdec: HoldsDeprecatedNestedAll = brina::decode(&hbytes, &cx).unwrap();
+    let hbytes = sheer::to_vec(&holder, &cx).unwrap();
+    let hdec: HoldsDeprecatedNestedAll = sheer::decode(&hbytes, &cx).unwrap();
     assert_eq!(hdec, holder);
 
     let field_dep = HoldsDeprecatedField { id: 1, old_id: 2 };
-    let fbytes = brina::to_vec(&field_dep, &cx).unwrap();
-    let fdec: HoldsDeprecatedField = brina::decode(&fbytes, &cx).unwrap();
+    let fbytes = sheer::to_vec(&field_dep, &cx).unwrap();
+    let fdec: HoldsDeprecatedField = sheer::decode(&fbytes, &cx).unwrap();
     assert_eq!(fdec, field_dep);
 
     let borrowed = DeprecatedBorrowing { id: 5, text: "hi" };
-    let bbytes = brina::to_vec(&borrowed, &cx).unwrap();
-    let bdec: DeprecatedBorrowing<'_> = brina::decode(&bbytes, &cx).unwrap();
+    let bbytes = sheer::to_vec(&borrowed, &cx).unwrap();
+    let bdec: DeprecatedBorrowing<'_> = sheer::decode(&bbytes, &cx).unwrap();
     assert_eq!(bdec, borrowed);
 
     let alloc_msg = DeprecatedAlloc { id: 9, ok: true };
-    let abytes = brina::to_vec(&alloc_msg, &cx).unwrap();
+    let abytes = sheer::to_vec(&alloc_msg, &cx).unwrap();
     assert_eq!(DeprecatedAlloc::decode(&abytes, &cx).unwrap(), alloc_msg);
 
     let equiv = DeprecatedEquiv {
@@ -652,21 +652,21 @@ mod deprecated_items {
       name: "legacy",
     };
     let elen =
-      <DeprecatedEquiv<'_> as Encode<brina::Brina, ObjectMarker<DeprecatedAllCodecs>>>::encoded_len(
+      <DeprecatedEquiv<'_> as Encode<sheer::Sheer, ObjectMarker<DeprecatedAllCodecs>>>::encoded_len(
         &equiv,
         &mut SizeCx::new(&cx),
       );
     let mut ebuf = vec![0u8; elen];
-    <DeprecatedEquiv<'_> as Encode<brina::Brina, ObjectMarker<DeprecatedAllCodecs>>>::encode(
+    <DeprecatedEquiv<'_> as Encode<sheer::Sheer, ObjectMarker<DeprecatedAllCodecs>>>::encode(
       &equiv,
-      &mut brina::Out::new(&mut ebuf),
+      &mut sheer::Out::new(&mut ebuf),
       &mut WriteCx::new(&cx),
     )
     .unwrap();
-    let mut reader = brina::Reader::new(&ebuf);
+    let mut reader = sheer::Reader::new(&ebuf);
     let current_equiv = <CurrentEquivForDeprecated<'_> as Decode<
       '_,
-      brina::Brina,
+      sheer::Sheer,
       ObjectMarker<DeprecatedAllCodecs>,
     >>::decode(&mut reader, &mut DecodeCx::new(&cx))
     .unwrap();
@@ -920,8 +920,8 @@ mod shared_affix_fields {
       user_name: "ada".to_owned(),
       user_email: Some("ada@example.test".to_owned()),
     };
-    let bytes = brina::to_vec(&prefix, &cx).unwrap();
-    let decoded: SharedPrefixAllCodecs = brina::decode(&bytes, &cx).unwrap();
+    let bytes = sheer::to_vec(&prefix, &cx).unwrap();
+    let decoded: SharedPrefixAllCodecs = sheer::decode(&bytes, &cx).unwrap();
     assert_eq!(decoded, prefix);
     let mut dec = SharedPrefixAllCodecs::decoder(&bytes, &cx);
     let mut seen = 0usize;
@@ -945,8 +945,8 @@ mod shared_affix_fields {
       at_order: 99,
       user_order: "grace".to_owned(),
     };
-    let sbytes = brina::to_vec(&suffix, &cx).unwrap();
-    let sdec: SharedSuffixAllCodecs = brina::decode(&sbytes, &cx).unwrap();
+    let sbytes = sheer::to_vec(&suffix, &cx).unwrap();
+    let sdec: SharedSuffixAllCodecs = sheer::decode(&sbytes, &cx).unwrap();
     assert_eq!(sdec, suffix);
 
     let owned_c = SharedPrefixOwnedCodecs {
@@ -954,8 +954,8 @@ mod shared_affix_fields {
       user_name: "lin".to_owned(),
       user_email: None,
     };
-    let obytes = brina::to_vec(&owned_c, &cx).unwrap();
-    let odec: SharedPrefixOwnedCodecs = brina::decode(&obytes, &cx).unwrap();
+    let obytes = sheer::to_vec(&owned_c, &cx).unwrap();
+    let odec: SharedPrefixOwnedCodecs = sheer::decode(&obytes, &cx).unwrap();
     assert_eq!(odec, owned_c);
 
     let equiv = SharedPrefixEquiv {
@@ -964,20 +964,20 @@ mod shared_affix_fields {
       user_email: Some("ada@example.test"),
     };
     let elen = <SharedPrefixEquiv<'_> as Encode<
-      brina::Brina,
+      sheer::Sheer,
       ObjectMarker<SharedPrefixAllCodecs>,
     >>::encoded_len(&equiv, &mut SizeCx::new(&cx));
     let mut ebuf = vec![0u8; elen];
-    <SharedPrefixEquiv<'_> as Encode<brina::Brina, ObjectMarker<SharedPrefixAllCodecs>>>::encode(
+    <SharedPrefixEquiv<'_> as Encode<sheer::Sheer, ObjectMarker<SharedPrefixAllCodecs>>>::encode(
       &equiv,
-      &mut brina::Out::new(&mut ebuf),
+      &mut sheer::Out::new(&mut ebuf),
       &mut WriteCx::new(&cx),
     )
     .unwrap();
-    let mut reader = brina::Reader::new(&ebuf);
+    let mut reader = sheer::Reader::new(&ebuf);
     let equiv_dec = <SharedPrefixEquiv<'_> as Decode<
       '_,
-      brina::Brina,
+      sheer::Sheer,
       ObjectMarker<SharedPrefixAllCodecs>,
     >>::decode(&mut reader, &mut DecodeCx::new(&cx))
     .unwrap();
@@ -988,9 +988,9 @@ mod shared_affix_fields {
       user_name: "ada",
       user_email: None,
     };
-    let bbytes = brina::to_vec(&borrowed, &cx).unwrap();
+    let bbytes = sheer::to_vec(&borrowed, &cx).unwrap();
     assert_eq!(
-      brina::decode::<SharedPrefixBorrowing<'_>>(&bbytes, &cx).unwrap(),
+      sheer::decode::<SharedPrefixBorrowing<'_>>(&bbytes, &cx).unwrap(),
       borrowed
     );
 
@@ -999,9 +999,9 @@ mod shared_affix_fields {
       at_order: 2,
       user_order: "z",
     };
-    let sbbytes = brina::to_vec(&sborrowed, &cx).unwrap();
+    let sbbytes = sheer::to_vec(&sborrowed, &cx).unwrap();
     assert_eq!(
-      brina::decode::<SharedSuffixBorrowing<'_>>(&sbbytes, &cx).unwrap(),
+      sheer::decode::<SharedSuffixBorrowing<'_>>(&sbbytes, &cx).unwrap(),
       sborrowed
     );
 
@@ -1010,7 +1010,7 @@ mod shared_affix_fields {
       user_code: -2,
       user_active: true,
     };
-    let abytes = brina::to_vec(&alloc_msg, &cx).unwrap();
+    let abytes = sheer::to_vec(&alloc_msg, &cx).unwrap();
     assert_eq!(SharedPrefixAlloc::decode(&abytes, &cx).unwrap(), alloc_msg);
 
     let _a = SharedPrefixAll {

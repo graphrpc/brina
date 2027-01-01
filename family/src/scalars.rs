@@ -12,16 +12,6 @@
 //! ```
 
 use brina_proto::{
-  brina::{
-    Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, Whole,
-    WriteFields,
-    encoding::{Fixed64, Fixed128, Fixed256, Varint},
-    field::{
-      Filling, Form, Head, close_container, finish_field, finish_field_ref, null_element,
-      read_fields,
-    },
-    stream::StreamIds,
-  },
   context::DecodeCx,
   enumeration::Enum,
   error::{CompleteError, DecodeError, Incomplete, KeepError},
@@ -30,6 +20,16 @@ use brina_proto::{
   narrow::{complete_field, keep_field, keep_leaf},
   numbers::Numbers,
   shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
+  sheer::{
+    DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, Sheer, SingleOf, ValueOf, Whole,
+    WriteFields,
+    encoding::{Fixed64, Fixed128, Fixed256, Varint},
+    field::{
+      Filling, Form, Head, close_container, finish_field, finish_field_ref, null_element,
+      read_fields,
+    },
+    stream::StreamIds,
+  },
 };
 use packvec::Bytes;
 
@@ -75,7 +75,7 @@ impl Enum for Color {
   }
 }
 
-brina_proto::enum_leaf!(Color: Brina);
+brina_proto::enum_leaf!(Color: Sheer);
 
 /// A shade. It is open: it keeps every number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,7 +110,7 @@ impl Enum for Shade {
   }
 }
 
-brina_proto::enum_leaf!(Shade: Brina);
+brina_proto::enum_leaf!(Shade: Sheer);
 
 /// One field for each kind of leaf.
 #[derive(Debug, Clone, PartialEq)]
@@ -707,7 +707,7 @@ impl Scalars {
   fn __read(
     old: Option<Self>,
     r: &mut Reader<'_>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut small = None;
@@ -820,14 +820,14 @@ impl Scalars {
 }
 
 impl<'de> DecodeBody<'de> for Scalars {
-  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     Self::__read(None, r, cx)
   }
 
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::__read(Some(self), r, cx)
   }
@@ -837,7 +837,7 @@ impl<'de> PartialDecodeBody<'de, ScalarsSelector> for PartialScalars {
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &ScalarsSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::default().partial_merge_body(r, sel, cx)
   }
@@ -846,11 +846,11 @@ impl<'de> PartialDecodeBody<'de, ScalarsSelector> for PartialScalars {
     mut self,
     r: &mut Reader<'de>,
     sel: &ScalarsSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut steps = Filling::from_option(self.steps.take());
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -901,7 +901,7 @@ impl<'de> PartialDecodeBody<'de, ScalarsSelector> for PartialScalars {
 }
 
 impl<'a> DecodeBody<'a> for ScalarsRef<'a> {
-  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut small = None;
     let mut signed = None;
@@ -985,7 +985,7 @@ impl<'a> PartialDecodeBody<'a, ScalarsSelector> for PartialScalarsRef<'a> {
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &ScalarsSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut part = Self {
@@ -1006,7 +1006,7 @@ impl<'a> PartialDecodeBody<'a, ScalarsSelector> for PartialScalarsRef<'a> {
       __meta: Meta::new(),
     };
     let mut steps = Filling::Empty;
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -1052,13 +1052,13 @@ impl<'a> PartialDecodeBody<'a, ScalarsSelector> for PartialScalarsRef<'a> {
   }
 }
 
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   message [] Scalars;
   shapes [] 'a Scalars = PartialScalars, ScalarsRef<'a>, PartialScalarsRef<'a>;
 }
 
-impl IntoOwnedShape<Brina, Scalars> for ScalarsRef<'_> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<Scalars, DecodeError> {
+impl IntoOwnedShape<Sheer, Scalars> for ScalarsRef<'_> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<Scalars, DecodeError> {
     Ok(Scalars {
       small: IntoOwnedShape::to_owned_shape(&self.small, cx)?,
       signed: IntoOwnedShape::to_owned_shape(&self.signed, cx)?,
@@ -1078,8 +1078,8 @@ impl IntoOwnedShape<Brina, Scalars> for ScalarsRef<'_> {
   }
 }
 
-impl IntoOwnedShape<Brina, PartialScalars> for PartialScalarsRef<'_> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<PartialScalars, DecodeError> {
+impl IntoOwnedShape<Sheer, PartialScalars> for PartialScalarsRef<'_> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<PartialScalars, DecodeError> {
     Ok(PartialScalars {
       small: IntoOwnedShape::to_owned_shape(&self.small, cx)?,
       signed: IntoOwnedShape::to_owned_shape(&self.signed, cx)?,

@@ -5,8 +5,13 @@
 use std::{boxed::Box, vec, vec::Vec};
 
 use brina_proto::{
-  brina::{
-    Brina, Context, DecodeBody, Key, Reader, Record,
+  codec::{Decode, Elements, Entries, Grow},
+  context::DecodeCx,
+  error::{DecodeError, DecodeErrorKind},
+  flavor::Flavor,
+  marker::{BytesMarker, ListMarker, MapMarker, NullMarker, ScalarMarker, Wire},
+  sheer::{
+    Context, DecodeBody, Key, Reader, Record, Sheer,
     encoding::Varint,
     field::{
       Filling, Form, finish_container, finish_field, leaf_form, list_form, map_form, read_fields,
@@ -14,11 +19,6 @@ use brina_proto::{
     },
     stream::StreamIds,
   },
-  codec::{Decode, Elements, Entries, Grow},
-  context::DecodeCx,
-  error::{DecodeError, DecodeErrorKind},
-  flavor::Flavor,
-  marker::{BytesMarker, ListMarker, MapMarker, NullMarker, ScalarMarker, Wire},
 };
 
 /// The allocator, with a number.
@@ -28,16 +28,16 @@ struct Mine(u32);
 #[derive(Debug, PartialEq)]
 struct Seen(u32, u32);
 
-impl<'de, M: Wire<Brina>> Decode<'de, Brina, M, Mine> for Seen
+impl<'de, M: Wire<Sheer>> Decode<'de, Sheer, M, Mine> for Seen
 where
-  u32: Decode<'de, Brina, M>,
+  u32: Decode<'de, Sheer, M>,
 {
-  fn null(_: usize, cx: &mut DecodeCx<'_, Brina, Mine>) -> Result<Option<Self>, DecodeError> {
+  fn null(_: usize, cx: &mut DecodeCx<'_, Sheer, Mine>) -> Result<Option<Self>, DecodeError> {
     Ok(Some(Seen(0, cx.budget().allocator().0)))
   }
 
-  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, Mine>) -> Result<Self, DecodeError> {
-    let value = <u32 as Decode<'de, Brina, M>>::decode(r, &mut DecodeCx::new(cx.context()))?;
+  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, Mine>) -> Result<Self, DecodeError> {
+    let value = <u32 as Decode<'de, Sheer, M>>::decode(r, &mut DecodeCx::new(cx.context()))?;
     Ok(Seen(value, cx.budget().allocator().0))
   }
 }
@@ -49,12 +49,12 @@ type Number = ScalarMarker<u32, Varint>;
 #[derive(Debug, PartialEq)]
 struct Many(Vec<Seen>);
 
-impl<'de> Elements<'de, Brina, Mine> for Many {
+impl<'de> Elements<'de, Sheer, Mine> for Many {
   fn begin(
     &mut self,
     _: Option<usize>,
     _: usize,
-    _: &mut DecodeCx<'_, Brina, Mine>,
+    _: &mut DecodeCx<'_, Sheer, Mine>,
   ) -> Result<(), DecodeError> {
     Ok(())
   }
@@ -62,52 +62,52 @@ impl<'de> Elements<'de, Brina, Mine> for Many {
   fn value(
     &mut self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, Mine>,
+    cx: &mut DecodeCx<'_, Sheer, Mine>,
   ) -> Result<(), DecodeError> {
-    let item = <Seen as Decode<'de, Brina, Number, Mine>>::decode(r, cx)?;
+    let item = <Seen as Decode<'de, Sheer, Number, Mine>>::decode(r, cx)?;
     self.0.push(item);
     Ok(())
   }
 
-  fn null(&mut self, at: usize, cx: &mut DecodeCx<'_, Brina, Mine>) -> Result<(), DecodeError> {
-    let item = <Seen as Decode<'de, Brina, Number, Mine>>::null(at, cx)?
+  fn null(&mut self, at: usize, cx: &mut DecodeCx<'_, Sheer, Mine>) -> Result<(), DecodeError> {
+    let item = <Seen as Decode<'de, Sheer, Number, Mine>>::null(at, cx)?
       .ok_or(DecodeError::new(DecodeErrorKind::UnexpectedNullElement, at))?;
     self.0.push(item);
     Ok(())
   }
 }
 
-impl<'de> Decode<'de, Brina, ListMarker<Number>, Mine> for Many {
-  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, Mine>) -> Result<Self, DecodeError> {
+impl<'de> Decode<'de, Sheer, ListMarker<Number>, Mine> for Many {
+  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, Mine>) -> Result<Self, DecodeError> {
     let mut many = Many(Vec::new());
-    Brina::read_list::<Number, _, _>(r, &mut many, cx)?;
+    Sheer::read_list::<Number, _, _>(r, &mut many, cx)?;
     Ok(many)
   }
 
   fn merge(
     mut self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, Mine>,
+    cx: &mut DecodeCx<'_, Sheer, Mine>,
   ) -> Result<Self, DecodeError> {
-    let more = <Self as Decode<'de, Brina, ListMarker<Number>, Mine>>::decode(r, cx)?;
+    let more = <Self as Decode<'de, Sheer, ListMarker<Number>, Mine>>::decode(r, cx)?;
     self.0.extend(more.0);
     Ok(self)
   }
 }
 
-impl<'a> Grow<'a, Brina, Seen, Mine> for Many {
+impl<'a> Grow<'a, Sheer, Seen, Mine> for Many {
   type Growing = Self;
 
   fn begin(
     item: Seen,
     _: usize,
     _: Record<'a>,
-    _: &mut DecodeCx<'_, Brina, Mine>,
+    _: &mut DecodeCx<'_, Sheer, Mine>,
   ) -> Result<Self, DecodeError> {
     Ok(Many(vec![item]))
   }
 
-  fn resume(self, _: usize, _: &mut DecodeCx<'_, Brina, Mine>) -> Result<Self, DecodeError> {
+  fn resume(self, _: usize, _: &mut DecodeCx<'_, Sheer, Mine>) -> Result<Self, DecodeError> {
     Ok(self)
   }
 
@@ -116,7 +116,7 @@ impl<'a> Grow<'a, Brina, Seen, Mine> for Many {
     item: Seen,
     _: usize,
     _: Record<'a>,
-    _: &mut DecodeCx<'_, Brina, Mine>,
+    _: &mut DecodeCx<'_, Sheer, Mine>,
   ) -> Result<(), DecodeError> {
     growing.0.push(item);
     Ok(())
@@ -127,7 +127,7 @@ impl<'a> Grow<'a, Brina, Seen, Mine> for Many {
     more: Self,
     _: usize,
     _: Record<'a>,
-    _: &mut DecodeCx<'_, Brina, Mine>,
+    _: &mut DecodeCx<'_, Sheer, Mine>,
   ) -> Result<(), DecodeError> {
     growing.0.extend(more.0);
     Ok(())
@@ -136,7 +136,7 @@ impl<'a> Grow<'a, Brina, Seen, Mine> for Many {
   fn close(
     growing: Self,
     _: usize,
-    _: &mut DecodeCx<'_, Brina, Mine>,
+    _: &mut DecodeCx<'_, Sheer, Mine>,
   ) -> Result<Self, DecodeError> {
     Ok(growing)
   }
@@ -163,12 +163,12 @@ impl Gather {
   }
 }
 
-impl<'de> Entries<'de, Brina, Mine> for Gather {
+impl<'de> Entries<'de, Sheer, Mine> for Gather {
   fn begin(
     &mut self,
     _: Option<usize>,
     _: usize,
-    _: &mut DecodeCx<'_, Brina, Mine>,
+    _: &mut DecodeCx<'_, Sheer, Mine>,
   ) -> Result<(), DecodeError> {
     Ok(())
   }
@@ -176,61 +176,61 @@ impl<'de> Entries<'de, Brina, Mine> for Gather {
   fn key(
     &mut self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, Mine>,
+    cx: &mut DecodeCx<'_, Sheer, Mine>,
   ) -> Result<(), DecodeError> {
-    self.key = Some(<Seen as Decode<'de, Brina, Number, Mine>>::decode(r, cx)?);
+    self.key = Some(<Seen as Decode<'de, Sheer, Number, Mine>>::decode(r, cx)?);
     Ok(())
   }
 
   fn value(
     &mut self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, Mine>,
+    cx: &mut DecodeCx<'_, Sheer, Mine>,
   ) -> Result<(), DecodeError> {
     let at = r.offset();
-    let value = <Seen as Decode<'de, Brina, Number, Mine>>::decode(r, cx)?;
+    let value = <Seen as Decode<'de, Sheer, Number, Mine>>::decode(r, cx)?;
     self.put(value, at)
   }
 
-  fn null(&mut self, at: usize, _: &mut DecodeCx<'_, Brina, Mine>) -> Result<(), DecodeError> {
+  fn null(&mut self, at: usize, _: &mut DecodeCx<'_, Sheer, Mine>) -> Result<(), DecodeError> {
     Err(DecodeError::new(DecodeErrorKind::UnexpectedNullElement, at))
   }
 }
 
-impl<'de> Decode<'de, Brina, MapMarker<Number, Number>, Mine> for Named {
-  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, Mine>) -> Result<Self, DecodeError> {
+impl<'de> Decode<'de, Sheer, MapMarker<Number, Number>, Mine> for Named {
+  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, Mine>) -> Result<Self, DecodeError> {
     let mut gather = Gather {
       key: None,
       entries: Vec::new(),
     };
-    Brina::read_map::<Number, Number, _, _>(r, &mut gather, cx)?;
+    Sheer::read_map::<Number, Number, _, _>(r, &mut gather, cx)?;
     Ok(Named(gather.entries))
   }
 
   fn merge(
     mut self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, Mine>,
+    cx: &mut DecodeCx<'_, Sheer, Mine>,
   ) -> Result<Self, DecodeError> {
-    let more = <Self as Decode<'de, Brina, MapMarker<Number, Number>, Mine>>::decode(r, cx)?;
+    let more = <Self as Decode<'de, Sheer, MapMarker<Number, Number>, Mine>>::decode(r, cx)?;
     self.0.extend(more.0);
     Ok(self)
   }
 }
 
-impl<'a> Grow<'a, Brina, (Seen, Seen), Mine> for Named {
+impl<'a> Grow<'a, Sheer, (Seen, Seen), Mine> for Named {
   type Growing = Self;
 
   fn begin(
     entry: (Seen, Seen),
     _: usize,
     _: Record<'a>,
-    _: &mut DecodeCx<'_, Brina, Mine>,
+    _: &mut DecodeCx<'_, Sheer, Mine>,
   ) -> Result<Self, DecodeError> {
     Ok(Named(vec![entry]))
   }
 
-  fn resume(self, _: usize, _: &mut DecodeCx<'_, Brina, Mine>) -> Result<Self, DecodeError> {
+  fn resume(self, _: usize, _: &mut DecodeCx<'_, Sheer, Mine>) -> Result<Self, DecodeError> {
     Ok(self)
   }
 
@@ -239,7 +239,7 @@ impl<'a> Grow<'a, Brina, (Seen, Seen), Mine> for Named {
     entry: (Seen, Seen),
     _: usize,
     _: Record<'a>,
-    _: &mut DecodeCx<'_, Brina, Mine>,
+    _: &mut DecodeCx<'_, Sheer, Mine>,
   ) -> Result<(), DecodeError> {
     growing.0.push(entry);
     Ok(())
@@ -250,7 +250,7 @@ impl<'a> Grow<'a, Brina, (Seen, Seen), Mine> for Named {
     more: Self,
     _: usize,
     _: Record<'a>,
-    _: &mut DecodeCx<'_, Brina, Mine>,
+    _: &mut DecodeCx<'_, Sheer, Mine>,
   ) -> Result<(), DecodeError> {
     growing.0.extend(more.0);
     Ok(())
@@ -259,7 +259,7 @@ impl<'a> Grow<'a, Brina, (Seen, Seen), Mine> for Named {
   fn close(
     growing: Self,
     _: usize,
-    _: &mut DecodeCx<'_, Brina, Mine>,
+    _: &mut DecodeCx<'_, Sheer, Mine>,
   ) -> Result<Self, DecodeError> {
     Ok(growing)
   }
@@ -299,7 +299,7 @@ fn field_of(key: Key) -> Option<(NodeIndex, Form)> {
 impl<'de> DecodeBody<'de, Mine> for Node {
   fn decode_body(
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, Mine>,
+    cx: &mut DecodeCx<'_, Sheer, Mine>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let (mut id, mut items, mut named, mut next) = (None, Filling::Empty, Filling::Empty, None);
@@ -324,8 +324,8 @@ impl<'de> DecodeBody<'de, Mine> for Node {
 }
 
 /// A node inside another one.
-impl<'de> Decode<'de, Brina, BytesMarker, Mine> for Box<Node> {
-  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, Mine>) -> Result<Self, DecodeError> {
+impl<'de> Decode<'de, Sheer, BytesMarker, Mine> for Box<Node> {
+  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, Mine>) -> Result<Self, DecodeError> {
     cx.nested(r, Node::decode_body).map(Box::new)
   }
 }

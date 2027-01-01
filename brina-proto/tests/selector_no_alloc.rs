@@ -2,13 +2,13 @@
 
 use brina_proto::{
   alloc::Global,
-  brina::{
-    Brina, Context, Out, Reader,
-    selector::{self, UnknownPart, WireSelector, by_type::ReadInterface},
-  },
   context::DecodeCx,
   error::{DecodeError, DecodeErrorKind},
   selector::Selector,
+  sheer::{
+    Context, Out, Reader, Sheer,
+    selector::{self, UnknownPart, WireSelector, by_type::ReadInterface},
+  },
 };
 
 brina_proto::message_selector! {
@@ -39,7 +39,7 @@ impl ReadInterface<Global> for Interface {
     _id: u32,
     _r: &mut Reader<'_>,
     _report: &mut UnknownPart<Global>,
-    _cx: &mut DecodeCx<'_, Brina, Global>,
+    _cx: &mut DecodeCx<'_, Sheer, Global>,
   ) -> Result<(), DecodeError> {
     unreachable!()
   }
@@ -48,7 +48,7 @@ impl ReadInterface<Global> for Interface {
     id: u32,
     _all: bool,
     _at: usize,
-    _cx: &mut DecodeCx<'_, Brina, Global>,
+    _cx: &mut DecodeCx<'_, Sheer, Global>,
   ) -> Result<(), DecodeError> {
     self.ids[self.count] = id;
     self.count += 1;

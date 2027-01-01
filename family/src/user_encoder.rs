@@ -3,13 +3,13 @@
 use super::{ADMIN, ID, NAME, NICK, User};
 use brina_proto::{
   alloc::Allocator,
-  brina::{
-    Brina, Context, SingleOf,
+  error::EncodeError,
+  shape::Never,
+  sheer::{
+    Context, Sheer, SingleOf,
     fetch::{self, Field, Join, More, Nil, Runs, Writes},
     field_encoder::{FieldWriter, LengthMemory, Place, Space, Unnamed},
   },
-  error::EncodeError,
-  shape::Never,
   source::Source,
 };
 use core::future::Future;
@@ -74,12 +74,12 @@ macro_rules! field {
    [$($before:tt),*] => [$($after:tt),*]) => {
     impl<'c, S: Space, L: LengthMemory, P, $(const $parameter: bool),*> UserEncoder<'c, S, L, $($before),*, P> {
       #[doc = "Writes this field now."]
-      pub fn $encode<V: Source<Brina, $marker>>(mut self, value: V) -> Result<UserEncoder<'c, S, L, $($after),*, P>, EncodeError> {
+      pub fn $encode<V: Source<Sheer, $marker>>(mut self, value: V) -> Result<UserEncoder<'c, S, L, $($after),*, P>, EncodeError> {
         self.writer.field::<$marker, _>(&$head, &value)?;
         Ok(UserEncoder { writer: self.writer, pending: self.pending })
       }
       #[doc = "Queues a future for this field; it is polled by `join`."]
-      pub fn $fetch<V: Source<Brina, $marker>, E, F: Future<Output = Result<V, E>>>(self, future: F) -> UserEncoder<'c, S, L, $($after),*, More<P, F, V, Field<$marker>>> {
+      pub fn $fetch<V: Source<Sheer, $marker>, E, F: Future<Output = Result<V, E>>>(self, future: F) -> UserEncoder<'c, S, L, $($after),*, More<P, F, V, Field<$marker>>> {
         UserEncoder { writer: self.writer, pending: fetch::more(self.pending, future, fetch::field($head)) }
       }
     }
@@ -93,7 +93,7 @@ impl<'c, S: Space, L: LengthMemory, P, const I: bool, const N: bool, const D: bo
   UserEncoder<'c, S, L, I, N, false, D, P>
 {
   /// Writes a nickname, or omits it when `value` is `None`.
-  pub fn encode_nick<V: Source<Brina, SingleOf<Utf8Bytes>, Null = Never>>(
+  pub fn encode_nick<V: Source<Sheer, SingleOf<Utf8Bytes>, Null = Never>>(
     mut self,
     value: Option<V>,
   ) -> Result<UserEncoder<'c, S, L, I, N, true, D, P>, EncodeError> {
@@ -107,7 +107,7 @@ impl<'c, S: Space, L: LengthMemory, P, const I: bool, const N: bool, const D: bo
   }
   /// Queues a future for the nickname, including an optional absence.
   pub fn fetch_nick<
-    V: Source<Brina, SingleOf<Utf8Bytes>, Null = Never>,
+    V: Source<Sheer, SingleOf<Utf8Bytes>, Null = Never>,
     E,
     F: Future<Output = Result<Option<V>, E>>,
   >(

@@ -235,7 +235,7 @@ fn numbers_that_are_missing_from_a_schema() {
     (ItemKind::Union, "`a` has no number"),
     (ItemKind::Enum, "`a` has no number"),
   ] {
-    let options = type_of(kind, Flavors::BRINA, "@brina()");
+    let options = type_of(kind, Flavors::SHEER, "@brina()");
     assert_eq!(
       asked(&options, &[Numbered::new("a", 1)]),
       Err(vec![(1, text.to_owned())])
@@ -245,7 +245,7 @@ fn numbers_that_are_missing_from_a_schema() {
 
 #[test]
 fn a_tag_that_field_refuses_is_refused_once() {
-  let options = type_of(ItemKind::Message, Flavors::BRINA, "@brina()");
+  let options = type_of(ItemKind::Message, Flavors::SHEER, "@brina()");
   for (text, expected) in [
     ("@brina(tag: 0)", "a tag runs from 1 to 536870911"),
     ("@brina(tag: true)", "`tag` takes a number: `tag = 3`"),
@@ -262,7 +262,7 @@ fn a_tag_that_field_refuses_is_refused_once() {
 
 #[test]
 fn the_words_of_a_field_win_over_a_file() {
-  let options = type_of(ItemKind::Message, Flavors::BRINA, "@brina()");
+  let options = type_of(ItemKind::Message, Flavors::SHEER, "@brina()");
   let file = Spanned::new(2, 9);
   let words = entries("@brina(tag: 1)");
   for items in [
@@ -279,7 +279,7 @@ fn the_words_of_a_field_win_over_a_file() {
 
 #[test]
 fn a_member_that_is_a_parameter() {
-  let options = type_of(ItemKind::Union, Flavors::BRINA, "@brina()");
+  let options = type_of(ItemKind::Union, Flavors::SHEER, "@brina()");
   let member = Numbered::new("A", 1)
     .with_number(Spanned::new(1, 2))
     .with_parameter(Spanned::new("A".to_owned(), 3));

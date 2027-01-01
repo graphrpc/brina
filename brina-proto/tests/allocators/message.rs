@@ -3,8 +3,14 @@
 
 use brina_proto::{
   alloc::{Allocator, Global},
-  brina::{
-    Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, Whole,
+  context::DecodeCx,
+  error::{CompleteError, DecodeError, KeepError},
+  limits::Budget,
+  narrow::{complete_field, keep_field},
+  numbers::Numbers,
+  shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
+  sheer::{
+    DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, Sheer, SingleOf, ValueOf, Whole,
     WriteFields,
     field::{
       Filling, Form, Head, close_container, close_list_partial_ref, finish_container, finish_field,
@@ -13,12 +19,6 @@ use brina_proto::{
     },
     stream::StreamIds,
   },
-  context::DecodeCx,
-  error::{CompleteError, DecodeError, KeepError},
-  limits::Budget,
-  narrow::{complete_field, keep_field},
-  numbers::Numbers,
-  shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
 };
 use packvec::{Bytes, Utf8Bytes};
 
@@ -380,7 +380,7 @@ macro_rules! message {
     impl<$de, $($reads)* $($reader)*> DecodeBody<$de, $alloc> for $message $($args)* {
       fn decode_body(
         r: &mut Reader<$de>,
-        cx: &mut DecodeCx<'_, Brina, $alloc>,
+        cx: &mut DecodeCx<'_, Sheer, $alloc>,
       ) -> Result<Self, DecodeError> {
         let at = r.offset();
         $(let mut $field = field!(slot_empty $kind);)*
@@ -404,7 +404,7 @@ macro_rules! message {
       fn merge_body(
         self,
         r: &mut Reader<$de>,
-        cx: &mut DecodeCx<'_, Brina, $alloc>,
+        cx: &mut DecodeCx<'_, Sheer, $alloc>,
       ) -> Result<Self, DecodeError> {
         let at = r.offset();
         $(let mut $field = field!(slot_whole $kind, self.$field);)*
@@ -432,7 +432,7 @@ macro_rules! message {
       fn partial_decode_body(
         r: &mut Reader<$de>,
         sel: &$sel_ty,
-        cx: &mut DecodeCx<'_, Brina, $alloc>,
+        cx: &mut DecodeCx<'_, Sheer, $alloc>,
       ) -> Result<Self, DecodeError> {
         Self { $($field: None,)* }.partial_merge_body(r, sel, cx)
       }
@@ -441,7 +441,7 @@ macro_rules! message {
         self,
         r: &mut Reader<$de>,
         sel: &$sel_ty,
-        cx: &mut DecodeCx<'_, Brina, $alloc>,
+        cx: &mut DecodeCx<'_, Sheer, $alloc>,
       ) -> Result<Self, DecodeError> {
         let at = r.offset();
         let _ = at;
@@ -462,7 +462,7 @@ macro_rules! message {
     impl<$a, $($reads_lent)* $($reader)*> DecodeBody<$a, $alloc> for $lent $($lent_args)* {
       fn decode_body(
         r: &mut Reader<$a>,
-        cx: &mut DecodeCx<'_, Brina, $alloc>,
+        cx: &mut DecodeCx<'_, Sheer, $alloc>,
       ) -> Result<Self, DecodeError> {
         let at = r.offset();
         $(let mut $field = field!(slot_empty $kind);)*
@@ -492,7 +492,7 @@ macro_rules! message {
       fn partial_decode_body(
         r: &mut Reader<$a>,
         sel: &$sel_ty,
-        cx: &mut DecodeCx<'_, Brina, $alloc>,
+        cx: &mut DecodeCx<'_, Sheer, $alloc>,
       ) -> Result<Self, DecodeError> {
         let at = r.offset();
         let _ = at;
@@ -513,11 +513,11 @@ macro_rules! message {
 
     // The copy lies in an allocator of its own.
     impl<$a, $($writes)* __B: Allocator + Clone>
-      IntoOwnedShape<Brina, $message $($other)*, __B> for $lent $($lent_args)*
+      IntoOwnedShape<Sheer, $message $($other)*, __B> for $lent $($lent_args)*
     {
       fn to_owned_shape(
         &self,
-        cx: &mut DecodeCx<'_, Brina, __B>,
+        cx: &mut DecodeCx<'_, Sheer, __B>,
       ) -> Result<$message $($other)*, DecodeError> {
         Ok($message {
           $($field: IntoOwnedShape::to_owned_shape(&self.$field, cx)?,)*
@@ -526,11 +526,11 @@ macro_rules! message {
     }
 
     impl<$a, $($writes)* __B: Allocator + Clone>
-      IntoOwnedShape<Brina, $part $($other)*, __B> for $lent_part $($lent_args)*
+      IntoOwnedShape<Sheer, $part $($other)*, __B> for $lent_part $($lent_args)*
     {
       fn to_owned_shape(
         &self,
-        cx: &mut DecodeCx<'_, Brina, __B>,
+        cx: &mut DecodeCx<'_, Sheer, __B>,
       ) -> Result<$part $($other)*, DecodeError> {
         Ok($part {
           $($field: IntoOwnedShape::to_owned_shape(&self.$field, cx)?,)*
@@ -579,7 +579,7 @@ message! {
     Price | Price, PartialPrice, PriceRef<'a>, PartialPriceRef<'a>;
 }
 
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   message [A: Allocator + Clone,] Trade<A> as [__S: Allocator + Clone] Trade<__S>;
   shapes [A: Allocator + Clone,] in A: 'a
     Trade<A> = PartialTrade<A>, TradeRef<'a, A>, PartialTradeRef<'a, A>
@@ -606,7 +606,7 @@ message! {
   scale Scale want_scale, 2 value u32 | u32: Option<u32> | Option<u32>, u32, Option<u32>, u32;
 }
 
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   message [] Price;
   shapes [] for [A: Allocator + Clone] in A: 'a Price = PartialPrice, PriceRef<'a>, PartialPriceRef<'a>;
 }

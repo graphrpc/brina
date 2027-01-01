@@ -6,18 +6,18 @@
 //! ```
 
 use brina_proto::{
-  brina::{
-    Brina, DecodeBody, Key, Pass, Reader, SingleOf, Whole, WriteFields,
+  context::DecodeCx,
+  error::DecodeError,
+  marker::{BytesMarker, Marker},
+  shape::{Message, Never, Selectable, ascending},
+  sheer::{
+    DecodeBody, Key, Pass, Reader, Sheer, SingleOf, Whole, WriteFields,
     field::{
       Filling, Form, Head, finish_container, finish_field, null_element, read_fields,
       require_container, require_field,
     },
     stream::StreamIds,
   },
-  context::DecodeCx,
-  error::DecodeError,
-  marker::{BytesMarker, Marker},
-  shape::{Message, Never, Selectable, ascending},
 };
 
 /// Something that happened, as it borrows from whoever tells of it.
@@ -116,7 +116,7 @@ impl<'a, 'b> Event<'a, 'b> {
   fn __read<'de: 'a + 'b>(
     old: Option<Self>,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut id = None;
@@ -168,20 +168,20 @@ impl<'a, 'b> Event<'a, 'b> {
 }
 
 impl<'de: 'a + 'b, 'a, 'b> DecodeBody<'de> for Event<'a, 'b> {
-  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     Self::__read(None, r, cx)
   }
 
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::__read(Some(self), r, cx)
   }
 }
 
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   message ['a, 'b] Event<'a, 'b>;
   read ['de: 'a + 'b, 'a, 'b] 'de Event<'a, 'b> as Event<'a, 'b>;
 }

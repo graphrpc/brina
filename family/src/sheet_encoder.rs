@@ -3,14 +3,14 @@ use super::Sheet;
 use crate::{NonNull, Scope};
 use brina_proto::{
   alloc::Allocator,
-  brina::{
-    Brina, Context, SingleOf,
-    fetch::{self, Field, Join, More, Nil, Runs, Stream, Writes},
-    field_encoder::{FieldWriter, LengthMemory, Place, Space, Unnamed},
-  },
   codec::EachRef,
   error::EncodeError,
   shape::{EncodeParam, Maybe, Selectable},
+  sheer::{
+    Context, Sheer, SingleOf,
+    fetch::{self, Field, Join, More, Nil, Runs, Stream, Writes},
+    field_encoder::{FieldWriter, LengthMemory, Place, Space, Unnamed},
+  },
   source::Source,
 };
 use core::{future::Future, marker::PhantomData};
@@ -32,7 +32,7 @@ type FirstMarker<T> = SingleOf<NonNull<T>>;
 #[must_use]
 pub struct SheetEncoder<
   'c,
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   S: Space,
   L: LengthMemory = Unnamed,
   const I: bool = false,
@@ -45,7 +45,7 @@ pub struct SheetEncoder<
   pending: P,
   marker: PhantomData<fn() -> T>,
 }
-impl<T: EncodeParam<Scope, Brina>> Sheet<T> {
+impl<T: EncodeParam<Scope, Sheer>> Sheet<T> {
   /// Opens a place with the default length-cache allocator. Finishing returns the written slice,
   /// owned buffer, or appended suffix of a lent buffer.
   pub fn encoder<'c, P: Place>(place: P, context: &'c Context) -> SheetEncoder<'c, T, P::Space> {
@@ -71,7 +71,7 @@ impl<T: EncodeParam<Scope, Brina>> Sheet<T> {
 impl<
   'c,
   S: Space,
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   L: LengthMemory,
   P,
   const M: bool,
@@ -80,7 +80,7 @@ impl<
 > SheetEncoder<'c, T, S, L, false, M, F, D, P>
 {
   /// Writes the packed items.
-  pub fn encode_items<V: Source<Brina, SingleOf<Vec<T>>>>(
+  pub fn encode_items<V: Source<Sheer, SingleOf<Vec<T>>>>(
     mut self,
     value: V,
   ) -> Result<SheetEncoder<'c, T, S, L, true, M, F, D, P>, EncodeError> {
@@ -94,7 +94,7 @@ impl<
     })
   }
   /// Queues the packed items.
-  pub fn fetch_items<V: Source<Brina, ItemsMarker<T>>, E, Fut: Future<Output = Result<V, E>>>(
+  pub fn fetch_items<V: Source<Sheer, ItemsMarker<T>>, E, Fut: Future<Output = Result<V, E>>>(
     self,
     future: Fut,
   ) -> SheetEncoder<'c, T, S, L, true, M, F, D, PendingField<P, Fut, V, ItemsMarker<T>>> {
@@ -112,7 +112,7 @@ impl<
 impl<
   'c,
   S: Space,
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   L: LengthMemory,
   P,
   const I: bool,
@@ -121,7 +121,7 @@ impl<
 > SheetEncoder<'c, T, S, L, I, false, F, D, P>
 {
   /// Writes `maybe`, including a null when its marker allows one.
-  pub fn encode_maybe<V: Source<Brina, SingleOf<T>>>(
+  pub fn encode_maybe<V: Source<Sheer, SingleOf<T>>>(
     mut self,
     value: V,
   ) -> Result<SheetEncoder<'c, T, S, L, I, true, F, D, P>, EncodeError> {
@@ -135,7 +135,7 @@ impl<
     })
   }
   /// Queues `maybe`, including a null when its marker allows one.
-  pub fn fetch_maybe<V: Source<Brina, SingleOf<T>>, E, Fut: Future<Output = Result<V, E>>>(
+  pub fn fetch_maybe<V: Source<Sheer, SingleOf<T>>, E, Fut: Future<Output = Result<V, E>>>(
     self,
     future: Fut,
   ) -> SheetEncoder<'c, T, S, L, I, true, F, D, PendingField<P, Fut, V, SingleOf<T>>> {
@@ -149,7 +149,7 @@ impl<
 impl<
   'c,
   S: Space,
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   L: LengthMemory,
   P,
   const I: bool,
@@ -158,7 +158,7 @@ impl<
 > SheetEncoder<'c, T, S, L, I, M, false, D, P>
 {
   /// Writes the non-null first value.
-  pub fn encode_first<V: Source<Brina, SingleOf<NonNull<T>>>>(
+  pub fn encode_first<V: Source<Sheer, SingleOf<NonNull<T>>>>(
     mut self,
     value: V,
   ) -> Result<SheetEncoder<'c, T, S, L, I, M, true, D, P>, EncodeError> {
@@ -172,7 +172,7 @@ impl<
     })
   }
   /// Queues the non-null first value.
-  pub fn fetch_first<V: Source<Brina, FirstMarker<T>>, E, Fut: Future<Output = Result<V, E>>>(
+  pub fn fetch_first<V: Source<Sheer, FirstMarker<T>>, E, Fut: Future<Output = Result<V, E>>>(
     self,
     future: Fut,
   ) -> SheetEncoder<'c, T, S, L, I, M, true, D, PendingField<P, Fut, V, FirstMarker<T>>> {
@@ -186,7 +186,7 @@ impl<
 impl<
   'c,
   S: Space,
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   L: LengthMemory,
   P,
   const I: bool,
@@ -195,7 +195,7 @@ impl<
 > SheetEncoder<'c, T, S, L, I, M, F, false, P>
 {
   /// Writes the feed as a stream.
-  pub fn encode_feed<E: Source<Brina, SingleOf<T>> + ?Sized, V: EachRef<E>>(
+  pub fn encode_feed<E: Source<Sheer, SingleOf<T>> + ?Sized, V: EachRef<E>>(
     mut self,
     value: V,
   ) -> Result<SheetEncoder<'c, T, S, L, I, M, F, true, P>, EncodeError> {
@@ -210,7 +210,7 @@ impl<
   }
   /// Queues the feed as a stream.
   pub fn fetch_feed<
-    E: Source<Brina, SingleOf<T>> + ?Sized,
+    E: Source<Sheer, SingleOf<T>> + ?Sized,
     V: EachRef<E>,
     Error,
     Fut: Future<Output = Result<V, Error>>,
@@ -228,7 +228,7 @@ impl<
 impl<
   'c,
   S: Space,
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   L: LengthMemory,
   P,
   const I: bool,
@@ -256,7 +256,7 @@ impl<
     })
   }
 }
-impl<S: Space, T: EncodeParam<Scope, Brina>, L: LengthMemory>
+impl<S: Space, T: EncodeParam<Scope, Sheer>, L: LengthMemory>
   SheetEncoder<'_, T, S, L, true, true, true, true>
 {
   /// Finishes a sheet with every field supplied.
@@ -264,7 +264,7 @@ impl<S: Space, T: EncodeParam<Scope, Brina>, L: LengthMemory>
     self.writer.finish()
   }
 }
-impl<S: Space, T: EncodeParam<Scope, Brina> + Selectable<Null = Maybe>, L: LengthMemory>
+impl<S: Space, T: EncodeParam<Scope, Sheer> + Selectable<Null = Maybe>, L: LengthMemory>
   SheetEncoder<'_, T, S, L, true, false, true, true>
 {
   /// Finishes a sheet whose nullable `maybe` field was omitted.

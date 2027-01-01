@@ -2,7 +2,7 @@ use std::{string::String, vec, vec::Vec};
 
 use super::*;
 use crate::{
-  brina::Brina,
+  sheer::Sheer,
   testing::{Single, written, written_part},
 };
 
@@ -22,17 +22,17 @@ impl Nullness<Scope> for &str {
 }
 
 type NonNull<T> = <T as Nullness<Scope>>::NonNull;
-type Value<T> = <T as Encodable<Brina>>::Value;
+type Value<T> = <T as Encodable<Sheer>>::Value;
 
 /// `T!` as a message writes it that knows `T` alone.
-fn not_null<T: EncodeParam<Scope, Brina>>(value: &NonNull<T>) -> Vec<u8> {
+fn not_null<T: EncodeParam<Scope, Sheer>>(value: &NonNull<T>) -> Vec<u8> {
   let bytes = written::<Value<T>, NonNull<T>>(value);
   assert_eq!(written_part::<Value<T>, NonNull<T>>(value), bytes);
   bytes
 }
 
 /// There and back, for an argument that owns what it holds. `T!` has the partial value of `T`.
-fn whole<T: Param<Scope, Brina>>(value: NonNull<T>) -> (Option<Vec<u8>>, bool) {
+fn whole<T: Param<Scope, Sheer>>(value: NonNull<T>) -> (Option<Vec<u8>>, bool) {
   let budget = &mut Default::default();
   let part = <NonNull<T> as Complete>::into_partial_value(value, budget).unwrap();
   let bytes = part.as_ref().map(written_part::<Value<T>, T::PartialValue>);

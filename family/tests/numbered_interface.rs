@@ -8,13 +8,13 @@ use brina_family::{
   numeric::{Alpha, Beta, NodeFieldsIndex, NodeFieldsSelector},
 };
 use brina_proto::{
-  brina::{Brina, Context, Flags, Reader, selector},
   context::DecodeCx,
   error::{CompleteError, DecodeErrorKind},
   limits::{Budget, Limits},
   marker::{InterfaceMarker, UnionMarker},
   selector::Selector,
   shape::{Complete, Shape},
+  sheer::{Context, Flags, Reader, Sheer, selector},
 };
 use numbered_common::*;
 type MediaMarker = UnionMarker<Media>;
@@ -40,11 +40,11 @@ fn interface_unknown_type_keeps_common_and_source() {
   assert_eq!(project::<NodeMarker, _>(&whole, &sel, &cx), [3, 5, 8, 1]);
   let mut r = Reader::new(&bytes);
   let lent: NodeDispatchRef<'_> =
-    <NodeDispatch as Shape<Brina>>::decode_ref(&mut r, &mut DecodeCx::new(&cx)).unwrap();
+    <NodeDispatch as Shape<Sheer>>::decode_ref(&mut r, &mut DecodeCx::new(&cx)).unwrap();
   assert_eq!(write::<NodeMarker, _>(&lent, &cx).unwrap(), bytes);
   let mut r = Reader::new(&bytes);
   let lent: PartialNodeDispatchRef<'_> =
-    <NodeDispatch as Shape<Brina>>::decode_partial_ref(&mut r, &sel, &mut DecodeCx::new(&cx))
+    <NodeDispatch as Shape<Sheer>>::decode_partial_ref(&mut r, &sel, &mut DecodeCx::new(&cx))
       .unwrap();
   if let PartialNodeDispatchRef::Unknown(v) = lent {
     assert_eq!(v.body(), &[8, 1, 24, 9]);
@@ -75,10 +75,10 @@ fn interface_known_types_and_four_eager_shapes_agree() {
       part::<NodeMarker, _>(&wire, &NodeSelector::ALL, &cx).unwrap();
     assert_eq!(write::<NodeMarker, _>(&partial, &cx).unwrap(), wire);
     let mut r = Reader::new(&wire);
-    let lent = <NodeDispatch as Shape<Brina>>::decode_ref(&mut r, &mut DecodeCx::new(&cx)).unwrap();
+    let lent = <NodeDispatch as Shape<Sheer>>::decode_ref(&mut r, &mut DecodeCx::new(&cx)).unwrap();
     assert_eq!(write::<NodeMarker, _>(&lent, &cx).unwrap(), wire);
     let mut r = Reader::new(&wire);
-    let part = <NodeDispatch as Shape<Brina>>::decode_partial_ref(
+    let part = <NodeDispatch as Shape<Sheer>>::decode_partial_ref(
       &mut r,
       &NodeSelector::ALL,
       &mut DecodeCx::new(&cx),

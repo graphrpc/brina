@@ -66,7 +66,7 @@ fn a_bitmap_of_two_bytes() {
 
 #[test]
 fn every_prefix_ends() {
-  fn cut<T: Shape<Brina> + 'static>(bytes: &[u8]) {
+  fn cut<T: Shape<Sheer> + 'static>(bytes: &[u8]) {
     for end in 0..bytes.len() {
       refused::<T>(&bytes[..end]);
     }
@@ -146,12 +146,12 @@ fn an_error_deep_inside() {
 /// A type without a null, under a marker that allows one.
 #[test]
 fn a_null_for_a_type_that_has_none() {
-  type Nullable = ListMarker<NullMarker<<u32 as Encodable<Brina>>::Element>>;
+  type Nullable = ListMarker<NullMarker<<u32 as Encodable<Sheer>>::Element>>;
 
   /// Reads a `u32`, and says nothing of a null.
   struct Plain;
-  impl<'de, M: Wire<Brina>> Decode<'de, Brina, M> for Plain {
-    fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  impl<'de, M: Wire<Sheer>> Decode<'de, Sheer, M> for Plain {
+    fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
       r.take(4).map(|_| Self)
     }
   }
@@ -187,28 +187,28 @@ fn forty_lists() {
 #[test]
 fn a_refused_head_begins_nothing() {
   struct Never;
-  impl<'de> Elements<'de, Brina> for Never {
+  impl<'de> Elements<'de, Sheer> for Never {
     fn begin(
       &mut self,
       count: Option<usize>,
       _: usize,
-      _: &mut DecodeCx<'_, Brina>,
+      _: &mut DecodeCx<'_, Sheer>,
     ) -> Result<(), DecodeError> {
       panic!("a list of {count:?} began")
     }
     fn value(
       &mut self,
       _: &mut Reader<'de>,
-      _: &mut DecodeCx<'_, Brina>,
+      _: &mut DecodeCx<'_, Sheer>,
     ) -> Result<(), DecodeError> {
       unreachable!()
     }
-    fn null(&mut self, _: usize, _: &mut DecodeCx<'_, Brina>) -> Result<(), DecodeError> {
+    fn null(&mut self, _: usize, _: &mut DecodeCx<'_, Sheer>) -> Result<(), DecodeError> {
       unreachable!()
     }
   }
 
-  type Element = <u32 as Encodable<Brina>>::Element;
+  type Element = <u32 as Encodable<Sheer>>::Element;
   let context = Context::default();
   let mut cx = DecodeCx::new(&context);
   for bytes in [
@@ -216,7 +216,7 @@ fn a_refused_head_begins_nothing() {
     &[0x05, 0x80, 0x80, 0x80, 0x80, 0x04],
     &[0x06, 0x01, 1, 0, 0, 0, 0],
   ] {
-    Brina::read_list::<Element, _, _>(&mut Reader::new(bytes), &mut Never, &mut cx).unwrap_err();
+    Sheer::read_list::<Element, _, _>(&mut Reader::new(bytes), &mut Never, &mut cx).unwrap_err();
   }
   for bytes in [
     &[0x06, 0x03, 0x01, 1, 0, 0, 0][..],
@@ -225,14 +225,14 @@ fn a_refused_head_begins_nothing() {
     &[0x05, 0xff, 0xff, 0xff, 0xff, 0x1f],
   ] {
     let mut r = Reader::new(bytes);
-    Brina::read_list::<NullMarker<Element>, _, _>(&mut r, &mut Never, &mut cx).unwrap_err();
+    Sheer::read_list::<NullMarker<Element>, _, _>(&mut r, &mut Never, &mut cx).unwrap_err();
   }
 }
 
 /// The memory of a list is charged at its header, all of it at once, and exactly so much is taken.
 #[test]
 fn a_thousand_numbers() {
-  type List = <Vec<u32> as Encodable<Brina>>::Single;
+  type List = <Vec<u32> as Encodable<Sheer>>::Single;
   let mut bytes = vec![0xa2, 0x1f, 0xe8, 0x07];
   bytes.resize(4_004, 0);
   assert_eq!(

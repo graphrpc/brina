@@ -7,11 +7,6 @@ use std::rc::Rc;
 
 use brina_proto::{
   alloc::{AllocError, Allocator, Global},
-  brina::{
-    Body, Brina, Context, DecodeBody, Out, PartialDecodeBody, Projection, Reader, SingleOf, append,
-    append_in, decode, decode_in, encode, encode_in, encode_to_in, encoded_len, encoding::Fixed128,
-    partial_decode, partial_decode_in, selector, to_vec,
-  },
   codec::{Decode, Encode},
   context::{Common, DecodeCx, DuplicateFieldPolicy, SizeCx, WriteCx},
   enum_leaf,
@@ -23,6 +18,11 @@ use brina_proto::{
   numbers::Numbers,
   selector::{InPlace, Merge, Selector, Want},
   shape::{Complete, Encodable, IntoOwnedShape, Keep},
+  sheer::{
+    Body, Context, DecodeBody, Out, PartialDecodeBody, Projection, Reader, Sheer, SingleOf, append,
+    append_in, decode, decode_in, encode, encode_in, encode_to_in, encoded_len, encoding::Fixed128,
+    partial_decode, partial_decode_in, selector, to_vec,
+  },
 };
 use packvec::{
   Bytes, BytesMut, Utf8Bytes, Utf8BytesMut, Utf8Vec, Utf8VecMut, WritableSize,
@@ -157,7 +157,7 @@ where
     .expect("nobody changed it");
   assert!(kept.legs.is_some() && kept.raw.is_none());
 
-  let cx = &mut DecodeCx::<Brina, _>::new_in(&merging, alloc.clone());
+  let cx = &mut DecodeCx::<Sheer, _>::new_in(&merging, alloc.clone());
   let twice = whole().merge_body(&mut Reader::new(body), cx);
   assert_eq!(twice.expect("two trades").legs.len(), 4);
   let twice = part().partial_merge_body(&mut Reader::new(body), &all, cx);
@@ -168,7 +168,7 @@ where
 
   let same: Trade<A> = lent.to_owned_shape(cx).expect("a copy");
   is_the_body(&same);
-  let cx = &mut DecodeCx::<Brina, _>::new_in(&context, other.clone());
+  let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, other.clone());
   let copy: Trade<B> = lent.to_owned_shape(cx).expect("a copy");
   is_the_body(&copy);
   let copy: PartialTrade<B> = lent_part.to_owned_shape(cx).expect("a copy");
@@ -424,7 +424,7 @@ fn two_arenas() {
   assert_eq!(bytes(&whole), body);
   assert_eq!(second.asked(), 0);
 
-  let cx = &mut DecodeCx::<Brina, _>::new_in(&context, &second);
+  let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, &second);
   let twice = whole.merge_body(&mut Reader::new(&body), cx);
   let twice = twice.expect("two trades");
   assert_eq!(twice.names.len(), 6);
@@ -443,10 +443,10 @@ fn out_of_the_frame() {
     let (context, input, frame) = (Context::default(), body.clone(), Arena::new());
     let lent: TradeRef<'_, _> = decode_in(&input, &context, &frame).expect("a trade");
     let in_the_heap: Trade = lent
-      .to_owned_shape(&mut DecodeCx::<Brina>::new(&context))
+      .to_owned_shape(&mut DecodeCx::<Sheer>::new(&context))
       .expect("a copy");
     let in_another: Trade<_> = lent
-      .to_owned_shape(&mut DecodeCx::<Brina, _>::new_in(&context, &another))
+      .to_owned_shape(&mut DecodeCx::<Sheer, _>::new_in(&context, &another))
       .expect("a copy");
     (in_the_heap, in_another)
   };
@@ -572,7 +572,7 @@ fn every_refusal() {
   ]);
   let lent: TradeRef<'_> = decode(body, &context).expect("a trade");
   let doubled = {
-    let cx = &mut DecodeCx::<Brina>::new(&merging);
+    let cx = &mut DecodeCx::<Sheer>::new(&merging);
     bytes(
       &trade
         .clone()
@@ -581,7 +581,7 @@ fn every_refusal() {
     )
   };
   let doubled_lists = {
-    let cx = &mut DecodeCx::<Brina>::new(&merging);
+    let cx = &mut DecodeCx::<Sheer>::new(&merging);
     bytes(&PartialTrade::partial_decode_body(&mut Reader::new(twice), &lists, cx).expect("lists"))
   };
 
@@ -611,7 +611,7 @@ fn every_refusal() {
   refusals!(
     "a second body",
     |alloc| {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&merging, alloc);
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&merging, alloc);
       let first = Trade::decode_body(&mut Reader::new(body), cx)?;
       first.merge_body(&mut Reader::new(body), cx)?
     },
@@ -625,8 +625,8 @@ fn every_refusal() {
   refusals!(
     "a copy",
     |alloc| {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
-      IntoOwnedShape::<Brina, Trade<_>, _>::to_owned_shape(&lent, cx)?
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, alloc);
+      IntoOwnedShape::<Sheer, Trade<_>, _>::to_owned_shape(&lent, cx)?
     },
     |made| bytes(&made) == body
   );
@@ -927,11 +927,11 @@ impl Enum for Side {
       .find(|side| *side as u32 == number)
   }
 }
-enum_leaf!(Side: Brina);
+enum_leaf!(Side: Sheer);
 
 /// The bytes of a value under `M`, in `slot`.
-fn written<'s, M: Wire<Brina>>(
-  value: &(impl Encode<Brina, M> + ?Sized),
+fn written<'s, M: Wire<Sheer>>(
+  value: &(impl Encode<Sheer, M> + ?Sized),
   slot: &'s mut [MaybeUninit<u8>],
 ) -> &'s [u8] {
   let context = Context::default();
@@ -955,8 +955,8 @@ macro_rules! read_under_an_allocator {
     $({
       let arena = Arena::granting(0);
       let read = without_heap(|| {
-        let cx = &mut DecodeCx::<Brina, _>::new_in(&context, &arena);
-        <$none as Decode<'_, Brina, $marker, _>>::decode(&mut Reader::new(bytes), cx)
+        let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, &arena);
+        <$none as Decode<'_, Sheer, $marker, _>>::decode(&mut Reader::new(bytes), cx)
       });
       let value = read.expect(stringify!($none));
       assert_eq!(written::<$marker>(&value, &mut again), bytes, stringify!($none));
@@ -965,8 +965,8 @@ macro_rules! read_under_an_allocator {
     $(refusals!(
       stringify!($some),
       |alloc| {
-        let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
-        <$some as Decode<'_, Brina, $marker, _>>::decode(&mut Reader::new(bytes), cx)?
+        let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, alloc);
+        <$some as Decode<'_, Sheer, $marker, _>>::decode(&mut Reader::new(bytes), cx)?
       },
       |made| written::<$marker>(&made, &mut again) == bytes
     );)*
@@ -978,7 +978,7 @@ macro_rules! read_under_an_allocator {
 #[test]
 fn what_is_read_under_an_allocator() {
   type Number = SingleOf<u32>;
-  type Packed = <u32 as Encodable<Brina>>::Element;
+  type Packed = <u32 as Encodable<Sheer>>::Element;
   let numbers = vec![1_u32, 2, 300, 4, 5];
   let nullable = vec![Some(1_u32), None, Some(300)];
   let entries = vec![("one", 1_u32), (LONG, 2)];
@@ -1026,7 +1026,7 @@ fn a_box_that_comes_again() {
 /// refused.
 fn costs<T, E>(
   memory: usize,
-  f: impl for<'x> FnOnce(&mut DecodeCx<'_, Brina, &'x Arena>) -> Result<T, E>,
+  f: impl for<'x> FnOnce(&mut DecodeCx<'_, Sheer, &'x Arena>) -> Result<T, E>,
 ) -> (usize, usize) {
   let (context, arena) = (within(memory), Arena::new());
   let mut cx = DecodeCx::new_in(&context, &arena);
@@ -1064,7 +1064,7 @@ fn what_an_arena_gives() {
   let body = bytes(&trade());
   let lent: TradeRef<'_> = decode(&body, &Context::default()).expect("a trade");
   let (counted, given) = costs(1 << 16, |cx| {
-    IntoOwnedShape::<Brina, Trade<_>, _>::to_owned_shape(&lent, cx).map(drop)
+    IntoOwnedShape::<Sheer, Trade<_>, _>::to_owned_shape(&lent, cx).map(drop)
   });
   assert!(0 < given && given <= counted, "{given} for {counted}");
 
@@ -1173,7 +1173,7 @@ fn the_limit_is_asked_first() {
 
     let lent: PartialTradeRef<'_> =
       partial_decode(&body, &sel, &Context::default()).expect("a part");
-    let cx = &mut DecodeCx::<Brina, _>::new_in(&context, &arena);
+    let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, &arena);
     let copy: Result<PartialTrade<_>, _> = lent.to_owned_shape(cx);
     is_the_limit(copy.err(), &field);
   }
@@ -1185,10 +1185,10 @@ fn the_limit_is_asked_first() {
 /// stand in the handle.
 fn a_handle_pays<M, T, L, A>(alloc: &A, given: &dyn Fn() -> usize, inline: usize)
 where
-  M: Wire<Brina>,
-  T: for<'de> Decode<'de, Brina, M, A>,
+  M: Wire<Sheer>,
+  T: for<'de> Decode<'de, Sheer, M, A>,
   L: ?Sized,
-  for<'de> &'de L: Decode<'de, Brina, M, A> + IntoOwnedShape<Brina, T, A>,
+  for<'de> &'de L: Decode<'de, Sheer, M, A> + IntoOwnedShape<Sheer, T, A>,
   A: Allocator + Clone,
 {
   let mut slot = [MaybeUninit::uninit(); 256];
@@ -1203,14 +1203,14 @@ where
       (refused.map(|error| error.kind()), given() - before)
     };
     let copy = |context: &Context| {
-      let lent = <&L as Decode<'_, Brina, M, A>>::decode(
+      let lent = <&L as Decode<'_, Sheer, M, A>>::decode(
         &mut Reader::new(bytes),
         &mut DecodeCx::new_in(&Context::default(), alloc.clone()),
       )
       .expect("borrowed leaf");
       let before = given();
       let cx = &mut DecodeCx::new_in(context, alloc.clone());
-      let refused = <&L as IntoOwnedShape<Brina, T, A>>::to_owned_shape(&lent, cx).err();
+      let refused = <&L as IntoOwnedShape<Sheer, T, A>>::to_owned_shape(&lent, cx).err();
       (refused.map(|error| error.kind()), given() - before)
     };
     let (refused, taken) = read(&Context::default());
@@ -1529,16 +1529,16 @@ impl<const N: u32> brina_proto::selector::Place for At<N> {
 #[test]
 fn packvec_list_in_allocators() {
   use brina_proto::{
-    brina::{
-      field::{list_form, read_fields},
-      stream::{StreamIds, list_len, write_list},
-    },
     codec::PartialDecode,
     marker::NullMarker,
     shape::OwnedShape,
+    sheer::{
+      field::{list_form, read_fields},
+      stream::{StreamIds, list_len, write_list},
+    },
   };
 
-  type PackedU32 = <u32 as Encodable<Brina>>::Element;
+  type PackedU32 = <u32 as Encodable<Sheer>>::Element;
   type FixedU32 = ListMarker<PackedU32>;
   type NullU32 = ListMarker<NullMarker<PackedU32>>;
   type Texts = ListMarker<StringMarker>;
@@ -1558,8 +1558,8 @@ fn packvec_list_in_allocators() {
   let requests = refusals!(
     "packvec::Vec<u32, U32>",
     |alloc| {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
-      let list = <packvec::Vec<u32, U32, _> as Decode<'_, Brina, FixedU32, _>>::decode(
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, alloc);
+      let list = <packvec::Vec<u32, U32, _> as Decode<'_, Sheer, FixedU32, _>>::decode(
         &mut Reader::new(num_bytes),
         cx,
       )?;
@@ -1574,8 +1574,8 @@ fn packvec_list_in_allocators() {
   let requests_two = refusals!(
     "packvec::Vec<u32, U16>",
     |alloc| {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
-      let list = <packvec::Vec<u32, U16, _> as Decode<'_, Brina, FixedU32, _>>::decode(
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, alloc);
+      let list = <packvec::Vec<u32, U16, _> as Decode<'_, Sheer, FixedU32, _>>::decode(
         &mut Reader::new(num_bytes),
         cx,
       )?;
@@ -1590,8 +1590,8 @@ fn packvec_list_in_allocators() {
   refusals!(
     "packvec::Vec<Option<u32>, U32>",
     |alloc| {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
-      <packvec::Vec<Option<u32>, U32, _> as Decode<'_, Brina, NullU32, _>>::decode(
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, alloc);
+      <packvec::Vec<Option<u32>, U32, _> as Decode<'_, Sheer, NullU32, _>>::decode(
         &mut Reader::new(null_bytes),
         cx,
       )?
@@ -1604,8 +1604,8 @@ fn packvec_list_in_allocators() {
   global_refusals!(
     "packvec::Vec<Utf8Bytes<Global>, U32>",
     {
-      let cx = &mut DecodeCx::<Brina>::new(&context);
-      <packvec::Vec<Utf8Bytes, U32> as Decode<'_, Brina, Texts>>::decode(
+      let cx = &mut DecodeCx::<Sheer>::new(&context);
+      <packvec::Vec<Utf8Bytes, U32> as Decode<'_, Sheer, Texts>>::decode(
         &mut Reader::new(text_bytes),
         cx,
       )?
@@ -1615,8 +1615,8 @@ fn packvec_list_in_allocators() {
   global_refusals!(
     "packvec::Vec<Utf8Bytes<&Global>, U32>",
     {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, &Global);
-      <packvec::Vec<Utf8Bytes<&Global>, U32, &Global> as Decode<'_, Brina, Texts, &Global>>::decode(
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, &Global);
+      <packvec::Vec<Utf8Bytes<&Global>, U32, &Global> as Decode<'_, Sheer, Texts, &Global>>::decode(
         &mut Reader::new(text_bytes),
         cx,
       )?
@@ -1628,17 +1628,17 @@ fn packvec_list_in_allocators() {
   // itself; refusing that allocation returns `OutOfMemory` rather than aborting.
   #[derive(Debug, Clone, Copy, PartialEq, Eq)]
   struct Unit;
-  impl Encode<Brina, SingleOf<u8>> for Unit {
-    fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
-      <u8 as Encode<Brina, SingleOf<u8>>>::encoded_len(&0_u8, cx)
+  impl Encode<Sheer, SingleOf<u8>> for Unit {
+    fn encoded_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
+      <u8 as Encode<Sheer, SingleOf<u8>>>::encoded_len(&0_u8, cx)
     }
-    fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
-      <u8 as Encode<Brina, SingleOf<u8>>>::encode(&0_u8, out, cx)
+    fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
+      <u8 as Encode<Sheer, SingleOf<u8>>>::encode(&0_u8, out, cx)
     }
   }
-  impl<'de, A> Decode<'de, Brina, SingleOf<u8>, A> for Unit {
-    fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
-      let _ = <u8 as Decode<'de, Brina, SingleOf<u8>, A>>::decode(r, cx)?;
+  impl<'de, A> Decode<'de, Sheer, SingleOf<u8>, A> for Unit {
+    fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
+      let _ = <u8 as Decode<'de, Sheer, SingleOf<u8>, A>>::decode(r, cx)?;
       Ok(Self)
     }
   }
@@ -1648,8 +1648,8 @@ fn packvec_list_in_allocators() {
   let unit_requests = refusals!(
     "packvec::Vec<Unit, U32>",
     |alloc| {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
-      <packvec::Vec<Unit, U32, _> as Decode<'_, Brina, UnitList, _>>::decode(
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, alloc);
+      <packvec::Vec<Unit, U32, _> as Decode<'_, Sheer, UnitList, _>>::decode(
         &mut Reader::new(unit_bytes),
         cx,
       )?
@@ -1663,12 +1663,12 @@ fn packvec_list_in_allocators() {
   refusals!(
     "packvec::Vec merge",
     |alloc| {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
-      let first = <packvec::Vec<u32, U32, _> as Decode<'_, Brina, FixedU32, _>>::decode(
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, alloc);
+      let first = <packvec::Vec<u32, U32, _> as Decode<'_, Sheer, FixedU32, _>>::decode(
         &mut Reader::new(num_bytes),
         cx,
       )?;
-      <packvec::Vec<u32, U32, _> as Decode<'_, Brina, FixedU32, _>>::merge(
+      <packvec::Vec<u32, U32, _> as Decode<'_, Sheer, FixedU32, _>>::merge(
         first,
         &mut Reader::new(num_bytes),
         cx,
@@ -1702,8 +1702,8 @@ fn packvec_list_in_allocators() {
   refusals!(
     "packvec::Vec stream grow",
     |alloc| {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&merging, alloc);
-      let mut slot = brina_proto::brina::field::Filling::Empty;
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&merging, alloc);
+      let mut slot = brina_proto::sheer::field::Filling::Empty;
       read_fields::<1, _, _>(
         &mut Reader::new(&twice_streamed),
         cx,
@@ -1714,7 +1714,7 @@ fn packvec_list_in_allocators() {
         },
         |_, record| record.list::<FixedU32, SingleOf<u32>, _, _>(&ids, &mut slot),
       )?;
-      brina_proto::brina::field::close_container::<packvec::Vec<u32, U32, _>, u32, _>(slot, 0, cx)?
+      brina_proto::sheer::field::close_container::<packvec::Vec<u32, U32, _>, u32, _>(slot, 0, cx)?
         .expect("streamed")
     },
     |made| made.as_slice() == doubled_nums
@@ -1729,8 +1729,8 @@ fn packvec_list_in_allocators() {
   refusals!(
     "packvec::Vec packed join",
     |alloc| {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&merging, alloc);
-      let mut slot = brina_proto::brina::field::Filling::Empty;
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&merging, alloc);
+      let mut slot = brina_proto::sheer::field::Filling::Empty;
       read_fields::<1, _, _>(
         &mut Reader::new(&packed_twice),
         cx,
@@ -1741,7 +1741,7 @@ fn packvec_list_in_allocators() {
         },
         |_, record| record.list::<FixedU32, SingleOf<u32>, _, _>(&ids, &mut slot),
       )?;
-      brina_proto::brina::field::close_container::<packvec::Vec<u32, U32, _>, u32, _>(slot, 0, cx)?
+      brina_proto::sheer::field::close_container::<packvec::Vec<u32, U32, _>, u32, _>(slot, 0, cx)?
         .expect("joined")
     },
     |made| made.as_slice() == doubled_nums
@@ -1755,24 +1755,24 @@ fn packvec_list_in_allocators() {
   refusals!(
     "packvec::Vec from Numbers",
     |alloc| {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
-      IntoOwnedShape::<Brina, packvec::Vec<u32, U32, _>, _>::to_owned_shape(&lent_numbers, cx)?
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, alloc);
+      IntoOwnedShape::<Sheer, packvec::Vec<u32, U32, _>, _>::to_owned_shape(&lent_numbers, cx)?
     },
     |made| made.as_slice() == numbers.as_slice()
   );
   global_refusals!(
     "packvec::Vec<Utf8Bytes<Global>> from Vec",
     {
-      let cx = &mut DecodeCx::<Brina>::new(&context);
-      IntoOwnedShape::<Brina, packvec::Vec<Utf8Bytes, U32>>::to_owned_shape(&lent_texts, cx)?
+      let cx = &mut DecodeCx::<Sheer>::new(&context);
+      IntoOwnedShape::<Sheer, packvec::Vec<Utf8Bytes, U32>>::to_owned_shape(&lent_texts, cx)?
     },
     |made| written::<Texts>(&made, &mut again) == text_bytes
   );
   global_refusals!(
     "packvec::Vec<Utf8Bytes<&Global>> from Vec",
     {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, &Global);
-      IntoOwnedShape::<Brina, packvec::Vec<Utf8Bytes<&Global>, U32, &Global>, &Global>::to_owned_shape(
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, &Global);
+      IntoOwnedShape::<Sheer, packvec::Vec<Utf8Bytes<&Global>, U32, &Global>, &Global>::to_owned_shape(
         &lent_texts,
         cx,
       )?
@@ -1784,8 +1784,8 @@ fn packvec_list_in_allocators() {
   let arena = Arena::new();
   let before = arena.given();
   let taken = {
-    let cx = &mut DecodeCx::<Brina, _>::new_in(&context, &arena);
-    let list = <packvec::Vec<u32, U32, _> as Decode<'_, Brina, FixedU32, _>>::decode(
+    let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, &arena);
+    let list = <packvec::Vec<u32, U32, _> as Decode<'_, Sheer, FixedU32, _>>::decode(
       &mut Reader::new(num_bytes),
       cx,
     )
@@ -1795,7 +1795,7 @@ fn packvec_list_in_allocators() {
   };
   assert!(taken > numbers.len() * size_of::<u32>());
   let empty_arena = Arena::granting(0);
-  let refused = <packvec::Vec<u32, U32, _> as Decode<'_, Brina, FixedU32, _>>::decode(
+  let refused = <packvec::Vec<u32, U32, _> as Decode<'_, Sheer, FixedU32, _>>::decode(
     &mut Reader::new(num_bytes),
     &mut DecodeCx::new_in(&within(taken - 1), &empty_arena),
   )
@@ -1809,9 +1809,9 @@ fn packvec_list_in_allocators() {
   // Leaf `OwnedShape`, `Complete`, `Keep`, and `PartialDecode` ask no global heap.
   let lane = Lane::open();
   without_heap(|| {
-    let cx = &mut DecodeCx::<Brina, _>::new_in(&context, lane.clone());
+    let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, lane.clone());
     let mut part: <packvec::Vec<u32, U32, Lane> as OwnedShape>::Partial =
-      <packvec::Vec<u32, U32, Lane> as PartialDecode<'_, Brina, FixedU32, _>>::partial_decode(
+      <packvec::Vec<u32, U32, Lane> as PartialDecode<'_, Sheer, FixedU32, _>>::partial_decode(
         &mut Reader::new(num_bytes),
         &(),
         cx,
@@ -1830,7 +1830,7 @@ fn packvec_list_in_allocators() {
 #[cfg(feature = "bytes_1")]
 #[test]
 fn bytes_crate_under_global_refusals() {
-  use brina_proto::brina::{
+  use brina_proto::sheer::{
     encoding::Fixed8,
     field::{list_form, read_fields},
     stream::{StreamIds, list_len, write_list},
@@ -1850,7 +1850,7 @@ fn bytes_crate_under_global_refusals() {
   // `BytesMarker` decode: exactly 1 allocation, no `Box::new(Shared)` abort.
   let requests = global_refusals!(
     "bytes::Bytes as BytesMarker",
-    <ByteBuf as Decode<'_, Brina, BytesMarker>>::decode(
+    <ByteBuf as Decode<'_, Sheer, BytesMarker>>::decode(
       &mut Reader::new(wire_bytes),
       &mut DecodeCx::new(&context),
     )?,
@@ -1861,7 +1861,7 @@ fn bytes_crate_under_global_refusals() {
   // `ListMarker` decode and merge.
   let requests = global_refusals!(
     "bytes::Bytes as ListMarker",
-    <ByteBuf as Decode<'_, Brina, FixedU8>>::decode(
+    <ByteBuf as Decode<'_, Sheer, FixedU8>>::decode(
       &mut Reader::new(wire_list),
       &mut DecodeCx::new(&context),
     )?,
@@ -1873,8 +1873,8 @@ fn bytes_crate_under_global_refusals() {
     "bytes::Bytes list merge",
     {
       let cx = &mut DecodeCx::new(&context);
-      let first = <ByteBuf as Decode<'_, Brina, FixedU8>>::decode(&mut Reader::new(wire_list), cx)?;
-      <ByteBuf as Decode<'_, Brina, FixedU8>>::merge(first, &mut Reader::new(wire_list), cx)?
+      let first = <ByteBuf as Decode<'_, Sheer, FixedU8>>::decode(&mut Reader::new(wire_list), cx)?;
+      <ByteBuf as Decode<'_, Sheer, FixedU8>>::merge(first, &mut Reader::new(wire_list), cx)?
     },
     |made| made.as_ref() == [1, 2, 3, 4, 5, 1, 2, 3, 4, 5]
   );
@@ -1910,7 +1910,7 @@ fn bytes_crate_under_global_refusals() {
     "bytes::Bytes stream grow",
     {
       let cx = &mut DecodeCx::new(&merging);
-      let mut slot = brina_proto::brina::field::Filling::Empty;
+      let mut slot = brina_proto::sheer::field::Filling::Empty;
       read_fields::<1, _, _>(
         &mut Reader::new(&twice),
         cx,
@@ -1921,7 +1921,7 @@ fn bytes_crate_under_global_refusals() {
         },
         |_, record| record.list::<FixedU8, SingleOf<u8>, _, _>(&ids, &mut slot),
       )?;
-      brina_proto::brina::field::close_container::<ByteBuf, u8, _>(slot, 0, cx)?.expect("streamed")
+      brina_proto::sheer::field::close_container::<ByteBuf, u8, _>(slot, 0, cx)?.expect("streamed")
     },
     |made| made.as_ref() == [1, 2, 3, 4, 5, 1, 2, 3, 4, 5]
   );
@@ -1936,7 +1936,7 @@ fn bytes_crate_under_global_refusals() {
     "bytes::Bytes packed join",
     {
       let cx = &mut DecodeCx::new(&merging);
-      let mut slot = brina_proto::brina::field::Filling::Empty;
+      let mut slot = brina_proto::sheer::field::Filling::Empty;
       read_fields::<1, _, _>(
         &mut Reader::new(&packed_twice),
         cx,
@@ -1947,7 +1947,7 @@ fn bytes_crate_under_global_refusals() {
         },
         |_, record| record.list::<FixedU8, SingleOf<u8>, _, _>(&ids, &mut slot),
       )?;
-      brina_proto::brina::field::close_container::<ByteBuf, u8, _>(slot, 0, cx)?.expect("joined")
+      brina_proto::sheer::field::close_container::<ByteBuf, u8, _>(slot, 0, cx)?.expect("joined")
     },
     |made| made.as_ref() == [1, 2, 3, 4, 5, 1, 2, 3, 4, 5]
   );
@@ -1959,17 +1959,17 @@ fn bytes_crate_under_global_refusals() {
   let view = Numbers::from_slice(&list_payload);
   global_refusals!(
     "bytes::Bytes from &[u8]",
-    IntoOwnedShape::<Brina, ByteBuf>::to_owned_shape(&&payload[..], &mut DecodeCx::new(&context),)?,
+    IntoOwnedShape::<Sheer, ByteBuf>::to_owned_shape(&&payload[..], &mut DecodeCx::new(&context),)?,
     |made| made.as_ref() == payload
   );
   global_refusals!(
     "bytes::Bytes from Numbers",
-    IntoOwnedShape::<Brina, ByteBuf>::to_owned_shape(&view, &mut DecodeCx::new(&context))?,
+    IntoOwnedShape::<Sheer, ByteBuf>::to_owned_shape(&view, &mut DecodeCx::new(&context))?,
     |made| made.as_ref() == list_payload
   );
   global_refusals!(
     "bytes::Bytes from arena Vec",
-    IntoOwnedShape::<Brina, ByteBuf>::to_owned_shape(&in_arena, &mut DecodeCx::new(&context))?,
+    IntoOwnedShape::<Sheer, ByteBuf>::to_owned_shape(&in_arena, &mut DecodeCx::new(&context))?,
     |made| made.as_ref() == list_payload
   );
   drop(in_arena);
@@ -1977,7 +1977,7 @@ fn bytes_crate_under_global_refusals() {
 
   // `MemoryLimit` refuses before asking `Global`.
   let (refused, asked) = heap_granting(0, || {
-    <ByteBuf as Decode<'_, Brina, BytesMarker>>::decode(
+    <ByteBuf as Decode<'_, Sheer, BytesMarker>>::decode(
       &mut Reader::new(wire_bytes),
       &mut DecodeCx::new(&within(payload.len() - 1)),
     )
@@ -2015,8 +2015,8 @@ fn cower_under_policy_allocator() {
   refusals!(
     "cower::Cow<str, PackedPolicy>",
     |alloc| {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
-      <CowerCow<'static, str, PackedPolicy<_>> as Decode<'_, Brina, StringMarker, _>>::decode(
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, alloc);
+      <CowerCow<'static, str, PackedPolicy<_>> as Decode<'_, Sheer, StringMarker, _>>::decode(
         &mut Reader::new(text_wire),
         cx,
       )?
@@ -2026,8 +2026,8 @@ fn cower_under_policy_allocator() {
   refusals!(
     "cower::Cow<[u8], PackedPolicy>",
     |alloc| {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
-      <CowerCow<'static, [u8], PackedPolicy<_>> as Decode<'_, Brina, BytesMarker, _>>::decode(
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, alloc);
+      <CowerCow<'static, [u8], PackedPolicy<_>> as Decode<'_, Sheer, BytesMarker, _>>::decode(
         &mut Reader::new(bytes_wire),
         cx,
       )?
@@ -2037,8 +2037,8 @@ fn cower_under_policy_allocator() {
   refusals!(
     "cower::Cow<str, PackedPolicy> copy",
     |alloc| {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
-      IntoOwnedShape::<Brina, CowerCow<'static, str, PackedPolicy<_>>, _>::to_owned_shape(
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, alloc);
+      IntoOwnedShape::<Sheer, CowerCow<'static, str, PackedPolicy<_>>, _>::to_owned_shape(
         &LONG, cx,
       )?
     },
@@ -2047,8 +2047,8 @@ fn cower_under_policy_allocator() {
   refusals!(
     "cower::Cow<[u8], PackedPolicy> copy",
     |alloc| {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, alloc);
-      IntoOwnedShape::<Brina, CowerCow<'static, [u8], PackedPolicy<_>>, _>::to_owned_shape(
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, alloc);
+      IntoOwnedShape::<Sheer, CowerCow<'static, [u8], PackedPolicy<_>>, _>::to_owned_shape(
         &LONG.as_bytes(),
         cx,
       )?
@@ -2059,7 +2059,7 @@ fn cower_under_policy_allocator() {
   // Default policy (`String` / `Vec<u8>`) reads under `Global` and answers `OutOfMemory`.
   for n in 0..=1 {
     let (made, _) = heap_granting(n, || {
-      <CowerCow<'static, str> as Decode<'_, Brina, StringMarker>>::decode(
+      <CowerCow<'static, str> as Decode<'_, Sheer, StringMarker>>::decode(
         &mut Reader::new(text_wire),
         &mut DecodeCx::new(&context),
       )
@@ -2075,7 +2075,7 @@ fn cower_under_policy_allocator() {
     }
 
     let (made, _) = heap_granting(n, || {
-      <CowerCow<'static, [u8]> as Decode<'_, Brina, BytesMarker>>::decode(
+      <CowerCow<'static, [u8]> as Decode<'_, Sheer, BytesMarker>>::decode(
         &mut Reader::new(bytes_wire),
         &mut DecodeCx::new(&context),
       )
@@ -2116,30 +2116,30 @@ fn packvec_header_room_one_request_per_alignment() {
 
   macro_rules! byte_element {
     ($ty:ty, |$v:ident| $to:expr, |$b:ident| $from:expr) => {
-      impl Encode<Brina, SingleOf<u8>> for $ty {
-        fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+      impl Encode<Sheer, SingleOf<u8>> for $ty {
+        fn encoded_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
           let $v = self;
           let byte: u8 = $to;
-          <u8 as Encode<Brina, SingleOf<u8>>>::encoded_len(&byte, cx)
+          <u8 as Encode<Sheer, SingleOf<u8>>>::encoded_len(&byte, cx)
         }
 
         fn encode(
           &self,
           out: &mut Out<'_>,
-          cx: &mut WriteCx<'_, Brina>,
+          cx: &mut WriteCx<'_, Sheer>,
         ) -> Result<(), EncodeError> {
           let $v = self;
           let byte: u8 = $to;
-          <u8 as Encode<Brina, SingleOf<u8>>>::encode(&byte, out, cx)
+          <u8 as Encode<Sheer, SingleOf<u8>>>::encode(&byte, out, cx)
         }
       }
 
-      impl<'de, A> Decode<'de, Brina, SingleOf<u8>, A> for $ty {
+      impl<'de, A> Decode<'de, Sheer, SingleOf<u8>, A> for $ty {
         fn decode(
           r: &mut Reader<'de>,
-          cx: &mut DecodeCx<'_, Brina, A>,
+          cx: &mut DecodeCx<'_, Sheer, A>,
         ) -> Result<Self, DecodeError> {
-          let $b = <u8 as Decode<'de, Brina, SingleOf<u8>, A>>::decode(r, cx)?;
+          let $b = <u8 as Decode<'de, Sheer, SingleOf<u8>, A>>::decode(r, cx)?;
           Ok($from)
         }
       }
@@ -2167,11 +2167,11 @@ fn packvec_header_room_one_request_per_alignment() {
 
   fn check_one<T, M, S>(sample: T)
   where
-    T: Copy + core::fmt::Debug + PartialEq + Send + Sync + Encode<Brina, M>,
-    T: for<'de> Decode<'de, Brina, M, Global>,
-    T: for<'de, 'a> Decode<'de, Brina, M, &'a Arena>,
-    T: for<'de, 'a> Decode<'de, Brina, M, Wide<'a, 3>>,
-    M: Wire<Brina>,
+    T: Copy + core::fmt::Debug + PartialEq + Send + Sync + Encode<Sheer, M>,
+    T: for<'de> Decode<'de, Sheer, M, Global>,
+    T: for<'de, 'a> Decode<'de, Sheer, M, &'a Arena>,
+    T: for<'de, 'a> Decode<'de, Sheer, M, Wide<'a, 3>>,
+    M: Wire<Sheer>,
     S: packvec::InlineSize,
   {
     let context = Context::default();
@@ -2187,8 +2187,8 @@ fn packvec_header_room_one_request_per_alignment() {
 
       let arena = Arena::granting(1);
       without_heap(|| {
-        let cx = &mut DecodeCx::<Brina, _>::new_in(&context, &arena);
-        let list = <packvec::Vec<T, S, &Arena> as Decode<'_, Brina, ListMarker<M>, _>>::decode(
+        let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, &arena);
+        let list = <packvec::Vec<T, S, &Arena> as Decode<'_, Sheer, ListMarker<M>, _>>::decode(
           &mut Reader::new(wire),
           cx,
         )
@@ -2203,9 +2203,9 @@ fn packvec_header_room_one_request_per_alignment() {
 
       let wide_arena = Arena::granting(1);
       without_heap(|| {
-        let cx = &mut DecodeCx::<Brina, _>::new_in(&context, Wide(&wide_arena, [0; 3]));
+        let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, Wide(&wide_arena, [0; 3]));
         let list =
-          <packvec::Vec<T, S, Wide<'_, 3>> as Decode<'_, Brina, ListMarker<M>, _>>::decode(
+          <packvec::Vec<T, S, Wide<'_, 3>> as Decode<'_, Sheer, ListMarker<M>, _>>::decode(
             &mut Reader::new(wire),
             cx,
           )
@@ -2219,7 +2219,7 @@ fn packvec_header_room_one_request_per_alignment() {
       assert!(wide_arena.is_even());
 
       let (made, asked) = heap_granting(1, || {
-        <packvec::Vec<T, S> as Decode<'_, Brina, ListMarker<M>>>::decode(
+        <packvec::Vec<T, S> as Decode<'_, Sheer, ListMarker<M>>>::decode(
           &mut Reader::new(wire),
           &mut DecodeCx::new(&context),
         )
@@ -2237,11 +2237,11 @@ fn packvec_header_room_one_request_per_alignment() {
     };
   }
 
-  check_type!(u8, <u8 as Encodable<Brina>>::Element, 7_u8);
+  check_type!(u8, <u8 as Encodable<Sheer>>::Element, 7_u8);
   check_type!(Odd3, SingleOf<u8>, Odd3([7, 8, 9]));
-  check_type!(u16, <u16 as Encodable<Brina>>::Element, 7_u16);
-  check_type!(u32, <u32 as Encodable<Brina>>::Element, 7_u32);
-  check_type!(u64, <u64 as Encodable<Brina>>::Element, 7_u64);
+  check_type!(u16, <u16 as Encodable<Sheer>>::Element, 7_u16);
+  check_type!(u32, <u32 as Encodable<Sheer>>::Element, 7_u32);
+  check_type!(u64, <u64 as Encodable<Sheer>>::Element, 7_u64);
   check_type!(Align8, SingleOf<u8>, Align8(7));
   check_type!(Align16, SingleOf<u8>, Align16(7));
   check_type!(Align32, SingleOf<u8>, Align32(7));
@@ -2252,7 +2252,7 @@ fn packvec_header_room_one_request_per_alignment() {
 /// `OutOfMemory` on every `n`-th refusal.
 #[test]
 fn new_containers_in_arena_and_oom_sweeps() {
-  use brina_proto::brina::encoding::Fixed32;
+  use brina_proto::sheer::encoding::Fixed32;
 
   type U32List = ListMarker<ScalarMarker<u32, Fixed32>>;
   type StrList = ListMarker<StringMarker>;
@@ -2265,12 +2265,12 @@ fn new_containers_in_arena_and_oom_sweeps() {
   let bytes_four = written::<BytesMarker>(b"abcd", &mut slot).to_vec();
   let empty_arena = Arena::granting(0);
   without_heap(|| {
-    let cx = &mut DecodeCx::<Brina, _>::new_in(&context, &empty_arena);
-    let arr = <[u32; 4] as Decode<'_, Brina, U32List, _>>::decode(&mut Reader::new(&u32_four), cx)
+    let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, &empty_arena);
+    let arr = <[u32; 4] as Decode<'_, Sheer, U32List, _>>::decode(&mut Reader::new(&u32_four), cx)
       .expect("[u32; 4]");
     assert_eq!(arr, [1, 2, 3, 4]);
     let raw =
-      <[u8; 4] as Decode<'_, Brina, BytesMarker, _>>::decode(&mut Reader::new(&bytes_four), cx)
+      <[u8; 4] as Decode<'_, Sheer, BytesMarker, _>>::decode(&mut Reader::new(&bytes_four), cx)
         .expect("[u8; 4]");
     assert_eq!(raw, *b"abcd");
 
@@ -2278,13 +2278,13 @@ fn new_containers_in_arena_and_oom_sweeps() {
     {
       use arrayvec_0_7::ArrayVec;
 
-      let av = <ArrayVec<u32, 4> as Decode<'_, Brina, U32List, _>>::decode(
+      let av = <ArrayVec<u32, 4> as Decode<'_, Sheer, U32List, _>>::decode(
         &mut Reader::new(&u32_four),
         cx,
       )
       .expect("ArrayVec<u32, 4>");
       assert_eq!(av.as_slice(), &[1, 2, 3, 4]);
-      let avb = <ArrayVec<u8, 4> as Decode<'_, Brina, BytesMarker, _>>::decode(
+      let avb = <ArrayVec<u8, 4> as Decode<'_, Sheer, BytesMarker, _>>::decode(
         &mut Reader::new(&bytes_four),
         cx,
       )
@@ -2297,7 +2297,7 @@ fn new_containers_in_arena_and_oom_sweeps() {
       use half_2::f16;
 
       let h =
-        <f16 as Decode<'_, Brina, SingleOf<f16>, _>>::decode(&mut Reader::new(&[0x80, 0x7c]), cx)
+        <f16 as Decode<'_, Sheer, SingleOf<f16>, _>>::decode(&mut Reader::new(&[0x80, 0x7c]), cx)
           .expect("f16");
       assert_eq!(h.to_bits(), f16::from_f32(1.5).to_bits());
     }
@@ -2311,7 +2311,7 @@ fn new_containers_in_arena_and_oom_sweeps() {
         0xff,
       ];
       let u =
-        <Uuid as Decode<'_, Brina, SingleOf<Uuid>, _>>::decode(&mut Reader::new(&raw_uuid), cx)
+        <Uuid as Decode<'_, Sheer, SingleOf<Uuid>, _>>::decode(&mut Reader::new(&raw_uuid), cx)
           .expect("Uuid");
       assert_eq!(u, Uuid::from_bytes(raw_uuid));
     }
@@ -2323,8 +2323,8 @@ fn new_containers_in_arena_and_oom_sweeps() {
   let bytes_long = written::<BytesMarker>(LONG.as_bytes(), &mut slot).to_vec();
   let arena = Arena::new();
   without_heap(|| {
-    let cx = &mut DecodeCx::<Brina, _>::new_in(&context, &arena);
-    let boxed = <Box<[Utf8Bytes<&Arena>], &Arena> as Decode<'_, Brina, StrList, _>>::decode(
+    let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, &arena);
+    let boxed = <Box<[Utf8Bytes<&Arena>], &Arena> as Decode<'_, Sheer, StrList, _>>::decode(
       &mut Reader::new(&strings_wire),
       cx,
     )
@@ -2332,7 +2332,7 @@ fn new_containers_in_arena_and_oom_sweeps() {
     assert_eq!(boxed.len(), 3);
     assert!(boxed.iter().all(|s| s.as_str() == LONG));
 
-    let merged = <Box<[Utf8Bytes<&Arena>], &Arena> as Decode<'_, Brina, StrList, _>>::merge(
+    let merged = <Box<[Utf8Bytes<&Arena>], &Arena> as Decode<'_, Sheer, StrList, _>>::merge(
       boxed,
       &mut Reader::new(&strings_wire),
       cx,
@@ -2340,7 +2340,7 @@ fn new_containers_in_arena_and_oom_sweeps() {
     .expect("merged Box<[Utf8Bytes], &Arena>");
     assert_eq!(merged.len(), 6);
 
-    let boxed_bytes = <Box<[u8], &Arena> as Decode<'_, Brina, BytesMarker, _>>::decode(
+    let boxed_bytes = <Box<[u8], &Arena> as Decode<'_, Sheer, BytesMarker, _>>::decode(
       &mut Reader::new(&bytes_long),
       cx,
     )
@@ -2353,13 +2353,13 @@ fn new_containers_in_arena_and_oom_sweeps() {
   let total_box = {
     let probe = Arena::new();
     without_heap(|| {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, &probe);
-      let first = <Box<[Utf8Bytes<&Arena>], &Arena> as Decode<'_, Brina, StrList, _>>::decode(
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, &probe);
+      let first = <Box<[Utf8Bytes<&Arena>], &Arena> as Decode<'_, Sheer, StrList, _>>::decode(
         &mut Reader::new(&strings_wire),
         cx,
       )
       .expect("probe decode");
-      let _ = <Box<[Utf8Bytes<&Arena>], &Arena> as Decode<'_, Brina, StrList, _>>::merge(
+      let _ = <Box<[Utf8Bytes<&Arena>], &Arena> as Decode<'_, Sheer, StrList, _>>::merge(
         first,
         &mut Reader::new(&strings_wire),
         cx,
@@ -2372,12 +2372,12 @@ fn new_containers_in_arena_and_oom_sweeps() {
   for grants in 0..total_box {
     let a = Arena::granting(grants);
     let err = without_heap(|| {
-      let cx = &mut DecodeCx::<Brina, _>::new_in(&context, &a);
-      let first = <Box<[Utf8Bytes<&Arena>], &Arena> as Decode<'_, Brina, StrList, _>>::decode(
+      let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, &a);
+      let first = <Box<[Utf8Bytes<&Arena>], &Arena> as Decode<'_, Sheer, StrList, _>>::decode(
         &mut Reader::new(&strings_wire),
         cx,
       )?;
-      <Box<[Utf8Bytes<&Arena>], &Arena> as Decode<'_, Brina, StrList, _>>::merge(
+      <Box<[Utf8Bytes<&Arena>], &Arena> as Decode<'_, Sheer, StrList, _>>::merge(
         first,
         &mut Reader::new(&strings_wire),
         cx,
@@ -2407,11 +2407,11 @@ fn new_containers_in_arena_and_oom_sweeps() {
   // Fallible `Global` OOM sweep for `Box<[String]>` (available in every heap build).
   let boxed_global = sweep_global(|| {
     let mut cx = DecodeCx::new(&context);
-    let first = <Box<[String]> as Decode<'_, Brina, StrList>>::decode(
+    let first = <Box<[String]> as Decode<'_, Sheer, StrList>>::decode(
       &mut Reader::new(&strings_wire),
       &mut cx,
     )?;
-    <Box<[String]> as Decode<'_, Brina, StrList>>::merge(
+    <Box<[String]> as Decode<'_, Sheer, StrList>>::merge(
       first,
       &mut Reader::new(&strings_wire),
       &mut cx,
@@ -2438,11 +2438,11 @@ fn new_containers_in_arena_and_oom_sweeps() {
 
     let hmap = sweep_global(|| {
       let mut cx = DecodeCx::new(&context);
-      let m = <HashMap<String, u32> as Decode<'_, Brina, StrU32Map>>::decode(
+      let m = <HashMap<String, u32> as Decode<'_, Sheer, StrU32Map>>::decode(
         &mut Reader::new(&map_wire),
         &mut cx,
       )?;
-      <HashMap<String, u32> as Decode<'_, Brina, StrU32Map>>::merge(
+      <HashMap<String, u32> as Decode<'_, Sheer, StrU32Map>>::merge(
         m,
         &mut Reader::new(&map_wire2),
         &mut cx,
@@ -2457,7 +2457,7 @@ fn new_containers_in_arena_and_oom_sweeps() {
     ];
     let set_wire = written::<StrSet>(&set_items, &mut slot).to_vec();
     let hset = sweep_global(|| {
-      <HashSet<String> as Decode<'_, Brina, StrSet>>::decode(
+      <HashSet<String> as Decode<'_, Sheer, StrSet>>::decode(
         &mut Reader::new(&set_wire),
         &mut DecodeCx::new(&context),
       )
@@ -2472,11 +2472,11 @@ fn new_containers_in_arena_and_oom_sweeps() {
 
     let sv = sweep_global(|| {
       let mut cx = DecodeCx::new(&context);
-      let first = <SmallVec<[String; 2]> as Decode<'_, Brina, StrList>>::decode(
+      let first = <SmallVec<[String; 2]> as Decode<'_, Sheer, StrList>>::decode(
         &mut Reader::new(&strings_wire),
         &mut cx,
       )?;
-      <SmallVec<[String; 2]> as Decode<'_, Brina, StrList>>::merge(
+      <SmallVec<[String; 2]> as Decode<'_, Sheer, StrList>>::merge(
         first,
         &mut Reader::new(&strings_wire),
         &mut cx,
@@ -2485,7 +2485,7 @@ fn new_containers_in_arena_and_oom_sweeps() {
     assert_eq!(sv.len(), 6);
 
     let sv_bytes = sweep_global(|| {
-      <SmallVec<[u8; 4]> as Decode<'_, Brina, BytesMarker>>::decode(
+      <SmallVec<[u8; 4]> as Decode<'_, Sheer, BytesMarker>>::decode(
         &mut Reader::new(&bytes_long),
         &mut DecodeCx::new(&context),
       )
@@ -2512,11 +2512,11 @@ fn new_containers_in_arena_and_oom_sweeps() {
 
     let imap = sweep_global(|| {
       let mut cx = DecodeCx::new(&context);
-      let m = <IndexMap<String, u32> as Decode<'_, Brina, StrU32Map>>::decode(
+      let m = <IndexMap<String, u32> as Decode<'_, Sheer, StrU32Map>>::decode(
         &mut Reader::new(&map_wire),
         &mut cx,
       )?;
-      <IndexMap<String, u32> as Decode<'_, Brina, StrU32Map>>::merge(
+      <IndexMap<String, u32> as Decode<'_, Sheer, StrU32Map>>::merge(
         m,
         &mut Reader::new(&map_wire2),
         &mut cx,
@@ -2531,7 +2531,7 @@ fn new_containers_in_arena_and_oom_sweeps() {
     ];
     let set_wire = written::<StrSet>(&set_items, &mut slot).to_vec();
     let iset = sweep_global(|| {
-      <IndexSet<String> as Decode<'_, Brina, StrSet>>::decode(
+      <IndexSet<String> as Decode<'_, Sheer, StrSet>>::decode(
         &mut Reader::new(&set_wire),
         &mut DecodeCx::new(&context),
       )
@@ -2547,7 +2547,7 @@ fn new_containers_in_arena_and_oom_sweeps() {
     let text_wire = written::<StringMarker>(LONG, &mut slot).to_vec();
 
     let arc_str = sweep_global(|| {
-      <TriompheArc<str> as Decode<'_, Brina, StringMarker>>::decode(
+      <TriompheArc<str> as Decode<'_, Sheer, StringMarker>>::decode(
         &mut Reader::new(&text_wire),
         &mut DecodeCx::new(&context),
       )
@@ -2555,7 +2555,7 @@ fn new_containers_in_arena_and_oom_sweeps() {
     assert_eq!(&*arc_str, LONG);
 
     let arc_string = sweep_global(|| {
-      <TriompheArc<String> as Decode<'_, Brina, StringMarker>>::decode(
+      <TriompheArc<String> as Decode<'_, Sheer, StringMarker>>::decode(
         &mut Reader::new(&text_wire),
         &mut DecodeCx::new(&context),
       )
@@ -2563,7 +2563,7 @@ fn new_containers_in_arena_and_oom_sweeps() {
     assert_eq!(arc_string.as_str(), LONG);
 
     let arc_bytes = sweep_global(|| {
-      <TriompheArc<[u8]> as Decode<'_, Brina, BytesMarker>>::decode(
+      <TriompheArc<[u8]> as Decode<'_, Sheer, BytesMarker>>::decode(
         &mut Reader::new(&bytes_long),
         &mut DecodeCx::new(&context),
       )
@@ -2571,7 +2571,7 @@ fn new_containers_in_arena_and_oom_sweeps() {
     assert_eq!(&*arc_bytes, LONG.as_bytes());
 
     let arc_slice = sweep_global(|| {
-      <TriompheArc<[String]> as Decode<'_, Brina, StrList>>::decode(
+      <TriompheArc<[String]> as Decode<'_, Sheer, StrList>>::decode(
         &mut Reader::new(&strings_wire),
         &mut DecodeCx::new(&context),
       )
@@ -2580,11 +2580,11 @@ fn new_containers_in_arena_and_oom_sweeps() {
 
     let arc_u32_merged = sweep_global(|| {
       let mut cx = DecodeCx::new(&context);
-      let first = <TriompheArc<[u32]> as Decode<'_, Brina, U32List>>::decode(
+      let first = <TriompheArc<[u32]> as Decode<'_, Sheer, U32List>>::decode(
         &mut Reader::new(&u32_four),
         &mut cx,
       )?;
-      <TriompheArc<[u32]> as Decode<'_, Brina, U32List>>::merge(
+      <TriompheArc<[u32]> as Decode<'_, Sheer, U32List>>::merge(
         first,
         &mut Reader::new(&u32_four),
         &mut cx,
@@ -2599,13 +2599,13 @@ fn new_containers_in_arena_and_oom_sweeps() {
 #[test]
 fn presence_under_an_allocator() {
   use brina_proto::{
-    brina::{
+    marker::NullMarker,
+    selector::Place,
+    sheer::{
       Key,
       field::{Form, Head, leaf_form, list_form, read_fields, with_null},
       stream::StreamIds,
     },
-    marker::NullMarker,
-    selector::Place,
   };
   use vitrina::Presence;
 
@@ -2627,7 +2627,7 @@ fn presence_under_an_allocator() {
   }
 
   type NullU32 = NullMarker<SingleOf<u32>>;
-  type MarksPacked = ListMarker<NullMarker<<u32 as Encodable<Brina>>::Element>>;
+  type MarksPacked = ListMarker<NullMarker<<u32 as Encodable<Sheer>>::Element>>;
   const BIO_HEAD: Head = Head::field::<StringMarker>(2);
   const MARKS_IDS: StreamIds = StreamIds::list::<NullU32>(7);
 
@@ -2645,7 +2645,7 @@ fn presence_under_an_allocator() {
   for wire in [&[][..], &[0x17, 0x01, 0x00, 0x3f, 0x01, 0x00]] {
     let arena = Arena::granting(0);
     let (bio, marks) = without_heap(|| {
-      let mut cx = DecodeCx::<Brina, _>::new_in(&context, &arena);
+      let mut cx = DecodeCx::<Sheer, _>::new_in(&context, &arena);
       let mut bio = Presence::<Utf8Bytes<&Arena>>::Absent;
       let mut marks = Presence::Absent;
       read_fields::<1, _, _>(
@@ -2660,7 +2660,7 @@ fn presence_under_an_allocator() {
         },
       )
       .expect("absent or null");
-      let marks = brina_proto::brina::field::close_presence_container::<
+      let marks = brina_proto::sheer::field::close_presence_container::<
         Vec<Option<u32>, &Arena>,
         Option<u32>,
         _,
@@ -2688,7 +2688,7 @@ fn presence_under_an_allocator() {
   refusals!(
     "presence_bio_and_marks",
     |alloc| {
-      let mut cx = DecodeCx::<Brina, _>::new_in(&context, alloc);
+      let mut cx = DecodeCx::<Sheer, _>::new_in(&context, alloc);
       let mut bio = Presence::<Utf8Bytes<_>>::Absent;
       let mut marks = Presence::Absent;
       read_fields::<1, _, _>(
@@ -2703,7 +2703,7 @@ fn presence_under_an_allocator() {
         },
       )?;
       let marks =
-        brina_proto::brina::field::close_presence_container::<Vec<Option<u32>, _>, Option<u32>, _>(
+        brina_proto::sheer::field::close_presence_container::<Vec<Option<u32>, _>, Option<u32>, _>(
           marks, 0, &mut cx,
         )?;
       (bio, marks)
@@ -2724,11 +2724,11 @@ fn foreign_proxy_and_leaf_under_an_allocator() {
   use core::time::Duration;
 
   use brina_proto::{
-    brina::encoding::{Fixed64, Varint},
     codec::ItemWriter,
     error::Rejected,
     marker::{Repacked, WithPacked, WithWire},
     proxy::{ListOf, Proxy, Via, ViaItem, sinks},
+    sheer::encoding::{Fixed64, Varint},
   };
 
   struct Nanos;
@@ -2778,24 +2778,24 @@ fn foreign_proxy_and_leaf_under_an_allocator() {
       Ok(Self(repr))
     }
   }
-  brina_proto::leaf!(StampId: Brina);
+  brina_proto::leaf!(StampId: Sheer);
 
   let context = Context::default();
   type I64Single = SingleOf<i64>;
   type I64Fixed = <I64Single as WithWire<Fixed64>>::Out;
-  type I64VarintElem = <<i64 as Encodable<Brina>>::Element as WithPacked<Varint>>::Out;
-  type StampListVarint = <<Vec<StampId> as Encodable<Brina>>::Single as Repacked<Varint>>::Out;
+  type I64VarintElem = <<i64 as Encodable<Sheer>>::Element as WithPacked<Varint>>::Out;
+  type StampListVarint = <<Vec<StampId> as Encodable<Sheer>>::Single as Repacked<Varint>>::Out;
 
-  // 1. Number-backed `Via<Nanos, Duration>` and `leaf!(StampId: Brina)` ask zero memory under an
+  // 1. Number-backed `Via<Nanos, Duration>` and `leaf!(StampId: Sheer)` ask zero memory under an
   //    empty arena and never touch the global heap.
   let empty = Arena::granting(0);
   without_heap(|| {
-    let cx = &mut DecodeCx::<Brina, _>::new_in(&context, &empty);
+    let cx = &mut DecodeCx::<Sheer, _>::new_in(&context, &empty);
     let d: Via<Nanos, Duration> =
-      Decode::<Brina, I64Fixed, _>::decode(&mut Reader::new(&7_i64.to_le_bytes()), cx).unwrap();
+      Decode::<Sheer, I64Fixed, _>::decode(&mut Reader::new(&7_i64.to_le_bytes()), cx).unwrap();
     assert_eq!(d.into_inner(), Duration::from_nanos(7));
 
-    let id: StampId = Decode::<Brina, <SingleOf<StampId> as WithWire<Fixed64>>::Out, _>::decode(
+    let id: StampId = Decode::<Sheer, <SingleOf<StampId> as WithWire<Fixed64>>::Out, _>::decode(
       &mut Reader::new(&300_u64.to_le_bytes()),
       cx,
     )
@@ -2810,9 +2810,9 @@ fn foreign_proxy_and_leaf_under_an_allocator() {
   refusals!(
     "Vec<StampId, A> repacked varint",
     |alloc| {
-      <Vec<StampId, _> as Decode<'_, Brina, StampListVarint, _>>::decode(
+      <Vec<StampId, _> as Decode<'_, Sheer, StampListVarint, _>>::decode(
         &mut Reader::new(&stamp_wire),
-        &mut DecodeCx::<Brina, _>::new_in(&context, alloc),
+        &mut DecodeCx::<Sheer, _>::new_in(&context, alloc),
       )?
     },
     |made| made.as_slice() == [StampId(1), StampId(300)]
@@ -2841,16 +2841,16 @@ fn foreign_proxy_and_leaf_under_an_allocator() {
   refusals!(
     "nested list(list(as = Nanos))",
     |alloc| {
-      sinks::decode_vec::<Brina, ListMarker<I64VarintElem>, _, _>(
+      sinks::decode_vec::<Sheer, ListMarker<I64VarintElem>, _, _>(
         &mut Reader::new(&nested_wire),
-        &mut DecodeCx::<Brina, _>::new_in(&context, alloc),
+        &mut DecodeCx::<Sheer, _>::new_in(&context, alloc),
         sinks::no_null,
         |r, cx| {
-          sinks::decode_vec::<Brina, I64VarintElem, _, _>(
+          sinks::decode_vec::<Sheer, I64VarintElem, _, _>(
             r,
             cx,
             sinks::no_null,
-            sinks::decode_via::<Brina, I64VarintElem, Nanos, _>,
+            sinks::decode_via::<Sheer, I64VarintElem, Nanos, _>,
           )
         },
       )?
@@ -2869,9 +2869,9 @@ fn foreign_proxy_and_leaf_under_an_allocator() {
   refusals!(
     "Via<AsTag<A>, Tag<A>>",
     |alloc| {
-      let via: Via<AsTag<_>, Tag<_>> = Decode::<Brina, StringMarker, _>::decode(
+      let via: Via<AsTag<_>, Tag<_>> = Decode::<Sheer, StringMarker, _>::decode(
         &mut Reader::new(&tag_wire),
-        &mut DecodeCx::<Brina, _>::new_in(&context, alloc),
+        &mut DecodeCx::<Sheer, _>::new_in(&context, alloc),
       )?;
       via.into_inner()
     },
@@ -2882,12 +2882,12 @@ fn foreign_proxy_and_leaf_under_an_allocator() {
 #[test]
 fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
   use brina_proto::{
-    brina::{
+    codec::Whole,
+    selector::Place,
+    sheer::{
       field::{Head, list_form, read_fields},
       stream::{StreamIds, list_len as stream_list_len, write_list as stream_write_list},
     },
-    codec::Whole,
-    selector::Place,
   };
 
   #[derive(Clone, Copy)]
@@ -2945,7 +2945,7 @@ fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
     let arena = Arena::new();
     let context = with_limit(32);
     let decoded = without_heap(|| {
-      <Box<[u32], &Arena> as Decode<'_, Brina, U32List, &Arena>>::decode(
+      <Box<[u32], &Arena> as Decode<'_, Sheer, U32List, &Arena>>::decode(
         &mut Reader::new(&whole_wire),
         &mut DecodeCx::new_in(&context, &arena),
       )
@@ -2961,7 +2961,7 @@ fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
     let arena = Arena::new();
     let context = with_limit(31);
     let err = without_heap(|| {
-      <Box<[u32], &Arena> as Decode<'_, Brina, U32List, &Arena>>::decode(
+      <Box<[u32], &Arena> as Decode<'_, Sheer, U32List, &Arena>>::decode(
         &mut Reader::new(&whole_wire),
         &mut DecodeCx::new_in(&context, &arena),
       )
@@ -2979,7 +2979,7 @@ fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
     let arena = Arena::new();
     let context = with_limit(20);
     let mut cx = DecodeCx::new_in(&context, &arena);
-    let mut slot = brina_proto::brina::field::Filling::Empty;
+    let mut slot = brina_proto::sheer::field::Filling::Empty;
     let slice = without_heap(|| -> Result<Box<[u32], &Arena>, DecodeError> {
       read_fields::<1, _, _>(
         &mut Reader::new(&stream_5),
@@ -2992,7 +2992,7 @@ fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
         |_, record| record.list::<U32List, U32Elem, _, _>(&ids, &mut slot),
       )?;
       Ok(
-        brina_proto::brina::field::close_container::<Box<[u32], &Arena>, u32, _>(slot, 0, &mut cx)?
+        brina_proto::sheer::field::close_container::<Box<[u32], &Arena>, u32, _>(slot, 0, &mut cx)?
           .unwrap(),
       )
     })
@@ -3006,7 +3006,7 @@ fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
     let arena = Arena::new();
     let context = with_limit(19);
     let mut cx = DecodeCx::new_in(&context, &arena);
-    let mut slot = brina_proto::brina::field::Filling::Empty;
+    let mut slot = brina_proto::sheer::field::Filling::Empty;
     let err = without_heap(|| -> Result<Option<Box<[u32], &Arena>>, DecodeError> {
       read_fields::<1, _, _>(
         &mut Reader::new(&stream_5),
@@ -3018,7 +3018,7 @@ fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
         },
         |_, record| record.list::<U32List, U32Elem, _, _>(&ids, &mut slot),
       )?;
-      brina_proto::brina::field::close_container::<Box<[u32], &Arena>, u32, _>(slot, 0, &mut cx)
+      brina_proto::sheer::field::close_container::<Box<[u32], &Arena>, u32, _>(slot, 0, &mut cx)
     })
     .unwrap_err();
     assert_eq!(err.kind(), DecodeErrorKind::MemoryLimit);
@@ -3030,7 +3030,7 @@ fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
     let arena = Arena::new();
     let context = with_limit(40);
     let mut cx = DecodeCx::new_in(&context, &arena);
-    let mut slot = brina_proto::brina::field::Filling::Empty;
+    let mut slot = brina_proto::sheer::field::Filling::Empty;
     let err = without_heap(|| -> Result<Option<Box<[u32], &Arena>>, DecodeError> {
       read_fields::<1, _, _>(
         &mut Reader::new(&stream_20),
@@ -3042,7 +3042,7 @@ fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
         },
         |_, record| record.list::<U32List, U32Elem, _, _>(&ids, &mut slot),
       )?;
-      brina_proto::brina::field::close_container::<Box<[u32], &Arena>, u32, _>(slot, 0, &mut cx)
+      brina_proto::sheer::field::close_container::<Box<[u32], &Arena>, u32, _>(slot, 0, &mut cx)
     })
     .unwrap_err();
     assert_eq!(err.kind(), DecodeErrorKind::MemoryLimit);
@@ -3059,7 +3059,7 @@ fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
     let arena = Arena::new();
     let context = with_limit(40);
     let mut cx = DecodeCx::new_in(&context, &arena);
-    let mut slot = brina_proto::brina::field::Filling::Empty;
+    let mut slot = brina_proto::sheer::field::Filling::Empty;
     let slice = without_heap(|| -> Result<Box<[u32], &Arena>, DecodeError> {
       read_fields::<1, _, _>(
         &mut Reader::new(&joined_4),
@@ -3072,7 +3072,7 @@ fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
         |_, record| record.list::<U32List, U32Elem, _, _>(&ids, &mut slot),
       )?;
       Ok(
-        brina_proto::brina::field::close_container::<Box<[u32], &Arena>, u32, _>(slot, 0, &mut cx)?
+        brina_proto::sheer::field::close_container::<Box<[u32], &Arena>, u32, _>(slot, 0, &mut cx)?
           .unwrap(),
       )
     })
@@ -3086,7 +3086,7 @@ fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
     let arena = Arena::new();
     let context = with_limit(39);
     let mut cx = DecodeCx::new_in(&context, &arena);
-    let mut slot = brina_proto::brina::field::Filling::Empty;
+    let mut slot = brina_proto::sheer::field::Filling::Empty;
     let err = without_heap(|| -> Result<Option<Box<[u32], &Arena>>, DecodeError> {
       read_fields::<1, _, _>(
         &mut Reader::new(&joined_4),
@@ -3098,7 +3098,7 @@ fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
         },
         |_, record| record.list::<U32List, U32Elem, _, _>(&ids, &mut slot),
       )?;
-      brina_proto::brina::field::close_container::<Box<[u32], &Arena>, u32, _>(slot, 0, &mut cx)
+      brina_proto::sheer::field::close_container::<Box<[u32], &Arena>, u32, _>(slot, 0, &mut cx)
     })
     .unwrap_err();
     assert_eq!(err.kind(), DecodeErrorKind::MemoryLimit);
@@ -3115,16 +3115,16 @@ fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
     let context = with_limit(64);
     let merged = without_heap(|| {
       let mut cx = DecodeCx::new_in(&context, &arena);
-      let first = <Box<[u32], &Arena> as Decode<'_, Brina, U32List, &Arena>>::decode(
+      let first = <Box<[u32], &Arena> as Decode<'_, Sheer, U32List, &Arena>>::decode(
         &mut Reader::new(&c1),
         &mut cx,
       )?;
-      let second = <Box<[u32], &Arena> as Decode<'_, Brina, U32List, &Arena>>::merge(
+      let second = <Box<[u32], &Arena> as Decode<'_, Sheer, U32List, &Arena>>::merge(
         first,
         &mut Reader::new(&c2),
         &mut cx,
       )?;
-      <Box<[u32], &Arena> as Decode<'_, Brina, U32List, &Arena>>::merge(
+      <Box<[u32], &Arena> as Decode<'_, Sheer, U32List, &Arena>>::merge(
         second,
         &mut Reader::new(&c3),
         &mut cx,
@@ -3141,16 +3141,16 @@ fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
     let context = with_limit(63);
     let err = without_heap(|| {
       let mut cx = DecodeCx::new_in(&context, &arena);
-      let first = <Box<[u32], &Arena> as Decode<'_, Brina, U32List, &Arena>>::decode(
+      let first = <Box<[u32], &Arena> as Decode<'_, Sheer, U32List, &Arena>>::decode(
         &mut Reader::new(&c1),
         &mut cx,
       )?;
-      let second = <Box<[u32], &Arena> as Decode<'_, Brina, U32List, &Arena>>::merge(
+      let second = <Box<[u32], &Arena> as Decode<'_, Sheer, U32List, &Arena>>::merge(
         first,
         &mut Reader::new(&c2),
         &mut cx,
       )?;
-      <Box<[u32], &Arena> as Decode<'_, Brina, U32List, &Arena>>::merge(
+      <Box<[u32], &Arena> as Decode<'_, Sheer, U32List, &Arena>>::merge(
         second,
         &mut Reader::new(&c3),
         &mut cx,
@@ -3168,9 +3168,9 @@ fn boxed_slice_stream_and_joins_stay_within_memory_limit() {
 fn numbers_to_vec_in_refuses_in_arena() {
   use brina_proto::{
     alloc::AllocError,
-    brina::encoding::Fixed32,
     marker::{ListMarker, ScalarMarker},
     numbers::Numbers,
+    sheer::encoding::Fixed32,
   };
 
   type U32List = ListMarker<ScalarMarker<u32, Fixed32>>;
@@ -3180,7 +3180,7 @@ fn numbers_to_vec_in_refuses_in_arena() {
   let refusing = Arena::granting(0);
 
   without_heap(|| {
-    let packed = <Numbers<'_, u32, &Arena> as Decode<'_, Brina, U32List, &Arena>>::decode(
+    let packed = <Numbers<'_, u32, &Arena> as Decode<'_, Sheer, U32List, &Arena>>::decode(
       &mut Reader::new(&wire),
       &mut DecodeCx::new_in(&context, &arena),
     )

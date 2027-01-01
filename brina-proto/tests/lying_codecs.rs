@@ -8,12 +8,12 @@
 use core::{cell::Cell, mem, slice};
 
 use brina_proto::{
-  brina::{Brina, Context, Out, encoding::Varint},
   codec::{Encode, Whole},
   context::{SizeCx, WriteCx},
   error::EncodeError,
   flavor::Flavor,
   marker::{ListMarker, NullMarker, ScalarMarker, Wire},
+  sheer::{Context, Out, Sheer, encoding::Varint},
 };
 
 type Number = ScalarMarker<u32, Varint>;
@@ -21,21 +21,21 @@ type Number = ScalarMarker<u32, Varint>;
 /// Writes `[[value]]`, after a first pass and without one.
 fn in_lists<M, T>(value: T) -> [Result<Vec<u8>, EncodeError>; 2]
 where
-  M: Wire<Brina>,
-  T: Encode<Brina, M>,
+  M: Wire<Sheer>,
+  T: Encode<Sheer, M>,
 {
   let lists = vec![vec![value]];
   let context = Context::default();
-  let write = |mut cx: WriteCx<'_, Brina>| {
+  let write = |mut cx: WriteCx<'_, Sheer>| {
     let mut memory = [0; 256];
     Out::fill(&mut memory[..], |out| {
-      <Vec<Vec<T>> as Encode<Brina, ListMarker<ListMarker<M>>>>::encode(&lists, out, &mut cx)?;
+      <Vec<Vec<T>> as Encode<Sheer, ListMarker<ListMarker<M>>>>::encode(&lists, out, &mut cx)?;
       cx.finish()
     })
     .map(|written| written.to_vec())
   };
   let mut sizes = SizeCx::new(&context);
-  <Vec<Vec<T>> as Encode<Brina, ListMarker<ListMarker<M>>>>::encoded_len(&lists, &mut sizes);
+  <Vec<Vec<T>> as Encode<Sheer, ListMarker<ListMarker<M>>>>::encoded_len(&lists, &mut sizes);
   [
     WriteCx::after(sizes).and_then(write),
     write(WriteCx::new(&context)),
@@ -45,12 +45,12 @@ where
 /// Writes one byte, and says that it is `self.0`.
 struct Misstated(usize);
 
-impl Encode<Brina, Number> for Misstated {
-  fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+impl Encode<Sheer, Number> for Misstated {
+  fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
     self.0
   }
 
-  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     out.put(&[7])
   }
 }
@@ -70,14 +70,14 @@ fn a_wrong_size() {
 /// Grows once somebody has asked for its size.
 struct Growing(Cell<u32>);
 
-impl Encode<Brina, Number> for Growing {
-  fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+impl Encode<Sheer, Number> for Growing {
+  fn encoded_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
     let number = self.0.replace(300);
-    <u32 as Encode<Brina, Number>>::encoded_len(&number, cx)
+    <u32 as Encode<Sheer, Number>>::encoded_len(&number, cx)
   }
 
-  fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
-    <u32 as Encode<Brina, Number>>::encode(&self.0.get(), out, cx)
+  fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
+    <u32 as Encode<Sheer, Number>>::encode(&self.0.get(), out, cx)
   }
 }
 
@@ -92,8 +92,8 @@ struct HalfMeasured {
   in_the_first: bool,
 }
 
-impl Encode<Brina, Number> for HalfMeasured {
-  fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+impl Encode<Sheer, Number> for HalfMeasured {
+  fn encoded_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
     if self.in_the_first {
       cx.delimited(|_| 1)
     } else {
@@ -101,7 +101,7 @@ impl Encode<Brina, Number> for HalfMeasured {
     }
   }
 
-  fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     if self.in_the_first {
       out.put(&[1, 0])
     } else {
@@ -166,13 +166,13 @@ impl<'e> Shifting<'e> {
   }
 }
 
-impl Encode<Brina, ListMarker<NullMarker<Number>>> for Shifting<'_> {
-  fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
-    Brina::list_len::<NullMarker<Number>, Option<u32>, _, _>(self.walk(), &Whole, cx)
+impl Encode<Sheer, ListMarker<NullMarker<Number>>> for Shifting<'_> {
+  fn encoded_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
+    Sheer::list_len::<NullMarker<Number>, Option<u32>, _, _>(self.walk(), &Whole, cx)
   }
 
-  fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
-    Brina::write_list::<NullMarker<Number>, Option<u32>, _, _>(self.walk(), &Whole, out, cx)
+  fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
+    Sheer::write_list::<NullMarker<Number>, Option<u32>, _, _>(self.walk(), &Whole, out, cx)
   }
 }
 
@@ -243,7 +243,7 @@ fn write_walk<'e>(before: [&'e [Entry]; 3], values: &'e [Entry]) -> Result<Vec<u
   let mut memory = [0; 256];
   Out::fill(&mut memory[..], |out| {
     let cx = &mut WriteCx::new(&context);
-    Brina::write_map::<Number, NullMarker<Number>, u32, Option<u32>, _, _>(walk, &Whole, out, cx)
+    Sheer::write_map::<Number, NullMarker<Number>, u32, Option<u32>, _, _>(walk, &Whole, out, cx)
   })
   .map(|written| written.to_vec())
 }
@@ -273,12 +273,12 @@ fn a_map_that_changes_between_the_walks() {
 /// over other memory.
 struct Replacing;
 
-impl Encode<Brina, Number> for Replacing {
-  fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+impl Encode<Sheer, Number> for Replacing {
+  fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
     1
   }
 
-  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     let mark = out.mark();
     out.put_with(mark + 16, |_| {})?;
     let memory = mem::replace(out, Out::new(&mut [])).finish();

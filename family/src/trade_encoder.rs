@@ -4,14 +4,14 @@ use super::{FILLS, ID, MARKS, NEXT, RAW, TAGS, Trade};
 use crate::fill::Fill;
 use brina_proto::{
   alloc::{Allocator, Global},
-  brina::{
-    Brina, Context, SingleOf, ValueOf,
-    fetch::{self, Field, Join, More, Nil, Runs, Writes},
-    field_encoder::{FieldWriter, LengthMemory, Place, Space, Unnamed},
-  },
   error::EncodeError,
   marker::{ListMarker, ObjectMarker},
   shape::Never,
+  sheer::{
+    Context, Sheer, SingleOf, ValueOf,
+    fetch::{self, Field, Join, More, Nil, Runs, Writes},
+    field_encoder::{FieldWriter, LengthMemory, Place, Space, Unnamed},
+  },
   source::Source,
 };
 use core::future::Future;
@@ -79,12 +79,12 @@ macro_rules! field {
    [$($before:tt),*] => [$($after:tt),*]) => {
     impl<'c, S: Space, L: LengthMemory, P, $(const $parameter: bool),*> TradeEncoder<'c, S, L, $($before),*, P> {
       #[doc = "Writes this field now."]
-      pub fn $encode<V: Source<Brina, $marker>>(mut self, value: V) -> Result<TradeEncoder<'c, S, L, $($after),*, P>, EncodeError> {
+      pub fn $encode<V: Source<Sheer, $marker>>(mut self, value: V) -> Result<TradeEncoder<'c, S, L, $($after),*, P>, EncodeError> {
         self.writer.field::<$marker, _>($head, &value)?;
         Ok(TradeEncoder { writer: self.writer, pending: self.pending })
       }
       #[doc = "Queues a future for this field; it is polled by `join`."]
-      pub fn $fetch<V: Source<Brina, $marker>, E, Fut: Future<Output = Result<V, E>>>(self, future: Fut) -> TradeEncoder<'c, S, L, $($after),*, More<P, Fut, V, Field<$marker>>> {
+      pub fn $fetch<V: Source<Sheer, $marker>, E, Fut: Future<Output = Result<V, E>>>(self, future: Fut) -> TradeEncoder<'c, S, L, $($after),*, More<P, Fut, V, Field<$marker>>> {
         TradeEncoder { writer: self.writer, pending: fetch::more(self.pending, future, fetch::field(*($head))) }
       }
     }
@@ -108,7 +108,7 @@ impl<
 > TradeEncoder<'c, S, L, I, false, M, T, R, N, P>
 {
   /// Writes fills from any source with its selected member marker.
-  pub fn encode_fills<B: Allocator, V: Source<Brina, ListMarker<ObjectMarker<Fill<B>>>>>(
+  pub fn encode_fills<B: Allocator, V: Source<Sheer, ListMarker<ObjectMarker<Fill<B>>>>>(
     mut self,
     value: V,
   ) -> Result<TradeEncoder<'c, S, L, I, true, M, T, R, N, P>, EncodeError> {
@@ -123,7 +123,7 @@ impl<
   /// Queues a future for fills from any source with its selected member marker.
   pub fn fetch_fills<
     B: Allocator,
-    V: Source<Brina, ListMarker<ObjectMarker<Fill<B>>>>,
+    V: Source<Sheer, ListMarker<ObjectMarker<Fill<B>>>>,
     E,
     Fut: Future<Output = Result<V, E>>,
   >(
@@ -149,7 +149,7 @@ impl<
 > TradeEncoder<'c, S, L, I, F, M, T, R, false, P>
 {
   /// Writes the next trade, or omits it when `value` is `None`.
-  pub fn encode_next<V: Source<Brina, ValueOf<Option<Box<Trade>>>, Null = Never>>(
+  pub fn encode_next<V: Source<Sheer, ValueOf<Option<Box<Trade>>>, Null = Never>>(
     mut self,
     value: Option<V>,
   ) -> Result<TradeEncoder<'c, S, L, I, F, M, T, R, true, P>, EncodeError> {
@@ -163,7 +163,7 @@ impl<
   }
   /// Queues a future for the next trade, including an optional absence.
   pub fn fetch_next<
-    V: Source<Brina, ValueOf<Option<Box<Trade>>>, Null = Never>,
+    V: Source<Sheer, ValueOf<Option<Box<Trade>>>, Null = Never>,
     E,
     Fut: Future<Output = Result<Option<V>, E>>,
   >(

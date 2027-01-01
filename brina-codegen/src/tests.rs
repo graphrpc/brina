@@ -265,12 +265,12 @@ include!("../tests/golden/dual_user.rs");
 #[test]
 fn dual_flavor_user_codec_and_names() {
   use brina_proto::{
-    brina::{self, Context},
     codec::{Decode, Encode},
     context::{Common, DecodeCx, SizeCx, WriteCx},
     flavor::Flavor,
     marker::ObjectMarker,
     selector::Want,
+    sheer::{self, Context},
   };
   let plan = plan();
   assert_eq!(plan.flavors().len(), 2);
@@ -280,19 +280,19 @@ fn dual_flavor_user_codec_and_names() {
     nick: Some("bee".into()),
     admin: true,
   };
-  let brina = brina::to_vec(&user, &Context::default()).unwrap();
-  assert_eq!(brina, b"\x08\xac\x02\x12\x03Ada\x1a\x03bee\x20\x01");
+  let sheer = sheer::to_vec(&user, &Context::default()).unwrap();
+  assert_eq!(sheer, b"\x08\xac\x02\x12\x03Ada\x1a\x03bee\x20\x01");
   assert_eq!(
-    brina::decode::<User>(&brina, &Context::default()).unwrap(),
+    sheer::decode::<User>(&sheer, &Context::default()).unwrap(),
     user
   );
-  let loan: UserRef<'_> = brina::decode(&brina, &Context::default()).unwrap();
+  let loan: UserRef<'_> = sheer::decode(&sheer, &Context::default()).unwrap();
   assert_eq!(
     (loan.id(), loan.name(), loan.nick(), loan.admin()),
     (300, "Ada", Some("bee"), true)
   );
   let all = UserSelector::ALL;
-  let partial: PartialUser = brina::partial_decode(&brina, &all, &Context::default()).unwrap();
+  let partial: PartialUser = sheer::partial_decode(&sheer, &all, &Context::default()).unwrap();
   assert_eq!(
     (
       partial.id,
@@ -303,7 +303,7 @@ fn dual_flavor_user_codec_and_names() {
     (Some(300), Some("Ada"), Some("bee"), Some(true))
   );
   let partial_loan: PartialUserRef<'_> =
-    brina::partial_decode(&brina, &all, &Context::default()).unwrap();
+    sheer::partial_decode(&sheer, &all, &Context::default()).unwrap();
   assert_eq!(
     (
       partial_loan.id(),
@@ -455,8 +455,8 @@ mod direct_declarations {
 fn direct_declarations_compile_and_round_trip() {
   use crate::{EnumBuilder, EnumRepr, FieldDraft, Shapes};
   use brina_proto::{
-    brina::{Context, decode, to_vec},
     enumeration::Enum,
+    sheer::{Context, decode, to_vec},
   };
 
   let color = EnumBuilder::new("Color", syn::parse_quote!(pub), EnumRepr::U8)
@@ -567,7 +567,7 @@ fn direct_declarations_compile_and_round_trip() {
       #parent_impls
 
       /// Encodes a sample `Parent` through its field-by-field encoder and skips the decoded child.
-      pub fn round_trip_private_child(cx: &::brina_proto::brina::Context) -> ::core::primitive::bool {
+      pub fn round_trip_private_child(cx: &::brina_proto::sheer::Context) -> ::core::primitive::bool {
         let bytes = Parent::encoder(::std::vec::Vec::new(), cx)
           .encode_child(Child { id: 5 })
           .unwrap()

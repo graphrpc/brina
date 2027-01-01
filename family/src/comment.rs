@@ -6,8 +6,14 @@
 //! ```
 
 use brina_proto::{
-  brina::{
-    Brina, DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, SingleOf, ValueOf, Whole,
+  context::DecodeCx,
+  error::{CompleteError, DecodeError, KeepError},
+  limits::Budget,
+  narrow::{complete_field, keep_field},
+  numbers::Numbers,
+  shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
+  sheer::{
+    DecodeBody, Key, Meta, PartialDecodeBody, Pass, Reader, Sheer, SingleOf, ValueOf, Whole,
     WriteFields,
     field::{
       Filling, Form, Head, close_container, close_list_partial_ref, finish_container, finish_field,
@@ -16,12 +22,6 @@ use brina_proto::{
     },
     stream::StreamIds,
   },
-  context::DecodeCx,
-  error::{CompleteError, DecodeError, KeepError},
-  limits::Budget,
-  narrow::{complete_field, keep_field},
-  numbers::Numbers,
-  shape::{Complete, IntoOwnedShape, Keep, Message, Never, OwnedShape, Selectable, ascending},
 };
 use packvec::Utf8Bytes;
 
@@ -345,7 +345,7 @@ impl Comment {
   fn __read(
     old: Option<Self>,
     r: &mut Reader<'_>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut id = None;
@@ -409,14 +409,14 @@ impl Comment {
 }
 
 impl<'de> DecodeBody<'de> for Comment {
-  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     Self::__read(None, r, cx)
   }
 
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::__read(Some(self), r, cx)
   }
@@ -426,7 +426,7 @@ impl<'de> PartialDecodeBody<'de, CommentSelector> for PartialComment {
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &CommentSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::default().partial_merge_body(r, sel, cx)
   }
@@ -435,12 +435,12 @@ impl<'de> PartialDecodeBody<'de, CommentSelector> for PartialComment {
     mut self,
     r: &mut Reader<'de>,
     sel: &CommentSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut marks = Filling::from_option(self.marks.take());
     let mut replies = Filling::from_option(self.replies.take());
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -472,7 +472,7 @@ impl<'de> PartialDecodeBody<'de, CommentSelector> for PartialComment {
 }
 
 impl<'a> DecodeBody<'a> for CommentRef<'a> {
-  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut id = None;
     let mut text = None;
@@ -511,7 +511,7 @@ impl<'a> PartialDecodeBody<'a, CommentSelector> for PartialCommentRef<'a> {
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &CommentSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut part = Self {
@@ -524,7 +524,7 @@ impl<'a> PartialDecodeBody<'a, CommentSelector> for PartialCommentRef<'a> {
     };
     let mut marks = Filling::Empty;
     let mut replies = Filling::Empty;
-    brina_proto::brina::field::read_selected_fields::<1, _, _>(
+    brina_proto::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       |key| field_of(key),
@@ -553,13 +553,13 @@ impl<'a> PartialDecodeBody<'a, CommentSelector> for PartialCommentRef<'a> {
   }
 }
 
-brina_proto::brina_codec! {
+brina_proto::sheer_codec! {
   message [] Comment;
   shapes [] 'a Comment = PartialComment, CommentRef<'a>, PartialCommentRef<'a>;
 }
 
-impl IntoOwnedShape<Brina, Comment> for CommentRef<'_> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<Comment, DecodeError> {
+impl IntoOwnedShape<Sheer, Comment> for CommentRef<'_> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<Comment, DecodeError> {
     Ok(Comment {
       id: IntoOwnedShape::to_owned_shape(&self.id, cx)?,
       text: IntoOwnedShape::to_owned_shape(&self.text, cx)?,
@@ -570,8 +570,8 @@ impl IntoOwnedShape<Brina, Comment> for CommentRef<'_> {
   }
 }
 
-impl IntoOwnedShape<Brina, PartialComment> for PartialCommentRef<'_> {
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<PartialComment, DecodeError> {
+impl IntoOwnedShape<Sheer, PartialComment> for PartialCommentRef<'_> {
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<PartialComment, DecodeError> {
     Ok(PartialComment {
       id: IntoOwnedShape::to_owned_shape(&self.id, cx)?,
       text: IntoOwnedShape::to_owned_shape(&self.text, cx)?,

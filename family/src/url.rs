@@ -2,13 +2,13 @@
 //! caller's allocator.
 
 use brina_proto::{
-  brina::{Brina, Out, Reader, WireType},
   codec::{Decode, Encode, PartialDecode, PartialEncode},
   context::{DecodeCx, SizeCx, WriteCx},
   error::{CompleteError, DecodeError, EncodeError, KeepError},
   limits::Budget,
   marker::StringMarker,
   shape::{Complete, Encodable, IntoOwnedShape, Keep, Never, OwnedShape, Selectable, Shape},
+  sheer::{Out, Reader, Sheer, WireType},
 };
 
 /// A URL backed by a [`String`], read under [`Global`](brina_proto::alloc::Global) alone.
@@ -81,28 +81,28 @@ impl Complete for Url {
   }
 }
 
-impl Encodable<Brina> for Url {
+impl Encodable<Sheer> for Url {
   type Value = StringMarker;
   type Single = StringMarker;
   type Element = StringMarker;
   const STREAM_ELEMENT: Option<WireType> = None;
 }
 
-impl Encode<Brina, StringMarker> for Url {
+impl Encode<Sheer, StringMarker> for Url {
   #[inline]
-  fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
-    <str as Encode<Brina, StringMarker>>::encoded_len(&self.0, cx)
+  fn encoded_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
+    <str as Encode<Sheer, StringMarker>>::encoded_len(&self.0, cx)
   }
 
   #[inline]
-  fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
-    <str as Encode<Brina, StringMarker>>::encode(&self.0, out, cx)
+  fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
+    <str as Encode<Sheer, StringMarker>>::encode(&self.0, out, cx)
   }
 }
 
-impl PartialEncode<Brina, StringMarker> for Url {
+impl PartialEncode<Sheer, StringMarker> for Url {
   #[inline]
-  fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Brina>) -> usize {
+  fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Sheer>) -> usize {
     self.encoded_len(cx)
   }
 
@@ -111,27 +111,27 @@ impl PartialEncode<Brina, StringMarker> for Url {
     &self,
     _: &(),
     out: &mut Out<'_>,
-    cx: &mut WriteCx<'_, Brina>,
+    cx: &mut WriteCx<'_, Sheer>,
   ) -> Result<(), EncodeError> {
     self.encode(out, cx)
   }
 }
 
-impl<'de> Decode<'de, Brina, StringMarker> for Url {
+impl<'de> Decode<'de, Sheer, StringMarker> for Url {
   #[inline]
-  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
-    <String as Decode<'de, Brina, StringMarker>>::decode(r, cx).map(Self)
+  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
+    <String as Decode<'de, Sheer, StringMarker>>::decode(r, cx).map(Self)
   }
 }
 
-impl<'de> PartialDecode<'de, Brina, StringMarker> for Url {
+impl<'de> PartialDecode<'de, Sheer, StringMarker> for Url {
   #[inline]
   fn partial_decode(
     r: &mut Reader<'de>,
     _: &(),
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
-    <Self as Decode<'de, Brina, StringMarker>>::decode(r, cx)
+    <Self as Decode<'de, Sheer, StringMarker>>::decode(r, cx)
   }
 
   #[inline]
@@ -139,20 +139,20 @@ impl<'de> PartialDecode<'de, Brina, StringMarker> for Url {
     self,
     r: &mut Reader<'de>,
     _: &(),
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
-    <Self as Decode<'de, Brina, StringMarker>>::merge(self, r, cx)
+    <Self as Decode<'de, Sheer, StringMarker>>::merge(self, r, cx)
   }
 }
 
-impl IntoOwnedShape<Brina, Url> for &str {
+impl IntoOwnedShape<Sheer, Url> for &str {
   #[inline]
-  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<Url, DecodeError> {
-    <&str as IntoOwnedShape<Brina, String>>::to_owned_shape(self, cx).map(Url)
+  fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<Url, DecodeError> {
+    <&str as IntoOwnedShape<Sheer, String>>::to_owned_shape(self, cx).map(Url)
   }
 }
 
-impl Shape<Brina> for Url {
+impl Shape<Sheer> for Url {
   type Ref<'a>
     = &'a str
   where
@@ -185,58 +185,58 @@ impl Shape<Brina> for Url {
   #[inline]
   fn decode_ref<'a>(
     r: &mut Reader<'a>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<&'a str, DecodeError>
   where
     Self: 'a,
   {
-    <String as Shape<Brina>>::decode_ref(r, cx)
+    <String as Shape<Sheer>>::decode_ref(r, cx)
   }
 
   #[inline]
   fn decode_ref_element<'a>(
     r: &mut Reader<'a>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<&'a str, DecodeError>
   where
     Self: 'a,
   {
-    <String as Shape<Brina>>::decode_ref_element(r, cx)
+    <String as Shape<Sheer>>::decode_ref_element(r, cx)
   }
 
   #[inline]
   fn decode_partial_ref<'a>(
     r: &mut Reader<'a>,
     sel: &(),
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<&'a str, DecodeError>
   where
     Self: 'a,
   {
-    <String as Shape<Brina>>::decode_partial_ref(r, sel, cx)
+    <String as Shape<Sheer>>::decode_partial_ref(r, sel, cx)
   }
 
   #[inline]
   fn decode_partial_ref_single<'a>(
     r: &mut Reader<'a>,
     sel: &(),
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<&'a str, DecodeError>
   where
     Self: 'a,
   {
-    <String as Shape<Brina>>::decode_partial_ref_single(r, sel, cx)
+    <String as Shape<Sheer>>::decode_partial_ref_single(r, sel, cx)
   }
 
   #[inline]
   fn decode_partial_ref_element<'a>(
     r: &mut Reader<'a>,
     sel: &(),
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<&'a str, DecodeError>
   where
     Self: 'a,
   {
-    <String as Shape<Brina>>::decode_partial_ref_element(r, sel, cx)
+    <String as Shape<Sheer>>::decode_partial_ref_element(r, sel, cx)
   }
 }

@@ -1,6 +1,6 @@
 #![deny(unsafe_code)]
 use brina_family::user::User;
-use brina_proto::{brina::Context, error::EncodeError};
+use brina_proto::{error::EncodeError, sheer::Context};
 use std::{
   future::{Future, ready},
   pin::{Pin, pin},
@@ -269,8 +269,8 @@ struct Observed<'a> {
 }
 impl
   brina_proto::codec::Encode<
-    brina_proto::brina::Brina,
-    brina_proto::brina::SingleOf<packvec::Utf8Bytes>,
+    brina_proto::sheer::Sheer,
+    brina_proto::sheer::SingleOf<packvec::Utf8Bytes>,
   > for Observed<'_>
 {
   fn present(&self) -> bool {
@@ -279,23 +279,23 @@ impl
   }
   fn encoded_len(
     &self,
-    cx: &mut brina_proto::context::SizeCx<'_, brina_proto::brina::Brina>,
+    cx: &mut brina_proto::context::SizeCx<'_, brina_proto::sheer::Sheer>,
   ) -> usize {
     self.calls.fetch_add(1, SeqCst);
     <str as brina_proto::codec::Encode<
-      brina_proto::brina::Brina,
-      brina_proto::brina::SingleOf<packvec::Utf8Bytes>,
+      brina_proto::sheer::Sheer,
+      brina_proto::sheer::SingleOf<packvec::Utf8Bytes>,
     >>::encoded_len(self.text, cx)
   }
   fn encode(
     &self,
-    out: &mut brina_proto::brina::Out<'_>,
-    cx: &mut brina_proto::context::WriteCx<'_, brina_proto::brina::Brina>,
+    out: &mut brina_proto::sheer::Out<'_>,
+    cx: &mut brina_proto::context::WriteCx<'_, brina_proto::sheer::Sheer>,
   ) -> Result<(), EncodeError> {
     self.calls.fetch_add(1, SeqCst);
     <str as brina_proto::codec::Encode<
-      brina_proto::brina::Brina,
-      brina_proto::brina::SingleOf<packvec::Utf8Bytes>,
+      brina_proto::sheer::Sheer,
+      brina_proto::sheer::SingleOf<packvec::Utf8Bytes>,
     >>::encode(self.text, out, cx)
   }
 }
@@ -339,7 +339,7 @@ fn no_group_write_until_every_load_is_ready() {
 fn generic_map_and_stream_inference() -> Result<(), EncodeError> {
   use brina_family::sheet::Sheet;
   use brina_proto::{
-    brina,
+    sheer,
     source::{distinct, each, entries},
   };
   use packvec::Utf8Bytes;
@@ -358,7 +358,7 @@ fn generic_map_and_stream_inference() -> Result<(), EncodeError> {
     first: map,
     feed: vec![],
   };
-  let expected = brina::to_vec(&expected, &context).unwrap();
+  let expected = sheer::to_vec(&expected, &context).unwrap();
   let mut memory = [0_u8; 256];
   let encoder = Sheet::<Map>::encoder(&mut memory[..], &context)
     .fetch_items(ready(Ok::<_, EncodeError>(each([] as [Map; 0]))))
@@ -368,7 +368,7 @@ fn generic_map_and_stream_inference() -> Result<(), EncodeError> {
   assert_eq!(run(encoder.join::<EncodeError>())?.finish()?, expected);
   type Set = BTreeSet<u32>;
   let set = Set::from([1_u32, 2]);
-  let expected = brina::to_vec(
+  let expected = sheer::to_vec(
     &Sheet::<Set> {
       items: vec![],
       maybe: set.clone(),
@@ -385,7 +385,7 @@ fn generic_map_and_stream_inference() -> Result<(), EncodeError> {
     .fetch_first(ready(Ok::<_, EncodeError>(distinct([1_u32, 2]))))
     .fetch_feed(ready(Ok::<_, EncodeError>(each([] as [Set; 0]))));
   assert_eq!(run(encoder.join::<EncodeError>())?.finish()?, expected);
-  let expected = brina::to_vec(
+  let expected = sheer::to_vec(
     &Sheet::<u32> {
       items: vec![1],
       maybe: 2,
@@ -417,7 +417,7 @@ fn borrowed_non_global_fill_inference() -> Result<(), EncodeError> {
     trade::{Trade, TradeRef},
   };
   use brina_proto::{
-    brina,
+    sheer,
     source::{each, joined},
   };
   use packvec::{Bytes, Utf8Bytes};
@@ -440,8 +440,8 @@ fn borrowed_non_global_fill_inference() -> Result<(), EncodeError> {
     raw: Bytes::new_in(System),
     next: None,
   };
-  let expected = brina::to_vec(&value, &context).unwrap();
-  let loan: TradeRef<'_, System> = brina::decode_in(&expected, &context, System).unwrap();
+  let expected = sheer::to_vec(&value, &context).unwrap();
+  let loan: TradeRef<'_, System> = sheer::decode_in(&expected, &context, System).unwrap();
   let mut memory = [0_u8; 256];
   let encoder = Trade::encoder(&mut memory[..], &context)
     .fetch_id(ready(Ok::<_, EncodeError>(loan.id())))
@@ -459,7 +459,7 @@ fn borrowed_non_global_fill_inference() -> Result<(), EncodeError> {
     raw: Bytes::copy_from_slice(b"abc"),
     next: None,
   };
-  let expected = brina::to_vec(&plain, &context).unwrap();
+  let expected = sheer::to_vec(&plain, &context).unwrap();
   let mut memory = [0_u8; 256];
   let encoder = Trade::encoder(&mut memory[..], &context)
     .fetch_id(ready(Ok::<_, EncodeError>(8_u32)))
@@ -478,20 +478,20 @@ fn borrowed_non_global_fill_inference() -> Result<(), EncodeError> {
 struct ImmediateFailure;
 impl
   brina_proto::codec::Encode<
-    brina_proto::brina::Brina,
-    brina_proto::brina::SingleOf<packvec::Utf8Bytes>,
+    brina_proto::sheer::Sheer,
+    brina_proto::sheer::SingleOf<packvec::Utf8Bytes>,
   > for ImmediateFailure
 {
   fn encoded_len(
     &self,
-    _: &mut brina_proto::context::SizeCx<'_, brina_proto::brina::Brina>,
+    _: &mut brina_proto::context::SizeCx<'_, brina_proto::sheer::Sheer>,
   ) -> usize {
     2
   }
   fn encode(
     &self,
-    _: &mut brina_proto::brina::Out<'_>,
-    _: &mut brina_proto::context::WriteCx<'_, brina_proto::brina::Brina>,
+    _: &mut brina_proto::sheer::Out<'_>,
+    _: &mut brina_proto::context::WriteCx<'_, brina_proto::sheer::Sheer>,
   ) -> Result<(), EncodeError> {
     Err(EncodeError::TooLong)
   }
@@ -602,7 +602,7 @@ impl Drop for EnteredGuard<'_> {
 }
 #[test]
 fn join_drops_entered_guard_before_return() {
-  use brina_proto::brina::fetch;
+  use brina_proto::sheer::fetch;
   let guard_drops = AtomicUsize::new(0);
   let (pa, pb, da, db) = (
     AtomicUsize::new(0),
@@ -639,33 +639,33 @@ impl From<EncodeError> for MappedError {
 struct Earlier<'a>(&'a AtomicUsize);
 impl
   brina_proto::codec::Encode<
-    brina_proto::brina::Brina,
-    brina_proto::brina::SingleOf<packvec::Utf8Bytes>,
+    brina_proto::sheer::Sheer,
+    brina_proto::sheer::SingleOf<packvec::Utf8Bytes>,
   > for Earlier<'_>
 {
   fn encoded_len(
     &self,
-    cx: &mut brina_proto::context::SizeCx<'_, brina_proto::brina::Brina>,
+    cx: &mut brina_proto::context::SizeCx<'_, brina_proto::sheer::Sheer>,
   ) -> usize {
     <str as brina_proto::codec::Encode<
-      brina_proto::brina::Brina,
-      brina_proto::brina::SingleOf<packvec::Utf8Bytes>,
+      brina_proto::sheer::Sheer,
+      brina_proto::sheer::SingleOf<packvec::Utf8Bytes>,
     >>::encoded_len("Ada", cx)
   }
   fn encode(
     &self,
-    out: &mut brina_proto::brina::Out<'_>,
-    cx: &mut brina_proto::context::WriteCx<'_, brina_proto::brina::Brina>,
+    out: &mut brina_proto::sheer::Out<'_>,
+    cx: &mut brina_proto::context::WriteCx<'_, brina_proto::sheer::Sheer>,
   ) -> Result<(), EncodeError> {
     self.0.fetch_add(1, SeqCst);
     <str as brina_proto::codec::Encode<
-      brina_proto::brina::Brina,
-      brina_proto::brina::SingleOf<packvec::Utf8Bytes>,
+      brina_proto::sheer::Sheer,
+      brina_proto::sheer::SingleOf<packvec::Utf8Bytes>,
     >>::encode("Ada", out, cx)
   }
 }
 struct Later<'a>(&'a AtomicUsize);
-impl brina_proto::codec::Encode<brina_proto::brina::Brina, brina_proto::brina::SingleOf<bool>>
+impl brina_proto::codec::Encode<brina_proto::sheer::Sheer, brina_proto::sheer::SingleOf<bool>>
   for Later<'_>
 {
   fn present(&self) -> bool {
@@ -674,23 +674,23 @@ impl brina_proto::codec::Encode<brina_proto::brina::Brina, brina_proto::brina::S
   }
   fn encoded_len(
     &self,
-    cx: &mut brina_proto::context::SizeCx<'_, brina_proto::brina::Brina>,
+    cx: &mut brina_proto::context::SizeCx<'_, brina_proto::sheer::Sheer>,
   ) -> usize {
     self.0.fetch_add(1, SeqCst);
     <bool as brina_proto::codec::Encode<
-      brina_proto::brina::Brina,
-      brina_proto::brina::SingleOf<bool>,
+      brina_proto::sheer::Sheer,
+      brina_proto::sheer::SingleOf<bool>,
     >>::encoded_len(&true, cx)
   }
   fn encode(
     &self,
-    out: &mut brina_proto::brina::Out<'_>,
-    cx: &mut brina_proto::context::WriteCx<'_, brina_proto::brina::Brina>,
+    out: &mut brina_proto::sheer::Out<'_>,
+    cx: &mut brina_proto::context::WriteCx<'_, brina_proto::sheer::Sheer>,
   ) -> Result<(), EncodeError> {
     self.0.fetch_add(1, SeqCst);
     <bool as brina_proto::codec::Encode<
-      brina_proto::brina::Brina,
-      brina_proto::brina::SingleOf<bool>,
+      brina_proto::sheer::Sheer,
+      brina_proto::sheer::SingleOf<bool>,
     >>::encode(&true, out, cx)
   }
 }

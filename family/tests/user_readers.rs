@@ -1,6 +1,5 @@
 use brina_family::user::{PartialUserField, User, UserField, UserIndex, UserRef, UserSelector};
 use brina_proto::{
-  brina::{self, Brina, Context, Flags, Reader},
   codec::PartialDecode,
   context::{
     Common, DecodeCx,
@@ -8,6 +7,7 @@ use brina_proto::{
   },
   error::{DecodeError, DecodeErrorKind, EncodeError},
   marker::{BytesMarker, StringMarker},
+  sheer::{self, Context, Flags, Reader, Sheer},
 };
 use std::{
   future::Future,
@@ -252,7 +252,7 @@ fn user_loans_and_incomplete_body() {
   }
   assert!(!found_nick);
   assert_eq!(
-    brina::decode::<UserRef<'_>>(&no_nick, &cx).unwrap().nick(),
+    sheer::decode::<UserRef<'_>>(&no_nick, &cx).unwrap().nick(),
     None
   );
 
@@ -265,7 +265,7 @@ fn user_loans_and_incomplete_body() {
   assert_eq!(id, Some(5));
   assert!(fields.next().unwrap().is_none());
   assert_eq!(
-    brina::decode::<User>(&body, &cx).err().unwrap().kind(),
+    sheer::decode::<User>(&body, &cx).err().unwrap().kind(),
     DecodeErrorKind::MissingField("User.name")
   );
 }
@@ -279,28 +279,28 @@ fn borrowed_partial_leaf_preserves_frames_and_allocator() {
   let (text_value, text_end, bytes_value, bytes_end, invalid, truncated) =
     heap::without_heap(|| {
       let mut reader = Reader::new(&text);
-      let value = <&str as PartialDecode<'_, Brina, StringMarker, _>>::partial_decode(
+      let value = <&str as PartialDecode<'_, Sheer, StringMarker, _>>::partial_decode(
         &mut reader,
         &(),
         &mut DecodeCx::new_in(&cx, &arena),
       );
       let text_end = reader.is_empty();
       let mut reader = Reader::new(&bytes);
-      let bytes_value = <&[u8] as PartialDecode<'_, Brina, BytesMarker, _>>::partial_decode(
+      let bytes_value = <&[u8] as PartialDecode<'_, Sheer, BytesMarker, _>>::partial_decode(
         &mut reader,
         &(),
         &mut DecodeCx::new_in(&cx, &arena),
       );
       let bytes_end = reader.is_empty();
       let invalid = [1, 0xff];
-      let error = <&str as PartialDecode<'_, Brina, StringMarker, _>>::partial_decode(
+      let error = <&str as PartialDecode<'_, Sheer, StringMarker, _>>::partial_decode(
         &mut Reader::new(&invalid),
         &(),
         &mut DecodeCx::new_in(&cx, &arena),
       )
       .err();
       let truncated = [2, b'a'];
-      let truncated = <&[u8] as PartialDecode<'_, Brina, BytesMarker, _>>::partial_decode(
+      let truncated = <&[u8] as PartialDecode<'_, Sheer, BytesMarker, _>>::partial_decode(
         &mut Reader::new(&truncated),
         &(),
         &mut DecodeCx::new_in(&cx, &arena),
@@ -419,7 +419,7 @@ async fn checked_then_load<'a>(
 ) -> Result<(Vec<u8>, usize), BorrowedError<'a>> {
   let cx = Context::default();
   let (id, name, admin) = if structured {
-    let user = brina::decode::<UserRef<'_>>(input, &cx)?;
+    let user = sheer::decode::<UserRef<'_>>(input, &cx)?;
     (user.id(), user.name(), user.admin())
   } else {
     let mut fields = User::decoder(input, &cx);

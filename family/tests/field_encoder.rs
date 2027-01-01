@@ -18,12 +18,12 @@ use brina_family::{
   user::User,
 };
 use brina_proto::{
-  brina::{self, Brina, Context, Out, Pass, SingleOf, Whole, WriteFields, field::Head},
   codec::{Encode, PartialEncode},
   context::{SizeCx, WriteCx},
   error::EncodeError,
   marker::StringMarker,
   selector::Want,
+  sheer::{self, Context, Out, Pass, Sheer, SingleOf, Whole, WriteFields, field::Head},
   source::{each, joined},
 };
 use packvec::{Bytes, Utf8Bytes};
@@ -68,7 +68,7 @@ fn user_subsets() -> Result<(), EncodeError> {
       nick: nick.map(Into::into),
       admin: true,
     };
-    let expected = brina::to_vec(&value, &context).unwrap();
+    let expected = sheer::to_vec(&value, &context).unwrap();
     let mut memory = [0_u8; 128];
     let id: &u32 = &value.id;
     let handle = value.name.clone();
@@ -87,7 +87,7 @@ fn trade_subsets() -> Result<(), EncodeError> {
   let context = Context::default();
   for next in [false, true] {
     let value = trade(next);
-    let expected = brina::to_vec(&value, &context).unwrap();
+    let expected = sheer::to_vec(&value, &context).unwrap();
     let mut memory = [0_u8; 512];
     let actual = Trade::encoder(&mut memory[..], &context)
       .encode_id(value.id)?
@@ -106,7 +106,7 @@ struct TextBody<T>(T);
 impl<T> Whole for TextBody<T> {
   type Selector = ();
 }
-impl<T: PartialEncode<Brina, StringMarker>> WriteFields<()> for TextBody<T> {
+impl<T: PartialEncode<Sheer, StringMarker>> WriteFields<()> for TextBody<T> {
   fn write_fields<P: Pass>(&self, _: &(), pass: &mut P) -> Result<(), P::Stop> {
     const HEAD: Head = Head::field::<StringMarker>(1);
     pass.field::<StringMarker, _>(&HEAD, Some(&self.0), Want::All)
@@ -121,7 +121,7 @@ fn alternate_sources() -> Result<(), EncodeError> {
     nick: Some("bee".into()),
     admin: true,
   };
-  let expected = brina::to_vec(&value, &context).unwrap();
+  let expected = sheer::to_vec(&value, &context).unwrap();
   let mut memory = [0_u8; 128];
   let actual = User::encoder(&mut memory[..], &context)
     .encode_id(300)?
@@ -143,18 +143,18 @@ fn alternate_sources() -> Result<(), EncodeError> {
     "joined helper needs no memory"
   );
   let body = TextBody(joined(["A", "a"], "d"));
-  assert_eq!(brina::to_vec(&body, &context).unwrap(), b"\x0a\x03Ada");
+  assert_eq!(sheer::to_vec(&body, &context).unwrap(), b"\x0a\x03Ada");
   for (pieces, separator, expected) in [
     (&[][..], ":", ""),
     (&["a"][..], ":", "a"),
     (&["a", "b"][..], ":", "a:b"),
   ] {
     let body = TextBody(joined(pieces.iter().copied(), separator));
-    let bytes = brina::to_vec(&body, &context).unwrap();
+    let bytes = sheer::to_vec(&body, &context).unwrap();
     assert_eq!(&bytes[2..], expected.as_bytes());
   }
   let value = trade(false);
-  let expected = brina::to_vec(&value, &context).unwrap();
+  let expected = sheer::to_vec(&value, &context).unwrap();
   let mut memory = [0_u8; 512];
   let marks: Vec<u32> = [[1_u32], [300], [7]].into_iter().flatten().collect();
   let actual = Trade::encoder(&mut memory[..], &context)
@@ -191,7 +191,7 @@ fn non_global_fills() -> Result<(), EncodeError> {
     raw: Bytes::new_in(System),
     next: None,
   };
-  let expected = brina::to_vec(&value, &context).unwrap();
+  let expected = sheer::to_vec(&value, &context).unwrap();
   let mut first = [0_u8; 128];
   let bytes = Trade::encoder(&mut first[..], &context)
     .encode_id(value.id)?
@@ -202,7 +202,7 @@ fn non_global_fills() -> Result<(), EncodeError> {
     .encode_next(None::<&Trade>)?
     .finish()?;
   assert_eq!(bytes, expected, "allocator-specific owned fills");
-  let loan: TradeRef<'_, System> = brina::decode_in(&expected, &context, System).unwrap();
+  let loan: TradeRef<'_, System> = sheer::decode_in(&expected, &context, System).unwrap();
   let mut second = [0_u8; 128];
   let bytes = Trade::encoder(&mut second[..], &context)
     .encode_id(loan.id())?
@@ -244,14 +244,14 @@ struct Liar {
   bytes: &'static [u8],
   present: bool,
 }
-impl Encode<Brina, SingleOf<Utf8Bytes>> for Liar {
+impl Encode<Sheer, SingleOf<Utf8Bytes>> for Liar {
   fn present(&self) -> bool {
     self.present
   }
-  fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+  fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
     self.measured
   }
-  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     out.put(self.bytes)
   }
 }
@@ -262,14 +262,14 @@ struct Changes {
   measured: Cell<usize>,
   written: Cell<usize>,
 }
-impl Encode<Brina, SingleOf<Utf8Bytes>> for Changes {
-  fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+impl Encode<Sheer, SingleOf<Utf8Bytes>> for Changes {
+  fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
     self.measured.set(self.measured.get() + 1);
     let before = self.current.get();
     self.current.set(self.after);
     1 + before.len()
   }
-  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     self.written.set(self.written.get() + 1);
     let now = self.current.get();
     out.varint32(now.len() as u32)?;
@@ -278,12 +278,12 @@ impl Encode<Brina, SingleOf<Utf8Bytes>> for Changes {
 }
 
 struct UnusedLength;
-impl Encode<Brina, SingleOf<Utf8Bytes>> for UnusedLength {
-  fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+impl Encode<Sheer, SingleOf<Utf8Bytes>> for UnusedLength {
+  fn encoded_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
     cx.measure(|_| 1);
     2
   }
-  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     out.put(b"\x01x")
   }
 }
@@ -395,11 +395,11 @@ fn size_and_room_errors() {
 }
 
 struct Bad;
-impl Encode<Brina, SingleOf<Utf8Bytes>> for Bad {
-  fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+impl Encode<Sheer, SingleOf<Utf8Bytes>> for Bad {
+  fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
     2
   }
-  fn encode(&self, _: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode(&self, _: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     Err(EncodeError::TooLong)
   }
 }
@@ -505,11 +505,11 @@ fn short_circuit_and_cancellation() -> Result<(), EncodeError> {
 }
 
 struct Replace;
-impl Encode<Brina, SingleOf<Utf8Bytes>> for Replace {
-  fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+impl Encode<Sheer, SingleOf<Utf8Bytes>> for Replace {
+  fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
     2
   }
-  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     out.put(&[0; 16])?;
     let displaced = core::mem::replace(out, Out::new(&mut []));
     let initialized = displaced.finish();
@@ -541,7 +541,7 @@ fn allocator_cache_fallback() -> Result<(), EncodeError> {
   let arena = heap::Arena::granting(0);
   let mut many = trade(false);
   many.fills = vec![fill(); 20];
-  let expected = brina::to_vec(&many, &context).unwrap();
+  let expected = sheer::to_vec(&many, &context).unwrap();
   let mut memory = [0_u8; 2048];
   let bytes = heap::without_heap(|| {
     Trade::encoder_in(&mut memory[..], &context, &arena)

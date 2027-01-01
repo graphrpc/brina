@@ -1,4 +1,4 @@
-//! The same values in both flavors: brina, and a text flavor that this crate adds.
+//! The same values in both flavors: sheer, and a text flavor that this crate adds.
 #![cfg(any(feature = "std", feature = "alloc"))]
 
 mod flavor;
@@ -17,7 +17,6 @@ use std::{
 };
 
 use brina_proto::{
-  brina::{Brina, Context, Out},
   codec::{Decode, Encode},
   context::{Common, DecodeCx, SizeCx, WriteCx},
   error::{DecodeErrorKind, Rejected},
@@ -25,6 +24,7 @@ use brina_proto::{
   limits::Limits,
   marker::{StringMarker, Wire},
   shape::{Encodable, IntoOwnedShape, Shape},
+  sheer::{Context, Out, Sheer},
 };
 use flavor::Json;
 
@@ -36,7 +36,7 @@ trait Writes: Flavor {
   fn write<M: Wire<Self>, T: Encode<Self, M> + ?Sized>(value: &T) -> Vec<u8>;
 }
 
-impl Writes for Brina {
+impl Writes for Sheer {
   fn write<M: Wire<Self>, T: Encode<Self, M> + ?Sized>(value: &T) -> Vec<u8> {
     let context = Context::default();
     let mut sizes = SizeCx::new(&context);
@@ -95,35 +95,35 @@ fn a_second_flavor() {
   let numbers = vec![Some(1_u32), None, Some(300)];
   assert_eq!(round_trip::<Json, _>(numbers.clone()), b"[1,null,300]");
   assert_eq!(
-    round_trip::<Brina, _>(numbers),
+    round_trip::<Sheer, _>(numbers),
     [0x0e, 0x07, 0x05, 1, 0, 0, 0, 0, 0, 0, 0, 0x2c, 0x01, 0, 0]
   );
 
   let texts = vec![Some(String::from("a")), None];
   assert_eq!(round_trip::<Json, _>(texts.clone()), br#"["a",null]"#);
   assert_eq!(
-    round_trip::<Brina, _>(texts),
+    round_trip::<Sheer, _>(texts),
     [0x05, 0x05, 0x01, 1, b'a', 0]
   );
 
   let lists = vec![vec![7_u64], vec![]];
   assert_eq!(round_trip::<Json, _>(lists.clone()), b"[[7],[]]");
-  round_trip::<Brina, _>(lists);
+  round_trip::<Sheer, _>(lists);
 
   let boxed = Box::new(vec![Box::new(Some(7_u32)), Box::new(None)]);
   assert_eq!(round_trip::<Json, _>(boxed.clone()), b"[7,null]");
-  round_trip::<Brina, _>(boxed);
+  round_trip::<Sheer, _>(boxed);
 
   let map = BTreeMap::from([(String::from("a"), Some(1_u32)), (String::from("b"), None)]);
   assert_eq!(round_trip::<Json, _>(map.clone()), br#"{"a":1,"b":null}"#);
   assert_eq!(
-    round_trip::<Brina, _>(map),
+    round_trip::<Sheer, _>(map),
     [0x0e, 0x05, 1, b'a', 1, b'b', 0x01, 1, 0, 0, 0, 0, 0, 0, 0]
   );
 
   let sets = BTreeMap::from([(1_u32, BTreeSet::from([2_u64, 3])), (4, BTreeSet::new())]);
   assert_eq!(round_trip::<Json, _>(sets.clone()), b"{1:[2,3],4:[]}");
-  round_trip::<Brina, _>(sets);
+  round_trip::<Sheer, _>(sets);
 }
 
 /// A key that comes twice is refused here too, and a flavor that knows no count pays for a node of
@@ -160,11 +160,11 @@ fn a_map_of_a_second_flavor() {
 fn what_borrows_in_a_container() {
   fn both<A, B>(borrowed: &A, owned: &B)
   where
-    A: Encodable<Json> + Encodable<Brina>,
-    B: Encodable<Json> + Encodable<Brina>,
+    A: Encodable<Json> + Encodable<Sheer>,
+    B: Encodable<Json> + Encodable<Sheer>,
   {
     assert_eq!(bytes::<Json, A>(borrowed), bytes::<Json, B>(owned));
-    assert_eq!(bytes::<Brina, A>(borrowed), bytes::<Brina, B>(owned));
+    assert_eq!(bytes::<Sheer, A>(borrowed), bytes::<Sheer, B>(owned));
   }
   let numbers = BTreeSet::from([1_u32, 300]);
   both::<BTreeSet<&u32>, _>(&numbers.iter().collect(), &numbers);
@@ -198,7 +198,7 @@ fn what_borrows_in_a_container() {
     }};
   }
   lent!(Json);
-  lent!(Brina);
+  lent!(Sheer);
 }
 
 /// What points to a value is written as the value is, by either flavor.
@@ -235,7 +235,7 @@ macro_rules! points {
 fn whatever_points_to_a_value() {
   points!(Json, br#""a""#, br#"["a","bc"]"#, b"300");
   points!(
-    Brina,
+    Sheer,
     &[1, b'a'],
     &[0x06, 0x02, 1, b'a', 2, b'b', b'c'],
     &[0xac, 0x02]

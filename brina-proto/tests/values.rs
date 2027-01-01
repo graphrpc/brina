@@ -12,12 +12,6 @@ use std::{
 };
 
 use brina_proto::{
-  brina::{
-    Brina, Context, Out, Reader,
-    encoding::{Fixed8, Fixed16, Fixed32, Fixed64, Fixed128, Fixed256, Varint},
-    read_entry,
-    stream::{self, StreamIds},
-  },
   codec::{Decode, Encode, Whole},
   context::{DecodeCx, SizeCx, WriteCx},
   enum_leaf,
@@ -28,6 +22,12 @@ use brina_proto::{
     StringMarker, Wire,
   },
   numbers::Numbers,
+  sheer::{
+    Context, Out, Reader, Sheer,
+    encoding::{Fixed8, Fixed16, Fixed32, Fixed64, Fixed128, Fixed256, Varint},
+    read_entry,
+    stream::{self, StreamIds},
+  },
 };
 use packvec::{Bytes, Utf8Bytes};
 
@@ -81,7 +81,7 @@ macro_rules! closed_enum {
         }
       }
     }
-    enum_leaf!($name: Brina);
+    enum_leaf!($name: Sheer);
   };
 }
 closed_enum!(Color: u32, [Red = 0, Green = 1, Blue = 2, Black = 3, Far = 300]);
@@ -117,7 +117,7 @@ macro_rules! open_enum {
         })
       }
     }
-    enum_leaf!($name: Brina);
+    enum_leaf!($name: Sheer);
   };
 }
 open_enum!(Code: u32);
@@ -125,7 +125,7 @@ open_enum!(Shade: i8);
 open_enum!(Tone: u8);
 
 /// The bytes of a value, by both passes.
-fn written<M: Wire<Brina>, T: Encode<Brina, M> + ?Sized>(value: &T) -> Vec<u8> {
+fn written<M: Wire<Sheer>, T: Encode<Sheer, M> + ?Sized>(value: &T) -> Vec<u8> {
   let context = Context::default();
   let mut sizes = SizeCx::new(&context);
   let mut memory = vec![0; value.encoded_len(&mut sizes)];
@@ -139,11 +139,11 @@ fn written<M: Wire<Brina>, T: Encode<Brina, M> + ?Sized>(value: &T) -> Vec<u8> {
 /// give the bytes that were read.
 fn verdict<'a, M, T>(
   bytes: &'a [u8],
-  decode: impl FnOnce(&mut Reader<'a>, &mut DecodeCx<'_, Brina>) -> Result<T, DecodeError>,
+  decode: impl FnOnce(&mut Reader<'a>, &mut DecodeCx<'_, Sheer>) -> Result<T, DecodeError>,
 ) -> String
 where
-  M: Wire<Brina>,
-  T: Encode<Brina, M>,
+  M: Wire<Sheer>,
+  T: Encode<Sheer, M>,
 {
   let context = Context::default();
   let mut r = Reader::new(bytes);
@@ -160,8 +160,8 @@ where
 /// A value of the marker `M` whose borrowed form is its own type: owned, and borrowed.
 fn scalar<M, T>(bytes: &[u8]) -> [String; 2]
 where
-  M: for<'a> Leaf<Brina, Ref<'a> = T> + 'static,
-  T: Encode<Brina, M> + for<'de> Decode<'de, Brina, M>,
+  M: for<'a> Leaf<Sheer, Ref<'a> = T> + 'static,
+  T: Encode<Sheer, M> + for<'de> Decode<'de, Sheer, M>,
 {
   [
     verdict::<M, T>(bytes, T::decode),
@@ -172,13 +172,13 @@ where
 /// A list of elements `M`, owned, and borrowed as a `B`.
 fn list<'a, M, O, B>(bytes: &'a [u8]) -> [String; 2]
 where
-  M: Wire<Brina>,
-  O: Encode<Brina, M> + Decode<'a, Brina, M>,
-  B: Encode<Brina, ListMarker<M>> + Decode<'a, Brina, ListMarker<M>>,
+  M: Wire<Sheer>,
+  O: Encode<Sheer, M> + Decode<'a, Sheer, M>,
+  B: Encode<Sheer, ListMarker<M>> + Decode<'a, Sheer, ListMarker<M>>,
 {
   [
-    verdict::<ListMarker<M>, Vec<O>>(bytes, <Vec<O> as Decode<'a, Brina, ListMarker<M>>>::decode),
-    verdict::<ListMarker<M>, B>(bytes, <B as Decode<'a, Brina, ListMarker<M>>>::decode),
+    verdict::<ListMarker<M>, Vec<O>>(bytes, <Vec<O> as Decode<'a, Sheer, ListMarker<M>>>::decode),
+    verdict::<ListMarker<M>, B>(bytes, <B as Decode<'a, Sheer, ListMarker<M>>>::decode),
   ]
 }
 
@@ -299,11 +299,11 @@ fn says(name: &str, element: bool, bytes: &[u8]) -> [String; 2] {
     "fixed128" => scalar::<Q<[u8; 16]>, [u8; 16]>(bytes),
     "fixed256" => scalar::<O<[u8; 32]>, [u8; 32]>(bytes),
     "str" => [
-      verdict::<StringMarker, String>(bytes, <String as Decode<'_, Brina, StringMarker>>::decode),
+      verdict::<StringMarker, String>(bytes, <String as Decode<'_, Sheer, StringMarker>>::decode),
       verdict::<StringMarker, &str>(bytes, StringMarker::decode_ref),
     ],
     "bytes" => [
-      verdict::<BytesMarker, Vec<u8>>(bytes, <Vec<u8> as Decode<'_, Brina, BytesMarker>>::decode),
+      verdict::<BytesMarker, Vec<u8>>(bytes, <Vec<u8> as Decode<'_, Sheer, BytesMarker>>::decode),
       verdict::<BytesMarker, &[u8]>(bytes, BytesMarker::decode_ref),
     ],
     _ => panic!("no type {name}"),
@@ -314,11 +314,11 @@ fn says(name: &str, element: bool, bytes: &[u8]) -> [String; 2] {
 /// came. So what it writes is as long as what was read, and reads as the same again.
 fn verdict_in_order<'a, M, T>(
   bytes: &'a [u8],
-  decode: impl FnOnce(&mut Reader<'a>, &mut DecodeCx<'_, Brina>) -> Result<T, DecodeError>,
+  decode: impl FnOnce(&mut Reader<'a>, &mut DecodeCx<'_, Sheer>) -> Result<T, DecodeError>,
 ) -> String
 where
-  M: Wire<Brina>,
-  T: Encode<Brina, M> + for<'b> Decode<'b, Brina, M>,
+  M: Wire<Sheer>,
+  T: Encode<Sheer, M> + for<'b> Decode<'b, Sheer, M>,
 {
   let context = Context::default();
   let mut r = Reader::new(bytes);
@@ -338,37 +338,37 @@ where
 /// A set of elements `M`: owned, and borrowed as a `B`.
 fn set<'a, M, O, B>(bytes: &'a [u8]) -> [String; 2]
 where
-  M: Wire<Brina>,
-  O: Ord + Encode<Brina, M> + for<'b> Decode<'b, Brina, M>,
-  B: Encode<Brina, SetMarker<M>> + Decode<'a, Brina, SetMarker<M>>,
+  M: Wire<Sheer>,
+  O: Ord + Encode<Sheer, M> + for<'b> Decode<'b, Sheer, M>,
+  B: Encode<Sheer, SetMarker<M>> + Decode<'a, Sheer, SetMarker<M>>,
 {
   [
     verdict_in_order::<SetMarker<M>, BTreeSet<O>>(
       bytes,
-      <BTreeSet<O> as Decode<'a, Brina, SetMarker<M>>>::decode,
+      <BTreeSet<O> as Decode<'a, Sheer, SetMarker<M>>>::decode,
     ),
-    verdict::<SetMarker<M>, B>(bytes, <B as Decode<'a, Brina, SetMarker<M>>>::decode),
+    verdict::<SetMarker<M>, B>(bytes, <B as Decode<'a, Sheer, SetMarker<M>>>::decode),
   ]
 }
 
 /// A packed map: owned, and borrowed as a list of its entries.
 fn packed_map<'a, KM, VM, KO, VO, KB, VB>(bytes: &'a [u8]) -> [String; 2]
 where
-  KM: Wire<Brina>,
-  VM: Wire<Brina>,
-  KO: Ord + Encode<Brina, KM> + for<'b> Decode<'b, Brina, KM>,
-  VO: Encode<Brina, VM> + for<'b> Decode<'b, Brina, VM>,
-  KB: Encode<Brina, KM> + Decode<'a, Brina, KM>,
-  VB: Encode<Brina, VM> + Decode<'a, Brina, VM>,
+  KM: Wire<Sheer>,
+  VM: Wire<Sheer>,
+  KO: Ord + Encode<Sheer, KM> + for<'b> Decode<'b, Sheer, KM>,
+  VO: Encode<Sheer, VM> + for<'b> Decode<'b, Sheer, VM>,
+  KB: Encode<Sheer, KM> + Decode<'a, Sheer, KM>,
+  VB: Encode<Sheer, VM> + Decode<'a, Sheer, VM>,
 {
   [
     verdict_in_order::<MapMarker<KM, VM>, BTreeMap<KO, VO>>(
       bytes,
-      <BTreeMap<KO, VO> as Decode<'a, Brina, MapMarker<KM, VM>>>::decode,
+      <BTreeMap<KO, VO> as Decode<'a, Sheer, MapMarker<KM, VM>>>::decode,
     ),
     verdict::<MapMarker<KM, VM>, Vec<(KB, VB)>>(
       bytes,
-      <Vec<(KB, VB)> as Decode<'a, Brina, MapMarker<KM, VM>>>::decode,
+      <Vec<(KB, VB)> as Decode<'a, Sheer, MapMarker<KM, VM>>>::decode,
     ),
   ]
 }
@@ -377,19 +377,19 @@ where
 /// map, and has to give the bytes that were read.
 fn one_entry<'a, KM, VM, K, V>(bytes: &'a [u8]) -> String
 where
-  KM: Wire<Brina>,
-  VM: Wire<Brina>,
-  K: Encode<Brina, KM> + Decode<'a, Brina, KM>,
-  V: Encode<Brina, VM> + Decode<'a, Brina, VM>,
+  KM: Wire<Sheer>,
+  VM: Wire<Sheer>,
+  K: Encode<Sheer, KM> + Decode<'a, Sheer, KM>,
+  V: Encode<Sheer, VM> + Decode<'a, Sheer, VM>,
 {
   let context = Context::default();
   let mut r = Reader::new(bytes);
   let read = read_entry::<KM, VM, K, V, _>(
     &mut r,
     &mut DecodeCx::new(&context),
-    <K as Decode<'a, Brina, KM>>::decode,
-    <V as Decode<'a, Brina, VM>>::decode,
-    <V as Decode<'a, Brina, VM>>::null,
+    <K as Decode<'a, Sheer, KM>>::decode,
+    <V as Decode<'a, Sheer, VM>>::decode,
+    <V as Decode<'a, Sheer, VM>>::null,
   );
   match read {
     Ok((key, value)) => {
@@ -415,9 +415,9 @@ where
 /// inside a packed container.
 fn map_from<'a, KM, KO, KB>(value: &str, nullable: bool, bytes: &'a [u8]) -> [String; 2]
 where
-  KM: Wire<Brina>,
-  KO: Ord + Encode<Brina, KM> + for<'b> Decode<'b, Brina, KM>,
-  KB: Encode<Brina, KM> + Decode<'a, Brina, KM>,
+  KM: Wire<Sheer>,
+  KO: Ord + Encode<Sheer, KM> + for<'b> Decode<'b, Sheer, KM>,
+  KB: Encode<Sheer, KM> + Decode<'a, Sheer, KM>,
 {
   macro_rules! of {
     ($element:ty, $owned:ty, $borrowed:ty) => {
@@ -449,9 +449,9 @@ where
 /// behind an identifier.
 fn entry_from<'a, KM, KO, KB>(value: &str, nullable: bool, bytes: &'a [u8]) -> [String; 2]
 where
-  KM: Wire<Brina>,
-  KO: Encode<Brina, KM> + Decode<'a, Brina, KM>,
-  KB: Encode<Brina, KM> + Decode<'a, Brina, KM>,
+  KM: Wire<Sheer>,
+  KO: Encode<Sheer, KM> + Decode<'a, Sheer, KM>,
+  KB: Encode<Sheer, KM> + Decode<'a, Sheer, KM>,
 {
   macro_rules! of {
     ($single:ty, $owned:ty, $borrowed:ty) => {

@@ -4,15 +4,15 @@ use super::{Sheet, SheetIndex, SheetSelector, field_of};
 use crate::{NonNull, Scope};
 use brina_proto::{
   alloc::{Allocator, Global},
-  brina::{
-    Brina, Context, SingleOf, ValueOf,
-    field::cursor::{ChildCursor, Cursor, Opens},
-    field_decoder::{List, PartialList, PartialValue, Value},
-  },
   error::DecodeError,
   marker::ObjectMarker,
   selector::{Place, Want},
   shape::{EncodeParam, OwnedArg},
+  sheer::{
+    Context, Sheer, SingleOf, ValueOf,
+    field::cursor::{ChildCursor, Cursor, Opens},
+    field_decoder::{List, PartialList, PartialValue, Value},
+  },
 };
 use core::marker::PhantomData;
 
@@ -23,7 +23,7 @@ type Many<'f, 'de, 'c, A, MC, M> = List<'f, 'de, 'c, SheetIndex, 1, A, MC, M>;
 type SomeMany<'f, 'de, 'c, 's, A, MC, M> = PartialList<'f, 'de, 'c, 's, SheetIndex, 1, A, MC, M>;
 
 /// A known field of a whole sheet.
-pub enum SheetField<'f, 'de, 'c, T: EncodeParam<Scope, Brina>, A: Allocator + Clone = Global> {
+pub enum SheetField<'f, 'de, 'c, T: EncodeParam<Scope, Sheer>, A: Allocator + Clone = Global> {
   /// Tag 1, packed or streamed.
   Items(Many<'f, 'de, 'c, A, SingleOf<Vec<T, A>>, SingleOf<T>>),
   /// Tag 2.
@@ -40,7 +40,7 @@ pub enum PartialSheetField<
   'de,
   'c,
   's,
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   A: Allocator + Clone = Global,
 > {
   /// Tag 1, packed or streamed.
@@ -54,11 +54,11 @@ pub enum PartialSheetField<
 }
 
 /// A walk of one sheet, owning one call-wide budget.
-pub struct SheetDecoder<'de, 'c, T: EncodeParam<Scope, Brina>, A: Allocator + Clone = Global> {
+pub struct SheetDecoder<'de, 'c, T: EncodeParam<Scope, Sheer>, A: Allocator + Clone = Global> {
   cursor: State<'de, 'c, A>,
   marker: PhantomData<fn() -> T>,
 }
-impl<'de, 'c, T: EncodeParam<Scope, Brina>, A: Allocator + Clone> SheetDecoder<'de, 'c, T, A> {
+impl<'de, 'c, T: EncodeParam<Scope, Sheer>, A: Allocator + Clone> SheetDecoder<'de, 'c, T, A> {
   /// Returns the next known record, skipping a handle left unused.
   ///
   /// No required field is checked, and only `Ok(None)` says that the rest of the message was
@@ -86,7 +86,7 @@ pub struct PartialSheetDecoder<
   'de,
   'c,
   's,
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   A: Allocator + Clone = Global,
   S: Allocator + Clone = Global,
 > {
@@ -94,7 +94,7 @@ pub struct PartialSheetDecoder<
   selector: &'s SheetSelector<T::Selector, S>,
   marker: PhantomData<fn() -> T>,
 }
-impl<'de, 'c, 's, T: EncodeParam<Scope, Brina>, A: Allocator + Clone, S: Allocator + Clone>
+impl<'de, 'c, 's, T: EncodeParam<Scope, Sheer>, A: Allocator + Clone, S: Allocator + Clone>
   PartialSheetDecoder<'de, 'c, 's, T, A, S>
 {
   /// Returns the next wanted field after classifying the full key.
@@ -135,7 +135,7 @@ impl<'de, 'c, 's, T: EncodeParam<Scope, Brina>, A: Allocator + Clone, S: Allocat
   }
 }
 
-impl<T: EncodeParam<Scope, Brina>> Sheet<T> {
+impl<T: EncodeParam<Scope, Sheer>> Sheet<T> {
   /// Walks known fields with the default allocator.
   pub fn decoder<'de, 'c>(input: &'de [u8], context: &'c Context) -> SheetDecoder<'de, 'c, T> {
     Self::decoder_in(input, context, Global)
@@ -149,7 +149,7 @@ impl<T: EncodeParam<Scope, Brina>> Sheet<T> {
     Self::partial_decoder_in(input, selector, context, Global)
   }
 }
-impl<T: EncodeParam<Scope, Brina>, A: Allocator + Clone> Sheet<T, A> {
+impl<T: EncodeParam<Scope, Sheer>, A: Allocator + Clone> Sheet<T, A> {
   /// Walks known fields with the supplied allocator.
   pub fn decoder_in<'de, 'c>(
     input: &'de [u8],
@@ -181,14 +181,14 @@ pub struct SheetChildDecoder<
   'p,
   'de,
   'c,
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   A: Allocator + Clone = Global,
 > {
   cursor: ChildCursor<'p, 'de, 'c, SheetIndex, 1, A>,
   marker: PhantomData<fn() -> T>,
 }
 
-impl<'de, 'c, T: EncodeParam<Scope, Brina>, A: Allocator + Clone>
+impl<'de, 'c, T: EncodeParam<Scope, Sheer>, A: Allocator + Clone>
   SheetChildDecoder<'_, 'de, 'c, T, A>
 {
   /// Returns the next known sheet field.
@@ -219,7 +219,7 @@ pub struct PartialSheetChildDecoder<
   'de,
   'c,
   's,
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   A: Allocator + Clone = Global,
   S: Allocator + Clone = Global,
 > {
@@ -228,7 +228,7 @@ pub struct PartialSheetChildDecoder<
   marker: PhantomData<fn() -> T>,
 }
 
-impl<'de, 'c, 's, T: EncodeParam<Scope, Brina>, A: Allocator + Clone, S: Allocator + Clone>
+impl<'de, 'c, 's, T: EncodeParam<Scope, Sheer>, A: Allocator + Clone, S: Allocator + Clone>
   PartialSheetChildDecoder<'_, 'de, 'c, 's, T, A, S>
 {
   /// Returns the next requested sheet field.
@@ -282,7 +282,7 @@ impl<
   'c,
   I: Place,
   const WORDS: usize,
-  T: EncodeParam<Scope, Brina>,
+  T: EncodeParam<Scope, Sheer>,
   A: Allocator + Clone,
   B: Allocator + Clone,
 > Opens<Value<'p, 'de, 'c, I, WORDS, A, ObjectMarker<Sheet<T, B>>>> for Sheet<T, B>
@@ -306,7 +306,7 @@ impl<
   's,
   I: Place,
   const WORDS: usize,
-  T: EncodeParam<Scope, Brina> + OwnedArg<Scope>,
+  T: EncodeParam<Scope, Sheer> + OwnedArg<Scope>,
   A: Allocator + Clone,
   S: Allocator + Clone,
 > Opens<PartialValue<'p, 'de, 'c, 's, I, WORDS, A, ObjectMarker<Sheet<T, S>>>> for Sheet<T, S>

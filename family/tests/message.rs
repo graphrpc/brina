@@ -6,13 +6,13 @@ use std::process::Command;
 
 use brina_family::sample::{Sample, SampleRef};
 use brina_proto::{
-  brina::{Context, append, decode, encode, encode_to, encoded_len, to_vec},
   context::{
     Common,
     DuplicateFieldPolicy::{LastWins, ProtobufMerge, Refuse},
     Flags,
   },
   error::{DecodeError, DecodeErrorKind, EncodeError, NoRoom},
+  sheer::{Context, append, decode, encode, encode_to, encoded_len, to_vec},
 };
 
 use DecodeErrorKind::{

@@ -6,8 +6,8 @@
 mod counting;
 
 use brina_proto::{
-  brina::{Reader, WireType},
   error::DecodeError,
+  sheer::{Reader, WireType},
 };
 use libfuzzer_sys::fuzz_target;
 

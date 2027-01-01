@@ -10,12 +10,6 @@ mod counting;
 use std::collections::{BTreeMap, BTreeSet};
 
 use brina_proto::{
-  brina::{
-    Brina, Context, Out, Reader,
-    encoding::{Fixed8, Fixed16, Fixed32, Fixed128, Varint},
-    read_entry,
-    stream::{self, StreamIds},
-  },
   codec::{Decode, Encode, Whole},
   context::{Common, DecodeCx, SizeCx, WriteCx},
   enum_leaf,
@@ -26,6 +20,12 @@ use brina_proto::{
     StringMarker, Wire,
   },
   numbers::Numbers,
+  sheer::{
+    Context, Out, Reader, Sheer,
+    encoding::{Fixed8, Fixed16, Fixed32, Fixed128, Varint},
+    read_entry,
+    stream::{self, StreamIds},
+  },
 };
 use libfuzzer_sys::fuzz_target;
 use packvec::Utf8Bytes;
@@ -59,7 +59,7 @@ impl Enum for Color {
     }
   }
 }
-enum_leaf!(Color: Brina);
+enum_leaf!(Color: Sheer);
 
 /// An open enum with numbers that have a sign.
 #[derive(Debug, Clone, Copy)]
@@ -77,13 +77,13 @@ impl Enum for Level {
     Some(Self(number))
   }
 }
-enum_leaf!(Level: Brina);
+enum_leaf!(Level: Sheer);
 
 /// Reads the front of `input` as a `T` under `M`.
 fn read<'a, M, T>(input: &'a [u8])
 where
-  M: Wire<Brina>,
-  T: Encode<Brina, M> + Decode<'a, Brina, M>,
+  M: Wire<Sheer>,
+  T: Encode<Sheer, M> + Decode<'a, Sheer, M>,
 {
   let limits = Limits::DEFAULT.with_element_memory(MEMORY);
   let context = Context::default().with_common(Common::default().with_limits(limits));
@@ -110,8 +110,8 @@ where
 /// not as they came.
 fn read_tree<'a, M, T>(input: &'a [u8])
 where
-  M: Wire<Brina>,
-  T: Encode<Brina, M> + Decode<'a, Brina, M>,
+  M: Wire<Sheer>,
+  T: Encode<Sheer, M> + Decode<'a, Sheer, M>,
 {
   let limits = Limits::DEFAULT.with_element_memory(MEMORY);
   let context = Context::default().with_common(Common::default().with_limits(limits));
@@ -138,19 +138,19 @@ where
 /// one entry of a map.
 fn read_one<'a, KM, VM, K, V>(input: &'a [u8])
 where
-  KM: Wire<Brina>,
-  VM: Wire<Brina>,
-  K: Encode<Brina, KM> + Decode<'a, Brina, KM>,
-  V: Encode<Brina, VM> + Decode<'a, Brina, VM>,
+  KM: Wire<Sheer>,
+  VM: Wire<Sheer>,
+  K: Encode<Sheer, KM> + Decode<'a, Sheer, KM>,
+  V: Encode<Sheer, VM> + Decode<'a, Sheer, VM>,
 {
   let context = Context::default();
   let mut r = Reader::new(input);
   let read = read_entry::<KM, VM, K, V, _>(
     &mut r,
     &mut DecodeCx::new(&context),
-    <K as Decode<'a, Brina, KM>>::decode,
-    <V as Decode<'a, Brina, VM>>::decode,
-    <V as Decode<'a, Brina, VM>>::null,
+    <K as Decode<'a, Sheer, KM>>::decode,
+    <V as Decode<'a, Sheer, VM>>::decode,
+    <V as Decode<'a, Sheer, VM>>::null,
   );
   match read {
     Ok((key, value)) => {
