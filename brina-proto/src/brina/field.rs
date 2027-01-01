@@ -2,6 +2,9 @@
 //!
 //! The derive calls it, and the two are released in one step. So it can change in any release.
 
+#[doc(hidden)]
+pub mod cursor;
+
 use core::fmt;
 
 use vitrina::Presence;
@@ -12,7 +15,7 @@ use super::{
 };
 use crate::{
   alloc::Global,
-  codec::{Decode, Grow, ItemWriter, PartialDecode, PartialEncode, Select, Whole},
+  codec::{Decode, Grow, GrowInPlace, ItemWriter, PartialDecode, PartialEncode, Select, Whole},
   context::{DecodeCx, DuplicateFieldPolicy, SizeCx, WriteCx},
   error::{DecodeError, DecodeErrorKind, EncodeError},
   marker::{Marker, Wire},
@@ -650,6 +653,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   /// [`UnexpectedElement`](DecodeErrorKind::UnexpectedElement) and
   /// [`UnexpectedNullElement`](DecodeErrorKind::UnexpectedNullElement) for another form,
   /// [`DuplicateField`](DecodeErrorKind::DuplicateField), and those of the codec.
+  #[inline]
   pub fn value<M, T>(mut self, slot: &mut Option<T>) -> Result<Taken, DecodeError>
   where
     M: Wire<Brina>,
@@ -663,6 +667,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
   /// # Errors
   ///
   /// As for [`value`](Self::value), and those of [`skip`](Self::skip).
+  #[inline]
   pub fn value_through<M, T>(
     mut self,
     slot: &mut Option<T>,
@@ -1319,6 +1324,110 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     read.unwrap_or_else(|| self.skip())
   }
 
+  /// A list or a set whose container grows directly in the caller's `Option<C>` slot.
+  ///
+  /// # Errors
+  ///
+  /// As for [`list`](Self::list).
+  pub(super) fn list_in_place<MC, M, C, E>(
+    mut self,
+    ids: &StreamIds,
+    slot: &mut Option<C>,
+  ) -> Result<Taken, DecodeError>
+  where
+    MC: Wire<Brina>,
+    M: Wire<Brina>,
+    C: Decode<'de, Brina, MC, A> + GrowInPlace<'de, Brina, E, A>,
+    E: Decode<'de, Brina, M, A>,
+  {
+    self.container_in_place(ids, slot, C::decode, E::decode, E::null)
+  }
+
+  /// What `want` wants of each element of a list growing directly in the caller's `Option<C>` slot.
+  ///
+  /// # Errors
+  ///
+  /// As for [`list_through`](Self::list_through).
+  pub(super) fn list_in_place_through<MC, M, C, E>(
+    mut self,
+    ids: &StreamIds,
+    slot: &mut Option<C>,
+    want: Want<'_, M::Selector>,
+  ) -> Result<Taken, DecodeError>
+  where
+    MC: Wire<Brina, Selector = M::Selector>,
+    M: Wire<Brina>,
+    C: PartialDecode<'de, Brina, MC, A> + GrowInPlace<'de, Brina, E, A>,
+    E: PartialDecode<'de, Brina, M, A>,
+  {
+    let read = want.through(|part| {
+      self.container_in_place(
+        ids,
+        slot,
+        |r, cx| C::partial_decode(r, part, cx),
+        |r, cx| E::partial_decode(r, part, cx),
+        E::null,
+      )
+    });
+    read.unwrap_or_else(|| self.skip())
+  }
+
+  /// A map whose container grows directly in the caller's `Option<C>` slot.
+  ///
+  /// # Errors
+  ///
+  /// As for [`map`](Self::map).
+  pub(super) fn map_in_place<MC, KM, VM, C, K, V>(
+    mut self,
+    ids: &StreamIds,
+    slot: &mut Option<C>,
+  ) -> Result<Taken, DecodeError>
+  where
+    MC: Wire<Brina>,
+    KM: Wire<Brina>,
+    VM: Wire<Brina>,
+    C: Decode<'de, Brina, MC, A> + GrowInPlace<'de, Brina, (K, V), A>,
+    K: Decode<'de, Brina, KM, A>,
+    V: Decode<'de, Brina, VM, A>,
+  {
+    let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| {
+      read_entry::<KM, VM, K, V, _>(r, cx, K::decode, V::decode, V::null)
+    };
+    self.container_in_place(ids, slot, C::decode, entry, no_entry_is_null)
+  }
+
+  /// What `want` wants of each value of a map growing directly in the caller's `Option<C>` slot.
+  ///
+  /// # Errors
+  ///
+  /// As for [`map_through`](Self::map_through).
+  pub(super) fn map_in_place_through<MC, KM, VM, C, K, V>(
+    mut self,
+    ids: &StreamIds,
+    slot: &mut Option<C>,
+    want: Want<'_, VM::Selector>,
+  ) -> Result<Taken, DecodeError>
+  where
+    MC: Wire<Brina, Selector = VM::Selector>,
+    KM: Wire<Brina>,
+    VM: Wire<Brina>,
+    C: PartialDecode<'de, Brina, MC, A> + GrowInPlace<'de, Brina, (K, V), A>,
+    K: Decode<'de, Brina, KM, A>,
+    V: PartialDecode<'de, Brina, VM, A>,
+  {
+    let read = want.through(|part| {
+      let entry = |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| {
+        let value =
+          |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| V::partial_decode(r, part, cx);
+        read_entry::<KM, VM, K, V, _>(r, cx, K::decode, value, V::null)
+      };
+      let whole =
+        |r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>| C::partial_decode(r, part, cx);
+      self.container_in_place(ids, slot, whole, entry, no_entry_is_null)
+    });
+    read.unwrap_or_else(|| self.skip())
+  }
+
   /// Passes over the record: nobody wants it after all.
   ///
   /// # Errors
@@ -1332,6 +1441,7 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
 
   /// One value. `merge` reads a second one into the first, where the policy asks for that and the value
   /// `merges`.
+  #[inline]
   fn one<T>(
     &mut self,
     slot: &mut Option<T>,
@@ -1565,6 +1675,76 @@ impl<'de, A> Incoming<'_, 'de, '_, A> {
     Ok(Taken(()))
   }
 
+  /// One record of an in-place container in a caller-owned `Option<C>` slot.
+  fn container_in_place<C, E>(
+    &mut self,
+    ids: &StreamIds,
+    slot: &mut Option<C>,
+    whole: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<C, DecodeError>,
+    one: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina, A>) -> Result<E, DecodeError>,
+    null: impl FnOnce(usize, &mut DecodeCx<'_, Brina, A>) -> Result<Option<E>, DecodeError>,
+  ) -> Result<Taken, DecodeError>
+  where
+    C: GrowInPlace<'de, Brina, E, A>,
+  {
+    let at = self.before.offset();
+    let refused = |kind| DecodeError::new(kind, at);
+    if self.form == Form::Null {
+      return Err(refused(DecodeErrorKind::UnexpectedNull));
+    }
+    let null_element = self.form == Form::NullElement;
+    if null_element && !ids.nullable() {
+      return Err(refused(DecodeErrorKind::UnexpectedNullElement));
+    }
+
+    let element = null_element || self.form == Form::Element;
+    let last = &mut self.elements[self.place as usize / 64];
+    let bit = 1_u64 << (self.place % 64);
+    let was_element = *last & bit != 0;
+
+    if !element {
+      if slot.is_some() {
+        on_repeat_in_place(slot, policy(self.cx), false, was_element, at)?;
+      }
+      if was_element {
+        *last &= !bit;
+      }
+      let more = whole(self.r, self.cx)?;
+      match slot {
+        None => *slot = Some(more),
+        Some(growing) => {
+          let record = self.record(ids);
+          C::join(growing, more, at, record, self.cx)?;
+        }
+      }
+      return Ok(Taken(()));
+    }
+
+    if !was_element {
+      if slot.is_some() {
+        on_repeat_in_place(slot, policy(self.cx), true, false, at)?;
+      }
+      *last |= bit;
+    }
+    let item = if null_element {
+      self.r.skip(self.key)?;
+      null(at, self.cx)?.ok_or(refused(DecodeErrorKind::UnexpectedNullElement))?
+    } else {
+      one(self.r, self.cx)?
+    };
+    match slot {
+      Some(growing) => {
+        let record = self.record(ids);
+        C::grow(growing, item, at, record, self.cx)?;
+      }
+      None => {
+        let record = self.record(ids);
+        *slot = Some(C::begin(item, at, record, self.cx)?);
+      }
+    }
+    Ok(Taken(()))
+  }
+
   /// This record, and the message in front of it.
   #[inline]
   fn record(&self, ids: &StreamIds) -> Record<'de> {
@@ -1641,6 +1821,29 @@ fn on_repeat<C, G>(
     DuplicateFieldPolicy::Refuse => Err(DecodeError::new(DecodeErrorKind::MixedDelivery, at)),
     DuplicateFieldPolicy::LastWins => {
       *slot = Filling::Empty;
+      Ok(())
+    }
+    DuplicateFieldPolicy::ProtobufMerge => Ok(()),
+  }
+}
+
+/// Applies the duplicate-field policy to a repeated or mixed-delivery in-place container record.
+#[cold]
+#[inline(never)]
+fn on_repeat_in_place<C>(
+  slot: &mut Option<C>,
+  dup: DuplicateFieldPolicy,
+  element: bool,
+  was_element: bool,
+  at: usize,
+) -> Result<(), DecodeError> {
+  match dup {
+    DuplicateFieldPolicy::Refuse if element == was_element => {
+      Err(DecodeError::new(DecodeErrorKind::DuplicateField, at))
+    }
+    DuplicateFieldPolicy::Refuse => Err(DecodeError::new(DecodeErrorKind::MixedDelivery, at)),
+    DuplicateFieldPolicy::LastWins => {
+      *slot = None;
       Ok(())
     }
     DuplicateFieldPolicy::ProtobufMerge => Ok(()),
