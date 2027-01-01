@@ -62,7 +62,7 @@ impl EmitOptions {
 
 impl Default for EmitOptions {
   fn default() -> Self {
-    Self::new(syn::parse_quote!(::brina_proto))
+    Self::new(syn::parse_quote!(::swan_proto))
   }
 }
 

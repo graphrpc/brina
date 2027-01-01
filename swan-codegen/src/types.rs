@@ -1,4 +1,4 @@
-//! Single-pass normalized type inspection shared by `brina-codegen` and `brina-grammar`.
+//! Single-pass normalized type inspection shared by `swan-codegen` and `swan-grammar`.
 //!
 //! Invisible macro groups, grouping parentheses, and raw identifier prefixes (`r#`) are peeled
 //! here once so field kind, nullness, lending/readability, primitive representation, and type
