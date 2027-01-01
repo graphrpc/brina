@@ -80,7 +80,7 @@ pub struct Each<I>(I);
 /// owned `Vec` copies the whole list each time, and nobody can refuse the memory.
 ///
 /// ```compile_fail,E0277
-/// use brina_proto::source::each;
+/// use swan_proto::source::each;
 /// let keys = std::collections::BTreeMap::from([(1_u32, 2_u32)]).into_keys();
 /// let _ = each(keys);
 /// ```

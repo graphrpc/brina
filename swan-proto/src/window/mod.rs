@@ -29,7 +29,7 @@ pub use tail::Tail;
 ///
 /// ```
 /// use core::mem::MaybeUninit;
-/// use brina_proto::{error::EncodeError, window::Window};
+/// use swan_proto::{error::EncodeError, window::Window};
 ///
 /// let mut memory = [MaybeUninit::<u8>::uninit(); 16];
 /// let written = Window::fill(&mut memory[..], |out| {
@@ -48,14 +48,14 @@ pub use tail::Tail;
 /// write an uninitialised one over a caller's `&mut [u8]`:
 ///
 /// ```compile_fail,E0616
-/// # use brina_proto::window::Window;
+/// # use swan_proto::window::Window;
 /// # let mut memory = [0; 8];
 /// # let window = Window::new(&mut memory);
 /// let raw = window.memory;
 /// ```
 ///
 /// ```compile_fail,E0599
-/// # use brina_proto::window::Window;
+/// # use swan_proto::window::Window;
 /// # let mut memory = [0; 8];
 /// # let mut window = Window::new(&mut memory);
 /// let raw = window.as_uninit_slice_mut();
@@ -64,7 +64,7 @@ pub use tail::Tail;
 /// It has one owner, because two windows could give back the same bytes twice:
 ///
 /// ```compile_fail,E0599
-/// # use brina_proto::window::Window;
+/// # use swan_proto::window::Window;
 /// # let mut memory = [0; 8];
 /// # let window = Window::new(&mut memory);
 /// let twin = window.clone();
@@ -120,7 +120,7 @@ impl<'b> Window<'b> {
   /// A window on memory that is initialised, and stays so whatever happens.
   ///
   /// ```
-  /// use brina_proto::window::Window;
+  /// use swan_proto::window::Window;
   ///
   /// let mut memory = [0; 8];
   /// let mut window = Window::new(&mut memory);

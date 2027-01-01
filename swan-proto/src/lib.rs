@@ -1,4 +1,4 @@
-//! The traits and codecs of brina, which turns Rust values into bytes and back.
+//! The traits and codecs of swan, which turns Rust values into bytes and back.
 //!
 //! # Features
 //!

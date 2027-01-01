@@ -1,7 +1,7 @@
 //! Proxies for foreign types (`as = ...`) and local leaf newtypes (`leaf!`).
 //!
-//! A type from another crate cannot implement brina's traits in a user's crate (the orphan rule).
-//! A local [`Proxy`] speaks for it by converting to and from a wire representation that brina
+//! A type from another crate cannot implement swan's traits in a user's crate (the orphan rule).
+//! A local [`Proxy`] speaks for it by converting to and from a wire representation that swan
 //! already knows:
 //!
 //! - [`Via<P, T>`] wraps a value (for decoding) or a reference `&T` (for encoding) without any
@@ -45,7 +45,7 @@ use crate::{
 };
 
 /// A local type that speaks for a foreign type (or a local leaf newtype) over a wire
-/// representation `Repr` that brina already knows.
+/// representation `Repr` that swan already knows.
 ///
 /// `to_repr` cannot fail and must be repeatable, because encoding may call it once or twice across
 /// sizing and writing; `Repr` should cover every value of `For` and be cheap to construct (such as
@@ -1122,11 +1122,11 @@ pub mod sinks {
   }
 }
 
-/// Joins a local leaf newtype over a number with brina, after implementing [`Proxy`] with
+/// Joins a local leaf newtype over a number with swan, after implementing [`Proxy`] with
 /// `For = Self` and a [`Number`](crate::numbers::Number) as `Repr`:
 ///
 /// ```
-/// use brina_proto::{error::Rejected, proxy::Proxy};
+/// use swan_proto::{error::Rejected, proxy::Proxy};
 ///
 /// #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 /// pub struct UserId(pub u64);
@@ -1145,7 +1145,7 @@ pub mod sinks {
 ///   }
 /// }
 ///
-/// brina_proto::leaf!(UserId: Sheer);
+/// swan_proto::leaf!(UserId: Sheer);
 /// ```
 ///
 /// The macro writes `Selectable`, `OwnedShape`, `Complete`, `Keep`, `IntoOwnedShape`, and
@@ -1189,30 +1189,30 @@ macro_rules! leaf {
   };
   (@flavor $ty:ty: Sheer) => {
     const _: fn() = || {
-      fn __brina_assert_leaf<__BrinaM: $crate::marker::Leaf<$crate::sheer::Sheer>>() {}
-      let _ = __brina_assert_leaf::<
+      fn __swan_assert_leaf<__SwanM: $crate::marker::Leaf<$crate::sheer::Sheer>>() {}
+      let _ = __swan_assert_leaf::<
         <<$ty as $crate::proxy::Proxy>::Repr as $crate::shape::Encodable<$crate::sheer::Sheer>>::Value,
       >;
-      let _ = __brina_assert_leaf::<
+      let _ = __swan_assert_leaf::<
         <<$ty as $crate::proxy::Proxy>::Repr as $crate::shape::Encodable<$crate::sheer::Sheer>>::Single,
       >;
-      let _ = __brina_assert_leaf::<
+      let _ = __swan_assert_leaf::<
         <<$ty as $crate::proxy::Proxy>::Repr as $crate::shape::Encodable<$crate::sheer::Sheer>>::Element,
       >;
     };
 
-    impl<__BrinaM> $crate::codec::Encode<$crate::sheer::Sheer, __BrinaM> for $ty
+    impl<__SwanM> $crate::codec::Encode<$crate::sheer::Sheer, __SwanM> for $ty
     where
-      __BrinaM: $crate::marker::Leaf<$crate::sheer::Sheer>,
+      __SwanM: $crate::marker::Leaf<$crate::sheer::Sheer>,
       $ty: $crate::proxy::Proxy<For = $ty>,
-      <$ty as $crate::proxy::Proxy>::Repr: $crate::codec::Encode<$crate::sheer::Sheer, __BrinaM>,
+      <$ty as $crate::proxy::Proxy>::Repr: $crate::codec::Encode<$crate::sheer::Sheer, __SwanM>,
     {
       #[inline]
       fn encoded_len(
         &self,
         cx: &mut $crate::context::SizeCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::primitive::usize {
-        <<$ty as $crate::proxy::Proxy>::Repr as $crate::codec::Encode<$crate::sheer::Sheer, __BrinaM>>::encoded_len(
+        <<$ty as $crate::proxy::Proxy>::Repr as $crate::codec::Encode<$crate::sheer::Sheer, __SwanM>>::encoded_len(
           &<$ty as $crate::proxy::Proxy>::to_repr(self),
           cx,
         )
@@ -1224,7 +1224,7 @@ macro_rules! leaf {
         out: &mut $crate::sheer::Out<'_>,
         cx: &mut $crate::context::WriteCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::result::Result<(), $crate::error::EncodeError> {
-        <<$ty as $crate::proxy::Proxy>::Repr as $crate::codec::Encode<$crate::sheer::Sheer, __BrinaM>>::encode(
+        <<$ty as $crate::proxy::Proxy>::Repr as $crate::codec::Encode<$crate::sheer::Sheer, __SwanM>>::encode(
           &<$ty as $crate::proxy::Proxy>::to_repr(self),
           out,
           cx,
@@ -1232,12 +1232,12 @@ macro_rules! leaf {
       }
     }
 
-    impl<__BrinaM> $crate::codec::PartialEncode<$crate::sheer::Sheer, __BrinaM> for $ty
+    impl<__SwanM> $crate::codec::PartialEncode<$crate::sheer::Sheer, __SwanM> for $ty
     where
-      __BrinaM: $crate::marker::Leaf<$crate::sheer::Sheer>
+      __SwanM: $crate::marker::Leaf<$crate::sheer::Sheer>
         + $crate::marker::Marker<Selector = ()>,
       $ty: $crate::proxy::Proxy<For = $ty>,
-      <$ty as $crate::proxy::Proxy>::Repr: $crate::codec::Encode<$crate::sheer::Sheer, __BrinaM>,
+      <$ty as $crate::proxy::Proxy>::Repr: $crate::codec::Encode<$crate::sheer::Sheer, __SwanM>,
     {
       #[inline]
       fn partial_encoded_len(
@@ -1245,7 +1245,7 @@ macro_rules! leaf {
         _: &(),
         cx: &mut $crate::context::SizeCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::primitive::usize {
-        <Self as $crate::codec::Encode<$crate::sheer::Sheer, __BrinaM>>::encoded_len(self, cx)
+        <Self as $crate::codec::Encode<$crate::sheer::Sheer, __SwanM>>::encoded_len(self, cx)
       }
 
       #[inline]
@@ -1255,28 +1255,28 @@ macro_rules! leaf {
         out: &mut $crate::sheer::Out<'_>,
         cx: &mut $crate::context::WriteCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::result::Result<(), $crate::error::EncodeError> {
-        <Self as $crate::codec::Encode<$crate::sheer::Sheer, __BrinaM>>::encode(self, out, cx)
+        <Self as $crate::codec::Encode<$crate::sheer::Sheer, __SwanM>>::encode(self, out, cx)
       }
     }
 
-    impl<'__brina_de, __BrinaM, __BrinaA> $crate::codec::Decode<'__brina_de, $crate::sheer::Sheer, __BrinaM, __BrinaA> for $ty
+    impl<'__swan_de, __SwanM, __SwanA> $crate::codec::Decode<'__swan_de, $crate::sheer::Sheer, __SwanM, __SwanA> for $ty
     where
-      __BrinaM: $crate::marker::Leaf<$crate::sheer::Sheer>,
+      __SwanM: $crate::marker::Leaf<$crate::sheer::Sheer>,
       $ty: $crate::proxy::Proxy<For = $ty>,
       <$ty as $crate::proxy::Proxy>::Repr:
-        $crate::codec::Decode<'__brina_de, $crate::sheer::Sheer, __BrinaM, __BrinaA>,
+        $crate::codec::Decode<'__swan_de, $crate::sheer::Sheer, __SwanM, __SwanA>,
     {
       #[inline]
       fn decode(
-        r: &mut $crate::sheer::Reader<'__brina_de>,
-        cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, __BrinaA>,
+        r: &mut $crate::sheer::Reader<'__swan_de>,
+        cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, __SwanA>,
       ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
         let at = r.offset();
         let repr = <<$ty as $crate::proxy::Proxy>::Repr as $crate::codec::Decode<
-          '__brina_de,
+          '__swan_de,
           $crate::sheer::Sheer,
-          __BrinaM,
-          __BrinaA,
+          __SwanM,
+          __SwanA,
         >>::decode(r, cx)?;
         <$ty as $crate::proxy::Proxy>::from_repr(repr).map_err(|rejected| {
           $crate::error::DecodeError::new($crate::error::DecodeErrorKind::Rejected(rejected), at)
@@ -1284,21 +1284,21 @@ macro_rules! leaf {
       }
     }
 
-    impl<'__brina_de, __BrinaM, __BrinaA> $crate::codec::PartialDecode<'__brina_de, $crate::sheer::Sheer, __BrinaM, __BrinaA> for $ty
+    impl<'__swan_de, __SwanM, __SwanA> $crate::codec::PartialDecode<'__swan_de, $crate::sheer::Sheer, __SwanM, __SwanA> for $ty
     where
-      __BrinaM: $crate::marker::Leaf<$crate::sheer::Sheer>
+      __SwanM: $crate::marker::Leaf<$crate::sheer::Sheer>
         + $crate::marker::Marker<Selector = ()>,
       $ty: $crate::proxy::Proxy<For = $ty>,
       <$ty as $crate::proxy::Proxy>::Repr:
-        $crate::codec::Decode<'__brina_de, $crate::sheer::Sheer, __BrinaM, __BrinaA>,
+        $crate::codec::Decode<'__swan_de, $crate::sheer::Sheer, __SwanM, __SwanA>,
     {
       #[inline]
       fn partial_decode(
-        r: &mut $crate::sheer::Reader<'__brina_de>,
+        r: &mut $crate::sheer::Reader<'__swan_de>,
         _: &(),
-        cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, __BrinaA>,
+        cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, __SwanA>,
       ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
-        <Self as $crate::codec::Decode<'__brina_de, $crate::sheer::Sheer, __BrinaM, __BrinaA>>::decode(r, cx)
+        <Self as $crate::codec::Decode<'__swan_de, $crate::sheer::Sheer, __SwanM, __SwanA>>::decode(r, cx)
       }
     }
 

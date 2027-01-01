@@ -2,7 +2,7 @@
 /// the whole, `complete()` for the part, and the part's `Default`, which is nothing of the message.
 ///
 /// ```ignore
-/// brina_proto::message_parts! {
+/// swan_proto::message_parts! {
 ///   [] User, PartialUser { id, name, nick, admin }
 /// }
 /// ```
@@ -253,7 +253,7 @@ macro_rules! message_parts {
 /// Writes what everybody can do with a borrowed shape: an accessor for each field, `Debug` and `Clone`.
 ///
 /// ```ignore
-/// brina_proto::borrowed_shape! {
+/// swan_proto::borrowed_shape! {
 ///   ['a] CommentRef<'a> as "CommentRef" {
 ///     /// What it says.
 ///     text -> &'a str = copy,
