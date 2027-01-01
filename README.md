@@ -12,7 +12,7 @@
   <a href="#license"><img alt="License" src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-9E8D99?style=flat&labelColor=665768" height="28"></a>
 </p>
 
-**A compact binary format and partial-projection codec for GraphQL and Rust.**
+**A serialization framework for GraphQL and Rust.**
 
 Turn Rust values into bytes and back — whole, or only the fields that a selection asks for.
 
@@ -20,15 +20,15 @@ Turn Rust values into bytes and back — whole, or only the fields that a select
 
 ---
 
-> **Status:** draft format. Its bytes can change with every version, so do not store them yet, and
-> use one version at both ends.
+> **Status:** the sheer format is a draft. Its bytes can change with every version, so do not store
+> them yet, and use one version at both ends.
 
 ## Highlights
 
 - **You describe a message once.** `swan` generates its Rust types: owned, borrowed from the input,
   or read on demand, each of them whole or with only the fields that you ask for.
-- **Pluggable flavors.** The compact binary format ships with the crate, while other flavors such as
-  JSON can carry the same messages.
+- **Its own binary format is called sheer.** It is compact and ships with the crate. Another one, such
+  as JSON, can carry the same messages.
 - **Unknown-field preservation.** A program in the middle can change one field and pass the message
   on — the fields it does not know travel with it intact.
 
