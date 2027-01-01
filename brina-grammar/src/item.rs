@@ -25,6 +25,20 @@ pub enum AllocatorWord {
   Fixed(syn::Path),
 }
 
+/// A shape named in a message's shape selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ShapeWord {
+  /// The owned shape.
+  Owned,
+  /// The borrowed shape.
+  Borrowed,
+  /// The partial owned shape.
+  Partial,
+  /// The partial borrowed shape.
+  PartialBorrowed,
+}
+
 /// What an item is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemKind {
@@ -115,6 +129,10 @@ pub struct TypeOptions<S> {
   lazy: Option<S>,
   unknown_inline: Option<Spanned<u32, S>>,
   crate_path: Option<syn::Path>,
+  field_codecs: Option<S>,
+  equivalent: Option<Spanned<syn::Path, S>>,
+  shapes: Option<Spanned<Vec<Spanned<ShapeWord, S>>, S>>,
+  deny_unknown_fields: Option<S>,
   id: Option<Spanned<u32, S>>,
   repr: Option<Spanned<Repr, S>>,
   repr_refused: bool,
@@ -180,6 +198,30 @@ impl<S> TypeOptions<S> {
   /// The path of `crate`.
   pub const fn crate_path(&self) -> Option<&syn::Path> {
     self.crate_path.as_ref()
+  }
+
+  /// Where the request for field codecs stands.
+  pub const fn field_codecs(&self) -> Option<&S> {
+    self.field_codecs.as_ref()
+  }
+
+  /// The message whose representation this type uses.
+  pub const fn equivalent(&self) -> Option<&Spanned<syn::Path, S>> {
+    self.equivalent.as_ref()
+  }
+
+  /// The requested shape names, when the declaration specifies them.
+  ///
+  /// The grammar checks each name and refuses duplicates, without checking which combinations of
+  /// shapes or other type options are valid together (such as `partial_borrowed` without
+  /// `borrowed`, or `equivalent` beside `shapes`).
+  pub const fn shapes(&self) -> Option<&Spanned<Vec<Spanned<ShapeWord, S>>, S>> {
+    self.shapes.as_ref()
+  }
+
+  /// Where the request to refuse unknown fields stands.
+  pub const fn deny_unknown_fields(&self) -> Option<&S> {
+    self.deny_unknown_fields.as_ref()
   }
 
   /// The type's id.
@@ -624,6 +666,10 @@ struct TypeWords<'e, S> {
   lazy: Option<&'e Entry<S>>,
   unknown_inline: Option<&'e Entry<S>>,
   crate_path: Option<&'e Entry<S>>,
+  field_codecs: Option<&'e Entry<S>>,
+  equivalent: Option<&'e Entry<S>>,
+  shapes: Option<&'e Entry<S>>,
+  deny_unknown_fields: Option<&'e Entry<S>>,
   id: Option<&'e Entry<S>>,
   repr: Option<&'e Entry<S>>,
   reserved: Option<&'e Entry<S>>,
@@ -642,6 +688,10 @@ impl<'e, S: Clone> TypeWords<'e, S> {
       lazy: None,
       unknown_inline: None,
       crate_path: None,
+      field_codecs: None,
+      equivalent: None,
+      shapes: None,
+      deny_unknown_fields: None,
       id: None,
       repr: None,
       reserved: None,
@@ -661,6 +711,10 @@ impl<'e, S: Clone> TypeWords<'e, S> {
         "unknown_inline" if rust => &mut sorted.unknown_inline,
         "unknownInline" if !rust => &mut sorted.unknown_inline,
         "crate" if rust => &mut sorted.crate_path,
+        "field_codecs" if rust => &mut sorted.field_codecs,
+        "equivalent" if rust => &mut sorted.equivalent,
+        "shapes" if rust => &mut sorted.shapes,
+        "deny_unknown_fields" if rust => &mut sorted.deny_unknown_fields,
         "id" if rust => &mut sorted.id,
         "repr" => &mut sorted.repr,
         "reserved" => &mut sorted.reserved,
@@ -697,6 +751,15 @@ impl<'e, S: Clone> TypeWords<'e, S> {
     };
     if kind != ItemKind::Enum {
       refuse(&mut self.repr, Fault::ReprOffEnum);
+    }
+    if kind != ItemKind::Message {
+      refuse(&mut self.field_codecs, Fault::FieldCodecsOffMessage);
+      refuse(&mut self.equivalent, Fault::EquivalentOffMessage);
+      refuse(&mut self.shapes, Fault::ShapesOffMessage);
+      refuse(
+        &mut self.deny_unknown_fields,
+        Fault::DenyUnknownFieldsOffMessage,
+      );
     }
     match kind {
       ItemKind::Message => {
@@ -753,6 +816,42 @@ impl<'e, S: Clone> TypeWords<'e, S> {
       }
     }
   }
+}
+
+fn shape_words<S: Clone>(
+  entry: &Entry<S>,
+  out: &mut Refusals<'_, S>,
+) -> Option<Spanned<Vec<Spanned<ShapeWord, S>>, S>> {
+  let Value::Group(words) = entry.value() else {
+    out.wrong_value(entry, Takes::Group);
+    return None;
+  };
+  if words.is_empty() {
+    out.wrong_value(entry, Takes::Group);
+    return None;
+  }
+  let mut seen = BTreeSet::new();
+  let mut shapes = Vec::new();
+  for word in words {
+    let name = word.word().value();
+    let shape = match name.as_str() {
+      "owned" => ShapeWord::Owned,
+      "borrowed" => ShapeWord::Borrowed,
+      "partial" => ShapeWord::Partial,
+      "partial_borrowed" => ShapeWord::PartialBorrowed,
+      _ => {
+        out.word(RefusalKind::UnknownWord(name.clone(), Place::Shapes), word);
+        continue;
+      }
+    };
+    if !seen.insert(name.clone()) {
+      out.word(RefusalKind::Twice(name.clone()), word);
+      continue;
+    }
+    out.bare(word);
+    shapes.push(Spanned::new(shape, word.word().span().clone()));
+  }
+  Some(Spanned::new(shapes, entry.word().span().clone()))
 }
 
 fn flavors<S: Clone>(entry: &Entry<S>, out: &mut Refusals<'_, S>) -> Flavors {
@@ -900,6 +999,22 @@ fn read_type<'e, S: Clone>(
       None
     }
   });
+  let field_codecs = words.field_codecs.map(|entry| {
+    out.bare(entry);
+    entry.word().span().clone()
+  });
+  let equivalent = words.equivalent.and_then(|entry| match entry.value() {
+    Value::Path(path) => Some(path.clone()),
+    _ => {
+      out.wrong_value(entry, Takes::Path);
+      None
+    }
+  });
+  let shapes = words.shapes.and_then(|entry| shape_words(entry, &mut out));
+  let deny_unknown_fields = words.deny_unknown_fields.map(|entry| {
+    out.bare(entry);
+    entry.word().span().clone()
+  });
   let id = words
     .id
     .and_then(|entry| out.number(entry, 1, 1, |_| RefusalKind::IdRange));
@@ -939,6 +1054,10 @@ fn read_type<'e, S: Clone>(
       lazy,
       unknown_inline,
       crate_path,
+      field_codecs,
+      equivalent,
+      shapes,
+      deny_unknown_fields,
       id,
       repr,
       repr_refused,

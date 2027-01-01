@@ -380,7 +380,8 @@ fn assigned(word: &str, depth: usize, tokens: &[TokenTree]) -> Option<Value<Span
     [TokenTree::Literal(literal)] => literal_value(literal.clone()),
     [] => None,
     [TokenTree::Ident(ident)]
-      if !matches!(word, "as" | "crate" | "default") && !(depth == 0 && word == "allocator") =>
+      if !matches!(word, "as" | "crate" | "default")
+        && !(depth == 0 && matches!(word, "allocator" | "equivalent")) =>
     {
       Some(Value::Word(Spanned::new(plain(ident), ident.span())))
     }

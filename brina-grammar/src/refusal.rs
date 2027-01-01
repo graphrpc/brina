@@ -59,6 +59,8 @@ pub(crate) enum Place {
   Type,
   /// A type in a schema.
   SchemaType,
+  /// The names in a shape selection.
+  Shapes,
   /// A value of an enum.
   Value,
   /// A member of a union.
@@ -82,12 +84,14 @@ impl Place {
       }
       Self::SchemaLayer => "A layer takes: `nullable`, `list`, `set`, `map`, `wire` and `packed`",
       Self::Type => {
-        "A type takes: `flavors`, `lazy`, `unknown_inline`, `crate`, `id`, `repr`, \
-         `reserved`, `keep_source`, `interface`, `implementors`, `allocator` and `needs`"
+        "A type takes: `flavors`, `lazy`, `unknown_inline`, `crate`, `field_codecs`, \
+         `equivalent`, `shapes`, `deny_unknown_fields`, `id`, `repr`, `reserved`, `keep_source`, \
+         `interface`, `implementors`, `allocator` and `needs`"
       }
       Self::SchemaType => {
         "A type takes: `reserved`, `unknownInline`, `keepSource`, `repr` and `nonExhaustive`"
       }
+      Self::Shapes => "Shapes are `owned`, `borrowed`, `partial` and `partial_borrowed`",
       Self::Value => "A value takes: `number` and `unknown`",
       Self::Member => "A member takes: `number` and `unknown`",
     }
@@ -166,6 +170,14 @@ pub(crate) enum TypeWordFault {
   NeedsWithoutAllocator,
   /// `needs(..)` beside a concrete `allocator = Path`.
   NeedsWithFixedAllocator,
+  /// `field_codecs` on something other than a message.
+  FieldCodecsOffMessage,
+  /// `equivalent` on something other than a message.
+  EquivalentOffMessage,
+  /// `shapes` on something other than a message.
+  ShapesOffMessage,
+  /// `deny_unknown_fields` on something other than a message.
+  DenyUnknownFieldsOffMessage,
 }
 
 /// Why words were refused.
@@ -718,6 +730,10 @@ impl fmt::Display for RefusalKind {
           "`needs(..)` carries bounds over an allocator parameter, and this type names a fixed \
            allocator"
         }
+        TypeWordFault::FieldCodecsOffMessage => "`field_codecs` belongs to a message",
+        TypeWordFault::EquivalentOffMessage => "`equivalent` belongs to a message",
+        TypeWordFault::ShapesOffMessage => "`shapes` belongs to a message",
+        TypeWordFault::DenyUnknownFieldsOffMessage => "`deny_unknown_fields` belongs to a message",
       }),
       Self::UnknownFlavor => f.write_str("the flavors are `brina` and `json`"),
       Self::HandleSize(size) => handle_size(*size, f),
