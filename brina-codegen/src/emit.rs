@@ -70,11 +70,11 @@ fn natural_field_checks(plan: &Plan, options: &EmitOptions) -> TokenStream {
       trait __BrinaFieldEncodable {
         type __BrinaMarker: __BrinaFieldKind<Self>;
       }
-      impl<__BrinaT: #runtime::shape::Encodable<#runtime::brina::Brina>> __BrinaFieldEncodable for __BrinaT
+      impl<__BrinaT: #runtime::shape::Encodable<#runtime::sheer::Sheer>> __BrinaFieldEncodable for __BrinaT
       where
-        <__BrinaT as #runtime::shape::Encodable<#runtime::brina::Brina>>::Single: __BrinaFieldKind<__BrinaT>,
+        <__BrinaT as #runtime::shape::Encodable<#runtime::sheer::Sheer>>::Single: __BrinaFieldKind<__BrinaT>,
       {
-        type __BrinaMarker = <__BrinaT as #runtime::shape::Encodable<#runtime::brina::Brina>>::Single;
+        type __BrinaMarker = <__BrinaT as #runtime::shape::Encodable<#runtime::sheer::Sheer>>::Single;
       }
 
       #[diagnostic::on_unimplemented(
@@ -122,13 +122,13 @@ pub fn emit_declaration(plan: &Plan) -> TokenStream {
     .map(|field| {
       let mut out = TokenStream::new();
       if field.docs().is_empty() {
-        out.extend(crate::brina_shapes::doc_attr(&format!(
+        out.extend(crate::sheer_shapes::doc_attr(&format!(
           "Field `{}`.",
           bare_ident(field.ident())
         )));
       } else {
         for line in field.docs() {
-          out.extend(crate::brina_shapes::doc_attr(line));
+          out.extend(crate::sheer_shapes::doc_attr(line));
         }
       }
       out
@@ -139,19 +139,19 @@ pub fn emit_declaration(plan: &Plan) -> TokenStream {
   let field_types: Vec<_> = fields.iter().map(|field| field.rust_type()).collect();
   match plan.item() {
     PlanItem::Message(message) => {
-      let item_doc = crate::brina_shapes::doc_attr(&format!("Message `{}`.", bare_ident(name)));
+      let item_doc = crate::sheer_shapes::doc_attr(&format!("Message `{}`.", bare_ident(name)));
       let generics = message.generics();
       let where_clause = &generics.where_clause;
       quote! { #item_doc #visibility struct #name #generics #where_clause { #(#field_docs #field_visibilities #field_names: #field_types,)* } }
     }
     PlanItem::Interface(interface) => {
-      let item_doc = crate::brina_shapes::doc_attr(&format!("Interface `{}`.", bare_ident(name)));
+      let item_doc = crate::sheer_shapes::doc_attr(&format!("Interface `{}`.", bare_ident(name)));
       let generics = interface.generics();
       let where_clause = &generics.where_clause;
       quote! { #item_doc #visibility struct #name #generics #where_clause { #(#field_docs #field_visibilities #field_names: #field_types,)* } }
     }
     PlanItem::Enum(enumeration) => {
-      let item_doc = crate::brina_shapes::doc_attr(&format!("Enum `{}`.", bare_ident(name)));
+      let item_doc = crate::sheer_shapes::doc_attr(&format!("Enum `{}`.", bare_ident(name)));
       let generics = enumeration.generics();
       let where_clause = &generics.where_clause;
       let variants: Vec<_> = enumeration
@@ -167,7 +167,7 @@ pub fn emit_declaration(plan: &Plan) -> TokenStream {
       }
     }
     PlanItem::Union(union) => {
-      let item_doc = crate::brina_shapes::doc_attr(&format!("Union `{}`.", bare_ident(name)));
+      let item_doc = crate::sheer_shapes::doc_attr(&format!("Union `{}`.", bare_ident(name)));
       let generics = union.generics();
       let where_clause = &generics.where_clause;
       let variants: Vec<_> = union.variants().iter().map(variant_declaration).collect();
@@ -183,7 +183,7 @@ pub fn emit_declaration(plan: &Plan) -> TokenStream {
 
 fn variant_declaration(variant: &crate::VariantPlan) -> TokenStream {
   let name = variant.ident();
-  let variant_doc = crate::brina_shapes::doc_attr(&format!("Variant `{}`.", bare_ident(name)));
+  let variant_doc = crate::sheer_shapes::doc_attr(&format!("Variant `{}`.", bare_ident(name)));
   let payloads = variant.payloads();
   if payloads.is_empty() {
     quote!(#variant_doc #name)
@@ -302,7 +302,7 @@ fn common(plan: &Plan, options: &EmitOptions) -> TokenStream {
     .collect();
   let allow_single_use =
     (!message.generics().params.is_empty()).then(|| quote!(#[allow(single_use_lifetimes)]));
-  let selector_doc = crate::brina_shapes::doc_attr(&format!("Field selector for `{schema_name}`."));
+  let selector_doc = crate::sheer_shapes::doc_attr(&format!("Field selector for `{schema_name}`."));
   quote! {
     #runtime::message_selector! {
       #selector_doc

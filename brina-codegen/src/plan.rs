@@ -1133,10 +1133,10 @@ impl FlavorPlan {
     full: bool,
   ) -> Self {
     let mut plan = Self::new(
-      "brina",
+      "sheer",
       (full && !borrowed_declaration).then(|| ident.clone()),
       fields,
-      Rc::new(crate::brina::BrinaEmitter),
+      Rc::new(crate::sheer::SheerEmitter),
     );
     if !full {
       return plan;
@@ -2062,10 +2062,10 @@ fn validate_enum(mut draft: EnumBuilder) -> Result<Plan, PlanError> {
   let unsupported = (!draft.generics.params.is_empty() || draft.generics.where_clause.is_some())
     .then(|| PlanError::new(&draft.name, Site::Item, Rule::UnsupportedEnumCodec));
   let flavor = FlavorPlan::new(
-    "brina",
+    "sheer",
     unsupported.is_none().then(|| ident.clone()),
     &[],
-    Rc::new(crate::brina::BrinaEmitter),
+    Rc::new(crate::sheer::SheerEmitter),
   );
   Ok(Plan {
     item: PlanItem::Enum(EnumPlan {
@@ -2323,7 +2323,7 @@ fn validate_union(mut draft: UnionBuilder) -> Result<Plan, PlanError> {
     Site::Item,
     Rule::UnsupportedUnionCodec,
   ));
-  let flavor = FlavorPlan::new("brina", None, &[], Rc::new(crate::brina::BrinaEmitter));
+  let flavor = FlavorPlan::new("sheer", None, &[], Rc::new(crate::sheer::SheerEmitter));
   Ok(Plan {
     item: PlanItem::Union(UnionPlan {
       generics: draft.generics,

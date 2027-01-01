@@ -70,9 +70,9 @@ fn ref_getters(
     let name = bare_ident(&ident);
     let ty = field.rust_type();
     let inner_ty: syn::Type = if partial {
-      syn::parse_quote!(<#ty as #runtime::shape::Shape<#runtime::brina::Brina>>::PartialRefValue<'a>)
+      syn::parse_quote!(<#ty as #runtime::shape::Shape<#runtime::sheer::Sheer>>::PartialRefValue<'a>)
     } else {
-      syn::parse_quote!(<#ty as #runtime::shape::Shape<#runtime::brina::Brina>>::Ref<'a>)
+      syn::parse_quote!(<#ty as #runtime::shape::Shape<#runtime::sheer::Sheer>>::Ref<'a>)
     };
     let optional = partial || field.default().is_some();
     let field_ty: syn::Type = if optional {
@@ -290,8 +290,8 @@ pub(crate) fn emit(
   if let ::core::option::Option::Some(loan) = flavor.borrowed_shape_name() {
     let loan_fields: Vec<_> = fields.iter().map(|field| {
       let field_name = field.ident(); let ty = field.rust_type();
-      if field.default().is_some() { quote_spanned!(Span::mixed_site()=> #field_name: ::core::option::Option<<#ty as #runtime::shape::Shape<#runtime::brina::Brina>>::Ref<'a>>) }
-      else { quote_spanned!(Span::mixed_site()=> #field_name: <#ty as #runtime::shape::Shape<#runtime::brina::Brina>>::Ref<'a>) }
+      if field.default().is_some() { quote_spanned!(Span::mixed_site()=> #field_name: ::core::option::Option<<#ty as #runtime::shape::Shape<#runtime::sheer::Sheer>>::Ref<'a>>) }
+      else { quote_spanned!(Span::mixed_site()=> #field_name: <#ty as #runtime::shape::Shape<#runtime::sheer::Sheer>>::Ref<'a>) }
     }).collect();
     let getters = ref_getters(name, loan, fields, runtime, false)?;
     let whole_loan = quote! { impl #runtime::shape::Selectable for #loan<'_> { type Selector = <#name as #runtime::shape::Selectable>::Selector; type Null = #runtime::shape::Never; } };
@@ -305,7 +305,7 @@ pub(crate) fn emit(
     let loan_text = bare_ident(loan);
     let loan_doc = doc_attr(&format!("Borrowed form of `{name_text}`."));
     outer.extend(
-      quote! { #loan_doc #[allow(non_camel_case_types, non_snake_case, deprecated)] #visibility struct #loan<'a> { #(#loan_fields,)* #meta: #runtime::brina::Meta<'a> } },
+      quote! { #loan_doc #[allow(non_camel_case_types, non_snake_case, deprecated)] #visibility struct #loan<'a> { #(#loan_fields,)* #meta: #runtime::sheer::Meta<'a> } },
     );
     inner.extend(quote_spanned! { Span::mixed_site()=>
       #getters
@@ -313,8 +313,8 @@ pub(crate) fn emit(
       #[allow(clippy::clone_on_copy)]
       impl ::core::clone::Clone for #loan<'_> { fn clone(&self) -> Self { Self { #(#names: ::core::clone::Clone::clone(&self.#names),)* #meta: ::core::clone::Clone::clone(&self.#meta) } } }
       impl ::core::fmt::Debug for #loan<'_> { fn fmt(&self, __brina_f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result { let mut __brina_d=__brina_f.debug_struct(#loan_text); #(__brina_d.field(#field_name_texts, &self.#names);)* __brina_d.finish() } }
-      impl #copy_gen #runtime::shape::IntoOwnedShape<#runtime::brina::Brina, #name #copy_arg> for #loan<'_> {
-        fn to_owned_shape(&self, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::brina::Brina #copy_arg>) -> ::core::result::Result<#name, #runtime::error::DecodeError> {
+      impl #copy_gen #runtime::shape::IntoOwnedShape<#runtime::sheer::Sheer, #name #copy_arg> for #loan<'_> {
+        fn to_owned_shape(&self, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #copy_arg>) -> ::core::result::Result<#name, #runtime::error::DecodeError> {
           ::core::result::Result::Ok(#name { #(#to_owned,)* })
         }
       }
@@ -336,7 +336,7 @@ pub(crate) fn emit(
     let getters = ref_getters(name, loan, fields, runtime, true)?;
     let loan_text = bare_ident(loan);
     let partial_loan_doc = doc_attr(&format!("Partial borrowed form of `{name_text}`."));
-    outer.extend(quote! { #partial_loan_doc #[allow(non_camel_case_types, non_snake_case, deprecated)] #visibility struct #loan<'a> { #(#names: ::core::option::Option<<#types as #runtime::shape::Shape<#runtime::brina::Brina>>::PartialRefValue<'a>>,)* #meta: #runtime::brina::Meta<'a> } });
+    outer.extend(quote! { #partial_loan_doc #[allow(non_camel_case_types, non_snake_case, deprecated)] #visibility struct #loan<'a> { #(#names: ::core::option::Option<<#types as #runtime::shape::Shape<#runtime::sheer::Sheer>>::PartialRefValue<'a>>,)* #meta: #runtime::sheer::Meta<'a> } });
     inner.extend(quote_spanned! { Span::mixed_site()=>
       #getters
       #[allow(clippy::clone_on_copy)]
@@ -345,8 +345,8 @@ pub(crate) fn emit(
       impl #runtime::shape::Keep<#selector> for #loan<'_> {
         fn keep(&mut self, __brina_selector: &#selector, __brina_budget: &mut #runtime::limits::Budget) -> ::core::result::Result<(), #runtime::error::KeepError> { #(#runtime::narrow::keep_field(&mut self.#names, __brina_selector.#wants(), __brina_budget)?;)* ::core::result::Result::Ok(()) }
       }
-      impl #copy_gen #runtime::shape::IntoOwnedShape<#runtime::brina::Brina, #partial #copy_arg> for #loan<'_> {
-        fn to_owned_shape(&self, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::brina::Brina #copy_arg>) -> ::core::result::Result<#partial, #runtime::error::DecodeError> {
+      impl #copy_gen #runtime::shape::IntoOwnedShape<#runtime::sheer::Sheer, #partial #copy_arg> for #loan<'_> {
+        fn to_owned_shape(&self, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #copy_arg>) -> ::core::result::Result<#partial, #runtime::error::DecodeError> {
           ::core::result::Result::Ok(#partial { #(#partial_names: #runtime::shape::IntoOwnedShape::to_owned_shape(&self.#names, __brina_cx)?),* })
         }
       }

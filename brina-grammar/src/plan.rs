@@ -237,7 +237,7 @@ pub(crate) fn lower_layer(layer: &Layer<Span>) -> LayerPlan {
 }
 
 fn unsupported_flavors(options: &TypeOptions<Span>, input: &DeriveInput) -> syn::Result<()> {
-  if !options.flavors().brina() || options.flavors().json() {
+  if !options.flavors().sheer() || options.flavors().json() {
     let span = options
       .flavors_span()
       .copied()

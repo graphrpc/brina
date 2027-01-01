@@ -1,6 +1,6 @@
 use crate::{
-  EmitOptions, FlavorPlan, Plan, bare_ident, brina,
-  brina_shapes::{doc_attr, field_docs},
+  EmitOptions, FlavorPlan, Plan, bare_ident, sheer,
+  sheer_shapes::{doc_attr, field_docs},
 };
 use proc_macro2::{Ident, Span, TokenStream};
 use quote::{format_ident, quote};
@@ -47,33 +47,33 @@ pub(crate) fn emit(
         #[allow(dead_code, non_snake_case)]
         impl #selector {
           #method_doc
-          pub fn #method<__BrinaE, __BrinaF: ::core::future::Future<Output = ::core::result::Result<::core::primitive::bool, __BrinaE>>>(self, __brina_future: __BrinaF) -> #retain<#runtime::brina::fetch::More<#runtime::brina::fetch::Nil, __BrinaF, ::core::primitive::bool, #index>> {
-            #retain { selector: self, pending: #runtime::brina::fetch::Nil }.#method(__brina_future)
+          pub fn #method<__BrinaE, __BrinaF: ::core::future::Future<Output = ::core::result::Result<::core::primitive::bool, __BrinaE>>>(self, __brina_future: __BrinaF) -> #retain<#runtime::sheer::fetch::More<#runtime::sheer::fetch::Nil, __BrinaF, ::core::primitive::bool, #index>> {
+            #retain { selector: self, pending: #runtime::sheer::fetch::Nil }.#method(__brina_future)
           }
         }
         #[allow(dead_code, non_snake_case)]
         impl<__BrinaP> #retain<__BrinaP> {
           #method_doc
-          pub fn #method<__BrinaE, __BrinaF: ::core::future::Future<Output = ::core::result::Result<::core::primitive::bool, __BrinaE>>>(self, __brina_future: __BrinaF) -> #retain<#runtime::brina::fetch::More<__BrinaP, __BrinaF, ::core::primitive::bool, #index>> {
+          pub fn #method<__BrinaE, __BrinaF: ::core::future::Future<Output = ::core::result::Result<::core::primitive::bool, __BrinaE>>>(self, __brina_future: __BrinaF) -> #retain<#runtime::sheer::fetch::More<__BrinaP, __BrinaF, ::core::primitive::bool, #index>> {
             let __brina_field = #index::#variant;
             let __brina_enabled = self.selector.contains(__brina_field);
-            #retain { selector: self.selector, pending: #runtime::brina::fetch::more_if(self.pending, __brina_future, __brina_field, __brina_enabled) }
+            #retain { selector: self.selector, pending: #runtime::sheer::fetch::more_if(self.pending, __brina_future, __brina_field, __brina_enabled) }
           }
         }
       }
     }).collect();
-    outer.extend(quote! { #retain_doc #[must_use] #[allow(dead_code, non_camel_case_types)] #visibility struct #retain<__BrinaP = #runtime::brina::fetch::Nil> { selector: #selector, pending: __BrinaP } });
+    outer.extend(quote! { #retain_doc #[must_use] #[allow(dead_code, non_camel_case_types)] #visibility struct #retain<__BrinaP = #runtime::sheer::fetch::Nil> { selector: #selector, pending: __BrinaP } });
     inner.extend(quote! {
-      impl #runtime::brina::fetch::RetainField<#selector> for #index {
+      impl #runtime::sheer::fetch::RetainField<#selector> for #index {
         fn remove(&self, __brina_selector: &mut #selector) { __brina_selector.remove(*self); }
       }
       #(#methods)*
       #[allow(dead_code)]
       impl<__BrinaP> #retain<__BrinaP> {
         #[doc = " Runs the pending retain checks and returns the resulting selector."]
-        pub fn join<__BrinaE>(self) -> #runtime::brina::fetch::RetainJoin<#selector, __BrinaP, __BrinaE>
-        where __BrinaP: #runtime::brina::fetch::Runs<__BrinaE> + #runtime::brina::fetch::Retains<#selector> {
-          #runtime::brina::fetch::retain_join(self.selector, self.pending)
+        pub fn join<__BrinaE>(self) -> #runtime::sheer::fetch::RetainJoin<#selector, __BrinaP, __BrinaE>
+        where __BrinaP: #runtime::sheer::fetch::Runs<__BrinaE> + #runtime::sheer::fetch::Retains<#selector> {
+          #runtime::sheer::fetch::retain_join(self.selector, self.pending)
         }
       }
     });
@@ -97,10 +97,10 @@ pub(crate) fn emit(
     .collect();
   let markers: Vec<_> = fields
     .iter()
-    .map(|field| brina::marker(field, false, options))
+    .map(|field| sheer::marker(field, false, options))
     .collect();
-  let cursor = quote!(#runtime::brina::field::cursor);
-  let handles = quote!(#runtime::brina::field_decoder);
+  let cursor = quote!(#runtime::sheer::field::cursor);
+  let handles = quote!(#runtime::sheer::field_decoder);
   let encoder_doc = doc_attr(&format!("Field-by-field encoder for `{name_text}`."));
   let field_enum_doc = doc_attr(&format!("A field yielded by `{}`.", bare_ident(decoder)));
   let decoder_doc = doc_attr(&format!("Field-by-field decoder for `{name_text}`."));
@@ -117,8 +117,8 @@ pub(crate) fn emit(
     #encoder_doc
     #[must_use]
     #[allow(dead_code, non_camel_case_types, non_upper_case_globals, private_interfaces, private_bounds)]
-    #visibility struct #encoder<'c, __BrinaS: #runtime::brina::field_encoder::Space, __BrinaL: #runtime::brina::field_encoder::LengthMemory = #runtime::brina::field_encoder::Unnamed, #(const #flags: ::core::primitive::bool = false,)* __BrinaP = #runtime::brina::fetch::Nil> {
-      writer: #runtime::brina::field_encoder::FieldWriter<'c, __BrinaS, __BrinaL>, pending: __BrinaP,
+    #visibility struct #encoder<'c, __BrinaS: #runtime::sheer::field_encoder::Space, __BrinaL: #runtime::sheer::field_encoder::LengthMemory = #runtime::sheer::field_encoder::Unnamed, #(const #flags: ::core::primitive::bool = false,)* __BrinaP = #runtime::sheer::fetch::Nil> {
+      writer: #runtime::sheer::field_encoder::FieldWriter<'c, __BrinaS, __BrinaL>, pending: __BrinaP,
     }
     #field_enum_doc
     #[allow(dead_code, non_camel_case_types, private_interfaces, private_bounds, deprecated, clippy::enum_variant_names)]
@@ -134,8 +134,8 @@ pub(crate) fn emit(
     let head = &heads[i];
     let encode = names.encode_name().expect("field encoder method");
     let fetch = names.fetch_name().expect("field fetch method");
-    let marker = brina::marker(field, false, options);
-    let value_marker = brina::marker(field, true, options);
+    let marker = sheer::marker(field, false, options);
+    let value_marker = sheer::marker(field, true, options);
     let field_text = bare_ident(field.ident());
     let encode_doc = field_docs(field.docs(), &format!("Encodes field `{field_text}`."));
     let fetch_doc = field_docs(
@@ -163,21 +163,21 @@ pub(crate) fn emit(
       quote!(__BrinaV)
     };
     let value_bound = if field.nullable() {
-      quote!(#runtime::source::Source<#runtime::brina::Brina, #value_marker, Null = #runtime::shape::Never>)
+      quote!(#runtime::source::Source<#runtime::sheer::Sheer, #value_marker, Null = #runtime::shape::Never>)
     } else {
-      quote!(#runtime::source::Source<#runtime::brina::Brina, #value_marker>)
+      quote!(#runtime::source::Source<#runtime::sheer::Sheer, #value_marker>)
     };
     transitions.push(quote! {
       #[allow(dead_code, non_snake_case, non_upper_case_globals, private_interfaces, private_bounds, clippy::type_complexity)]
-      impl<'c, __BrinaS: #runtime::brina::field_encoder::Space, __BrinaL: #runtime::brina::field_encoder::LengthMemory, __BrinaP, #(const #other: ::core::primitive::bool),*> #encoder<'c, __BrinaS, __BrinaL, #(#before,)* __BrinaP> {
+      impl<'c, __BrinaS: #runtime::sheer::field_encoder::Space, __BrinaL: #runtime::sheer::field_encoder::LengthMemory, __BrinaP, #(const #other: ::core::primitive::bool),*> #encoder<'c, __BrinaS, __BrinaL, #(#before,)* __BrinaP> {
         #encode_doc
         pub fn #encode<__BrinaV: #value_bound>(mut self, __brina_value: #arg) -> ::core::result::Result<#encoder<'c, __BrinaS, __BrinaL, #(#after,)* __BrinaP>, #runtime::error::EncodeError> {
           self.writer.field::<#marker, _>(&#head, &__brina_value)?;
           ::core::result::Result::Ok(#encoder { writer: self.writer, pending: self.pending })
         }
         #fetch_doc
-        pub fn #fetch<__BrinaV: #value_bound, __BrinaE, __BrinaF: ::core::future::Future<Output = ::core::result::Result<#arg, __BrinaE>>>(self, __brina_future: __BrinaF) -> #encoder<'c, __BrinaS, __BrinaL, #(#after,)* #runtime::brina::fetch::More<__BrinaP, __BrinaF, #arg, #runtime::brina::fetch::Field<#marker>>> {
-          #encoder { writer: self.writer, pending: #runtime::brina::fetch::more(self.pending, __brina_future, #runtime::brina::fetch::field(#head)) }
+        pub fn #fetch<__BrinaV: #value_bound, __BrinaE, __BrinaF: ::core::future::Future<Output = ::core::result::Result<#arg, __BrinaE>>>(self, __brina_future: __BrinaF) -> #encoder<'c, __BrinaS, __BrinaL, #(#after,)* #runtime::sheer::fetch::More<__BrinaP, __BrinaF, #arg, #runtime::sheer::fetch::Field<#marker>>> {
+          #encoder { writer: self.writer, pending: #runtime::sheer::fetch::more(self.pending, __brina_future, #runtime::sheer::fetch::field(#head)) }
         }
       }
     });
@@ -203,30 +203,30 @@ pub(crate) fn emit(
     #[allow(dead_code, private_interfaces, private_bounds)]
     impl #name {
       #[doc = " Starts a field-by-field encoder."]
-      pub fn encoder<'c, __BrinaQ: #runtime::brina::field_encoder::Place>(__brina_place: __BrinaQ, __brina_context: &'c #runtime::brina::Context) -> #encoder<'c, __BrinaQ::Space> {
-        #encoder { writer: #runtime::brina::field_encoder::FieldWriter::new(__brina_place, __brina_context, #runtime::brina::field_encoder::Unnamed), pending: #runtime::brina::fetch::Nil }
+      pub fn encoder<'c, __BrinaQ: #runtime::sheer::field_encoder::Place>(__brina_place: __BrinaQ, __brina_context: &'c #runtime::sheer::Context) -> #encoder<'c, __BrinaQ::Space> {
+        #encoder { writer: #runtime::sheer::field_encoder::FieldWriter::new(__brina_place, __brina_context, #runtime::sheer::field_encoder::Unnamed), pending: #runtime::sheer::fetch::Nil }
       }
       #[doc = " Starts a field-by-field encoder using the given allocator."]
-      pub fn encoder_in<'c, __BrinaQ: #runtime::brina::field_encoder::Place, __BrinaA: #runtime::alloc::Allocator>(__brina_place: __BrinaQ, __brina_context: &'c #runtime::brina::Context, __brina_alloc: &'c __BrinaA) -> #encoder<'c, __BrinaQ::Space, &'c __BrinaA> {
-        #encoder { writer: #runtime::brina::field_encoder::FieldWriter::new(__brina_place, __brina_context, __brina_alloc), pending: #runtime::brina::fetch::Nil }
+      pub fn encoder_in<'c, __BrinaQ: #runtime::sheer::field_encoder::Place, __BrinaA: #runtime::alloc::Allocator>(__brina_place: __BrinaQ, __brina_context: &'c #runtime::sheer::Context, __brina_alloc: &'c __BrinaA) -> #encoder<'c, __BrinaQ::Space, &'c __BrinaA> {
+        #encoder { writer: #runtime::sheer::field_encoder::FieldWriter::new(__brina_place, __brina_context, __brina_alloc), pending: #runtime::sheer::fetch::Nil }
       }
       #[doc = " Starts a field-by-field decoder."]
-      pub fn decoder<'de, 'c>(__brina_input: &'de [::core::primitive::u8], __brina_context: &'c #runtime::brina::Context) -> #decoder<'de, 'c> { Self::decoder_in(__brina_input, __brina_context, #runtime::alloc::global()) }
+      pub fn decoder<'de, 'c>(__brina_input: &'de [::core::primitive::u8], __brina_context: &'c #runtime::sheer::Context) -> #decoder<'de, 'c> { Self::decoder_in(__brina_input, __brina_context, #runtime::alloc::global()) }
       #[doc = " Starts a field-by-field decoder using the given allocator."]
-      pub fn decoder_in<'de, 'c, __BrinaA>(__brina_input: &'de [::core::primitive::u8], __brina_context: &'c #runtime::brina::Context, __brina_alloc: __BrinaA) -> #decoder<'de, 'c, __BrinaA> { #decoder { cursor: #cursor::Cursor::new_in(__brina_input, __brina_context, __brina_alloc) } }
+      pub fn decoder_in<'de, 'c, __BrinaA>(__brina_input: &'de [::core::primitive::u8], __brina_context: &'c #runtime::sheer::Context, __brina_alloc: __BrinaA) -> #decoder<'de, 'c, __BrinaA> { #decoder { cursor: #cursor::Cursor::new_in(__brina_input, __brina_context, __brina_alloc) } }
     }
     #(#transitions)*
     #[allow(dead_code, non_upper_case_globals, private_interfaces, private_bounds)]
-    impl<'c, __BrinaS: #runtime::brina::field_encoder::Space, __BrinaL: #runtime::brina::field_encoder::LengthMemory, __BrinaP, #(const #flags: ::core::primitive::bool),*> #encoder<'c, __BrinaS, __BrinaL, #(#flags,)* __BrinaP> {
+    impl<'c, __BrinaS: #runtime::sheer::field_encoder::Space, __BrinaL: #runtime::sheer::field_encoder::LengthMemory, __BrinaP, #(const #flags: ::core::primitive::bool),*> #encoder<'c, __BrinaS, __BrinaL, #(#flags,)* __BrinaP> {
       #[doc = " Runs the scheduled field fetches and writes their encoded values."]
-      pub fn join<__BrinaE>(self) -> #runtime::brina::fetch::Join<#encoder<'c, __BrinaS, __BrinaL, #(#flags,)* #runtime::brina::fetch::Nil>, __BrinaP, __BrinaE>
-      where __BrinaE: ::core::convert::From<#runtime::error::EncodeError>, __BrinaP: #runtime::brina::fetch::Runs<__BrinaE> + #runtime::brina::fetch::Writes<#runtime::brina::field_encoder::FieldWriter<'c, __BrinaS, __BrinaL>> {
-        let __brina_end = #encoder { writer: self.writer, pending: #runtime::brina::fetch::Nil };
-        #runtime::brina::fetch::join(__brina_end, self.pending, |__brina_end, __brina_pending| #runtime::brina::fetch::Writes::write(__brina_pending, &mut __brina_end.writer))
+      pub fn join<__BrinaE>(self) -> #runtime::sheer::fetch::Join<#encoder<'c, __BrinaS, __BrinaL, #(#flags,)* #runtime::sheer::fetch::Nil>, __BrinaP, __BrinaE>
+      where __BrinaE: ::core::convert::From<#runtime::error::EncodeError>, __BrinaP: #runtime::sheer::fetch::Runs<__BrinaE> + #runtime::sheer::fetch::Writes<#runtime::sheer::field_encoder::FieldWriter<'c, __BrinaS, __BrinaL>> {
+        let __brina_end = #encoder { writer: self.writer, pending: #runtime::sheer::fetch::Nil };
+        #runtime::sheer::fetch::join(__brina_end, self.pending, |__brina_end, __brina_pending| #runtime::sheer::fetch::Writes::write(__brina_pending, &mut __brina_end.writer))
       }
     }
     #[allow(dead_code, non_upper_case_globals, private_interfaces, private_bounds)]
-    impl<__BrinaS: #runtime::brina::field_encoder::Space, __BrinaL: #runtime::brina::field_encoder::LengthMemory, #(const #optional_flags: ::core::primitive::bool),*> #encoder<'_, __BrinaS, __BrinaL, #(#finish_flags,)* #runtime::brina::fetch::Nil> {
+    impl<__BrinaS: #runtime::sheer::field_encoder::Space, __BrinaL: #runtime::sheer::field_encoder::LengthMemory, #(const #optional_flags: ::core::primitive::bool),*> #encoder<'_, __BrinaS, __BrinaL, #(#finish_flags,)* #runtime::sheer::fetch::Nil> {
       #[doc = " Finishes encoding and returns the output buffer."]
       pub fn finish(self) -> ::core::result::Result<__BrinaS::Output, #runtime::error::EncodeError> { self.writer.finish() }
     }
@@ -264,7 +264,7 @@ pub(crate) fn emit(
       .collect();
     let values: Vec<_> = fields
       .iter()
-      .map(|field| brina::marker(field, true, options))
+      .map(|field| sheer::marker(field, true, options))
       .collect();
     let partial_encoder_doc = doc_attr(&format!(
       "Selected field-by-field encoder for `{name_text}`."
@@ -280,8 +280,8 @@ pub(crate) fn emit(
       #partial_encoder_doc
       #[must_use]
       #[allow(dead_code, non_camel_case_types, non_upper_case_globals, private_interfaces, private_bounds)]
-      #visibility struct #partial_encoder<'s, 'c, __BrinaS: #runtime::brina::field_encoder::Space, __BrinaL: #runtime::brina::field_encoder::LengthMemory = #runtime::brina::field_encoder::Unnamed, #(const #flags: ::core::primitive::bool = false,)* __BrinaP = #runtime::brina::fetch::Nil> {
-        writer: #runtime::brina::field_encoder::FieldWriter<'c, __BrinaS, __BrinaL>, selector: &'s #selector, pending: __BrinaP,
+      #visibility struct #partial_encoder<'s, 'c, __BrinaS: #runtime::sheer::field_encoder::Space, __BrinaL: #runtime::sheer::field_encoder::LengthMemory = #runtime::sheer::field_encoder::Unnamed, #(const #flags: ::core::primitive::bool = false,)* __BrinaP = #runtime::sheer::fetch::Nil> {
+        writer: #runtime::sheer::field_encoder::FieldWriter<'c, __BrinaS, __BrinaL>, selector: &'s #selector, pending: __BrinaP,
       }
       #partial_field_doc
       #[allow(dead_code, non_camel_case_types, private_interfaces, private_bounds, deprecated, clippy::enum_variant_names)]
@@ -331,16 +331,16 @@ pub(crate) fn emit(
       };
       transitions.push(quote! {
         #[allow(dead_code, non_snake_case, non_upper_case_globals, private_interfaces, private_bounds, clippy::type_complexity)]
-        impl<'s, 'c, __BrinaS: #runtime::brina::field_encoder::Space, __BrinaL: #runtime::brina::field_encoder::LengthMemory, __BrinaP, #(const #other: ::core::primitive::bool),*> #partial_encoder<'s, 'c, __BrinaS, __BrinaL, #(#before,)* __BrinaP> {
+        impl<'s, 'c, __BrinaS: #runtime::sheer::field_encoder::Space, __BrinaL: #runtime::sheer::field_encoder::LengthMemory, __BrinaP, #(const #other: ::core::primitive::bool),*> #partial_encoder<'s, 'c, __BrinaS, __BrinaL, #(#before,)* __BrinaP> {
           #encode_doc
-          pub fn #encode<__BrinaV: #runtime::codec::PartialEncode<#runtime::brina::Brina, #value_marker>>(mut self, __brina_value: #arg) -> ::core::result::Result<#partial_encoder<'s, 'c, __BrinaS, __BrinaL, #(#after,)* __BrinaP>, #runtime::error::EncodeError> {
+          pub fn #encode<__BrinaV: #runtime::codec::PartialEncode<#runtime::sheer::Sheer, #value_marker>>(mut self, __brina_value: #arg) -> ::core::result::Result<#partial_encoder<'s, 'c, __BrinaS, __BrinaL, #(#after,)* __BrinaP>, #runtime::error::EncodeError> {
             self.writer.selected_field::<#marker, _>(&#head, &__brina_value, self.selector.#want())?;
             ::core::result::Result::Ok(#partial_encoder { writer: self.writer, selector: self.selector, pending: self.pending })
           }
           #fetch_doc
-          pub fn #fetch<__BrinaV: #runtime::codec::PartialEncode<#runtime::brina::Brina, #value_marker>, __BrinaE, __BrinaF: ::core::future::Future<Output = ::core::result::Result<#arg, __BrinaE>>>(self, __brina_future: __BrinaF) -> #partial_encoder<'s, 'c, __BrinaS, __BrinaL, #(#after,)* #runtime::brina::fetch::More<__BrinaP, __BrinaF, #arg, #runtime::brina::fetch::SelectedField<'s, #marker>>> {
+          pub fn #fetch<__BrinaV: #runtime::codec::PartialEncode<#runtime::sheer::Sheer, #value_marker>, __BrinaE, __BrinaF: ::core::future::Future<Output = ::core::result::Result<#arg, __BrinaE>>>(self, __brina_future: __BrinaF) -> #partial_encoder<'s, 'c, __BrinaS, __BrinaL, #(#after,)* #runtime::sheer::fetch::More<__BrinaP, __BrinaF, #arg, #runtime::sheer::fetch::SelectedField<'s, #marker>>> {
             let __brina_want = self.selector.#want(); let __brina_enabled = !::core::matches!(__brina_want, #runtime::selector::Want::None);
-            #partial_encoder { writer: self.writer, selector: self.selector, pending: #runtime::brina::fetch::more_if(self.pending, __brina_future, #runtime::brina::fetch::selected_field(#head, __brina_want), __brina_enabled) }
+            #partial_encoder { writer: self.writer, selector: self.selector, pending: #runtime::sheer::fetch::more_if(self.pending, __brina_future, #runtime::sheer::fetch::selected_field(#head, __brina_want), __brina_enabled) }
           }
         }
       });
@@ -349,30 +349,30 @@ pub(crate) fn emit(
       #[allow(dead_code, private_interfaces, private_bounds)]
       impl #name {
         #[doc = " Starts a selected field-by-field encoder."]
-        pub fn partial_encoder<'s, 'c, __BrinaQ: #runtime::brina::field_encoder::Place>(__brina_place: __BrinaQ, __brina_selector: &'s #selector, __brina_context: &'c #runtime::brina::Context) -> #partial_encoder<'s, 'c, __BrinaQ::Space> {
-          #partial_encoder { writer: #runtime::brina::field_encoder::FieldWriter::new(__brina_place, __brina_context, #runtime::brina::field_encoder::Unnamed), selector: __brina_selector, pending: #runtime::brina::fetch::Nil }
+        pub fn partial_encoder<'s, 'c, __BrinaQ: #runtime::sheer::field_encoder::Place>(__brina_place: __BrinaQ, __brina_selector: &'s #selector, __brina_context: &'c #runtime::sheer::Context) -> #partial_encoder<'s, 'c, __BrinaQ::Space> {
+          #partial_encoder { writer: #runtime::sheer::field_encoder::FieldWriter::new(__brina_place, __brina_context, #runtime::sheer::field_encoder::Unnamed), selector: __brina_selector, pending: #runtime::sheer::fetch::Nil }
         }
         #[doc = " Starts a selected field-by-field encoder using the given allocator."]
-        pub fn partial_encoder_in<'s, 'c, __BrinaQ: #runtime::brina::field_encoder::Place, __BrinaA: #runtime::alloc::Allocator>(__brina_place: __BrinaQ, __brina_selector: &'s #selector, __brina_context: &'c #runtime::brina::Context, __brina_alloc: &'c __BrinaA) -> #partial_encoder<'s, 'c, __BrinaQ::Space, &'c __BrinaA> {
-          #partial_encoder { writer: #runtime::brina::field_encoder::FieldWriter::new(__brina_place, __brina_context, __brina_alloc), selector: __brina_selector, pending: #runtime::brina::fetch::Nil }
+        pub fn partial_encoder_in<'s, 'c, __BrinaQ: #runtime::sheer::field_encoder::Place, __BrinaA: #runtime::alloc::Allocator>(__brina_place: __BrinaQ, __brina_selector: &'s #selector, __brina_context: &'c #runtime::sheer::Context, __brina_alloc: &'c __BrinaA) -> #partial_encoder<'s, 'c, __BrinaQ::Space, &'c __BrinaA> {
+          #partial_encoder { writer: #runtime::sheer::field_encoder::FieldWriter::new(__brina_place, __brina_context, __brina_alloc), selector: __brina_selector, pending: #runtime::sheer::fetch::Nil }
         }
         #[doc = " Starts a selected field-by-field decoder."]
-        pub fn partial_decoder<'de, 'c, 's>(__brina_input: &'de [::core::primitive::u8], __brina_selector: &'s #selector, __brina_context: &'c #runtime::brina::Context) -> #partial_decoder<'de, 'c, 's> { Self::partial_decoder_in(__brina_input, __brina_selector, __brina_context, #runtime::alloc::global()) }
+        pub fn partial_decoder<'de, 'c, 's>(__brina_input: &'de [::core::primitive::u8], __brina_selector: &'s #selector, __brina_context: &'c #runtime::sheer::Context) -> #partial_decoder<'de, 'c, 's> { Self::partial_decoder_in(__brina_input, __brina_selector, __brina_context, #runtime::alloc::global()) }
         #[doc = " Starts a selected field-by-field decoder using the given allocator."]
-        pub fn partial_decoder_in<'de, 'c, 's, __BrinaA>(__brina_input: &'de [::core::primitive::u8], __brina_selector: &'s #selector, __brina_context: &'c #runtime::brina::Context, __brina_alloc: __BrinaA) -> #partial_decoder<'de, 'c, 's, __BrinaA> { #partial_decoder { cursor: #cursor::Cursor::new_in(__brina_input, __brina_context, __brina_alloc), selector: __brina_selector } }
+        pub fn partial_decoder_in<'de, 'c, 's, __BrinaA>(__brina_input: &'de [::core::primitive::u8], __brina_selector: &'s #selector, __brina_context: &'c #runtime::sheer::Context, __brina_alloc: __BrinaA) -> #partial_decoder<'de, 'c, 's, __BrinaA> { #partial_decoder { cursor: #cursor::Cursor::new_in(__brina_input, __brina_context, __brina_alloc), selector: __brina_selector } }
       }
       #(#transitions)*
       #[allow(dead_code, non_upper_case_globals, private_interfaces, private_bounds)]
-      impl<'s, 'c, __BrinaS: #runtime::brina::field_encoder::Space, __BrinaL: #runtime::brina::field_encoder::LengthMemory, __BrinaP, #(const #flags: ::core::primitive::bool),*> #partial_encoder<'s, 'c, __BrinaS, __BrinaL, #(#flags,)* __BrinaP> {
+      impl<'s, 'c, __BrinaS: #runtime::sheer::field_encoder::Space, __BrinaL: #runtime::sheer::field_encoder::LengthMemory, __BrinaP, #(const #flags: ::core::primitive::bool),*> #partial_encoder<'s, 'c, __BrinaS, __BrinaL, #(#flags,)* __BrinaP> {
         #[doc = " Runs the scheduled field fetches and writes their selected values."]
-        pub fn join<__BrinaE>(self) -> #runtime::brina::fetch::Join<#partial_encoder<'s, 'c, __BrinaS, __BrinaL, #(#flags,)* #runtime::brina::fetch::Nil>, __BrinaP, __BrinaE>
-        where __BrinaE: ::core::convert::From<#runtime::error::EncodeError>, __BrinaP: #runtime::brina::fetch::Runs<__BrinaE> + #runtime::brina::fetch::Writes<#runtime::brina::field_encoder::FieldWriter<'c, __BrinaS, __BrinaL>> {
-          let __brina_end = #partial_encoder { writer: self.writer, selector: self.selector, pending: #runtime::brina::fetch::Nil };
-          #runtime::brina::fetch::join(__brina_end, self.pending, |__brina_end, __brina_pending| #runtime::brina::fetch::Writes::write(__brina_pending, &mut __brina_end.writer))
+        pub fn join<__BrinaE>(self) -> #runtime::sheer::fetch::Join<#partial_encoder<'s, 'c, __BrinaS, __BrinaL, #(#flags,)* #runtime::sheer::fetch::Nil>, __BrinaP, __BrinaE>
+        where __BrinaE: ::core::convert::From<#runtime::error::EncodeError>, __BrinaP: #runtime::sheer::fetch::Runs<__BrinaE> + #runtime::sheer::fetch::Writes<#runtime::sheer::field_encoder::FieldWriter<'c, __BrinaS, __BrinaL>> {
+          let __brina_end = #partial_encoder { writer: self.writer, selector: self.selector, pending: #runtime::sheer::fetch::Nil };
+          #runtime::sheer::fetch::join(__brina_end, self.pending, |__brina_end, __brina_pending| #runtime::sheer::fetch::Writes::write(__brina_pending, &mut __brina_end.writer))
         }
       }
       #[allow(dead_code, non_upper_case_globals, private_interfaces, private_bounds)]
-      impl<__BrinaS: #runtime::brina::field_encoder::Space, __BrinaL: #runtime::brina::field_encoder::LengthMemory, #(const #flags: ::core::primitive::bool),*> #partial_encoder<'_, '_, __BrinaS, __BrinaL, #(#flags,)* #runtime::brina::fetch::Nil> {
+      impl<__BrinaS: #runtime::sheer::field_encoder::Space, __BrinaL: #runtime::sheer::field_encoder::LengthMemory, #(const #flags: ::core::primitive::bool),*> #partial_encoder<'_, '_, __BrinaS, __BrinaL, #(#flags,)* #runtime::sheer::fetch::Nil> {
         #[doc = " Finishes encoding and returns the output buffer."]
         pub fn finish(self) -> ::core::result::Result<__BrinaS::Output, #runtime::error::EncodeError> { self.writer.finish() }
       }

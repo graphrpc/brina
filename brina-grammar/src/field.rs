@@ -28,28 +28,28 @@ pub(crate) enum Front {
 /// The flavors of a type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Flavors {
-  brina: bool,
+  sheer: bool,
   json: bool,
 }
 
 impl Flavors {
   /// The binary flavor. A type that names none has this one.
-  pub const BRINA: Self = Self::of(true, false);
+  pub const SHEER: Self = Self::of(true, false);
   /// JSON.
   pub const JSON: Self = Self::of(false, true);
 
-  pub(crate) const fn of(brina: bool, json: bool) -> Self {
-    Self { brina, json }
+  pub(crate) const fn of(sheer: bool, json: bool) -> Self {
+    Self { sheer, json }
   }
 
   /// These flavors, and those of `other`.
   pub const fn with(self, other: Self) -> Self {
-    Self::of(self.brina || other.brina, self.json || other.json)
+    Self::of(self.sheer || other.sheer, self.json || other.json)
   }
 
   /// Whether the type has the binary flavor.
-  pub const fn brina(&self) -> bool {
-    self.brina
+  pub const fn sheer(&self) -> bool {
+    self.sheer
   }
 
   /// Whether the type has the json flavor.
@@ -59,9 +59,9 @@ impl Flavors {
 }
 
 impl Default for Flavors {
-  /// A type that names no flavor has `brina`.
+  /// A type that names no flavor has `sheer`.
   fn default() -> Self {
-    Self::BRINA
+    Self::SHEER
   }
 }
 

@@ -1,4 +1,4 @@
-//! Brina marker resolution for defaults.
+//! Sheer marker resolution for defaults.
 
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -10,7 +10,7 @@ use crate::{
 };
 
 impl DefaultGuard {
-  /// Builds the effective Brina marker under the emitter's runtime path.
+  /// Builds the effective Sheer marker under the emitter's runtime path.
   ///
   /// # Errors
   ///
@@ -35,15 +35,15 @@ impl DefaultGuard {
       .map(|proxy| quote!(<#proxy as #runtime::proxy::Proxy>::Repr))
       .unwrap_or_else(|| quote!(#ty));
     let (mut marker, already_nullable) = match layer.kind() {
-      LayerKind::Open => (quote!(#runtime::brina::SingleOf<#representation>), true),
+      LayerKind::Open => (quote!(#runtime::sheer::SingleOf<#representation>), true),
       LayerKind::Nullable(inner) if unchanged(inner) => {
-        (quote!(#runtime::brina::SingleOf<#representation>), true)
+        (quote!(#runtime::sheer::SingleOf<#representation>), true)
       }
       LayerKind::List(inner) | LayerKind::Set(inner) if unchanged(inner) => {
-        (quote!(#runtime::brina::SingleOf<#representation>), true)
+        (quote!(#runtime::sheer::SingleOf<#representation>), true)
       }
       LayerKind::Map(key, value) if unchanged(key) && unchanged(value) => {
-        (quote!(#runtime::brina::SingleOf<#representation>), true)
+        (quote!(#runtime::sheer::SingleOf<#representation>), true)
       }
       LayerKind::Leaf(leaf) => (leaf_marker(*leaf, runtime), false),
       LayerKind::Nullable(inner)
@@ -71,15 +71,15 @@ impl DefaultGuard {
     }
     if let Some(wire) = layer.wire() {
       let encoding = match wire {
-        WireEncoding::Varint => quote!(#runtime::brina::encoding::Varint),
-        WireEncoding::Fixed32 => quote!(#runtime::brina::encoding::Fixed32),
-        WireEncoding::Fixed64 => quote!(#runtime::brina::encoding::Fixed64),
+        WireEncoding::Varint => quote!(#runtime::sheer::encoding::Varint),
+        WireEncoding::Fixed32 => quote!(#runtime::sheer::encoding::Fixed32),
+        WireEncoding::Fixed64 => quote!(#runtime::sheer::encoding::Fixed64),
       };
       marker = quote!(<#marker as #runtime::marker::WithWire<#encoding>>::Out);
     }
     if layer.is_packed() {
       marker =
-        quote!(<#marker as #runtime::marker::Repacked<#runtime::brina::encoding::Varint>>::Out);
+        quote!(<#marker as #runtime::marker::Repacked<#runtime::sheer::encoding::Varint>>::Out);
     }
     syn::parse2(marker).map_err(|_| {
       PlanError::new(
@@ -96,10 +96,10 @@ fn leaf_marker(leaf: LeafKind, runtime: &Path) -> TokenStream {
     LeafKind::String => quote!(#runtime::marker::StringMarker),
     LeafKind::Bytes => quote!(#runtime::marker::BytesMarker),
     LeafKind::Fixed128 => {
-      quote!(#runtime::marker::ScalarMarker<[::core::primitive::u8; 16], #runtime::brina::encoding::Fixed128>)
+      quote!(#runtime::marker::ScalarMarker<[::core::primitive::u8; 16], #runtime::sheer::encoding::Fixed128>)
     }
     LeafKind::Fixed256 => {
-      quote!(#runtime::marker::ScalarMarker<[::core::primitive::u8; 32], #runtime::brina::encoding::Fixed256>)
+      quote!(#runtime::marker::ScalarMarker<[::core::primitive::u8; 32], #runtime::sheer::encoding::Fixed256>)
     }
   }
 }

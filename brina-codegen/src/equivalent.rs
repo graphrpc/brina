@@ -1,4 +1,4 @@
-//! Checked alternative representations under a message's Brina marker.
+//! Checked alternative representations under a message's Sheer marker.
 
 use proc_macro2::{Ident, Span, TokenStream};
 use quote::{format_ident, quote, quote_spanned};
@@ -36,7 +36,7 @@ pub(crate) fn metadata(plan: &Plan, options: &EmitOptions) -> Result<TokenStream
   let mut entries = Vec::new();
   let mut required = Vec::new();
   for (i, field) in plan.fields().iter().enumerate() {
-    let marker = crate::brina::marker(field, false, options);
+    let marker = crate::sheer::marker(field, false, options);
     let tag = field.tag();
     let rank = field.rank();
     let head = format_ident!("__brina_head_{i}", span = Span::mixed_site());
@@ -56,21 +56,21 @@ pub(crate) fn metadata(plan: &Plan, options: &EmitOptions) -> Result<TokenStream
       #[doc(hidden)] #[allow(non_snake_case, private_bounds, private_interfaces)] pub fn #write_name<__BrinaP, __BrinaV>(
         __brina_to: &mut __BrinaP, __brina_value: &__BrinaV, __brina_sel: &<#target as #runtime::shape::Selectable>::Selector,
       ) -> ::core::result::Result<(), __BrinaP::Stop>
-      where __BrinaP: #runtime::brina::Pass, __BrinaV: ?::core::marker::Sized + #runtime::codec::PartialEncode<#runtime::brina::Brina, #marker> {
+      where __BrinaP: #runtime::sheer::Pass, __BrinaV: ?::core::marker::Sized + #runtime::codec::PartialEncode<#runtime::sheer::Sheer, #marker> {
         let _ = __brina_sel;
         __brina_to.field::<#marker, __BrinaV>(&#head, ::core::option::Option::Some(__brina_value), #want)
       }
       #[doc(hidden)] #[allow(non_snake_case, private_bounds, private_interfaces)] pub fn #read_name<'__brina_de, __BrinaA, __BrinaV>(
-        __brina_record: #runtime::brina::field::Incoming<'_, '__brina_de, '_, __BrinaA>, __brina_slot: &mut ::core::option::Option<__BrinaV>,
-      ) -> ::core::result::Result<#runtime::brina::field::Taken, #runtime::error::DecodeError>
-      where __BrinaV: #runtime::codec::Decode<'__brina_de, #runtime::brina::Brina, #marker, __BrinaA> {
+        __brina_record: #runtime::sheer::field::Incoming<'_, '__brina_de, '_, __BrinaA>, __brina_slot: &mut ::core::option::Option<__BrinaV>,
+      ) -> ::core::result::Result<#runtime::sheer::field::Taken, #runtime::error::DecodeError>
+      where __BrinaV: #runtime::codec::Decode<'__brina_de, #runtime::sheer::Sheer, #marker, __BrinaA> {
         __brina_record.value::<#marker, __BrinaV>(__brina_slot)
       }
       #[doc(hidden)] #[allow(non_snake_case, private_bounds, private_interfaces)] pub fn #finish_name<'__brina_de, __BrinaA, __BrinaV>(
-        __brina_slot: ::core::option::Option<__BrinaV>, __brina_at: ::core::primitive::usize, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::brina::Brina, __BrinaA>,
+        __brina_slot: ::core::option::Option<__BrinaV>, __brina_at: ::core::primitive::usize, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer, __BrinaA>,
       ) -> ::core::result::Result<__BrinaV, #runtime::error::DecodeError>
-      where __BrinaV: #runtime::codec::Decode<'__brina_de, #runtime::brina::Brina, #marker, __BrinaA> {
-        #runtime::brina::field::finish_field::<#marker, __BrinaV, __BrinaA>(__brina_slot, #qualified, __brina_at, __brina_cx)
+      where __BrinaV: #runtime::codec::Decode<'__brina_de, #runtime::sheer::Sheer, #marker, __BrinaA> {
+        #runtime::sheer::field::finish_field::<#marker, __BrinaV, __BrinaA>(__brina_slot, #qualified, __brina_at, __brina_cx)
       }
     });
     required.push(
@@ -84,7 +84,7 @@ pub(crate) fn metadata(plan: &Plan, options: &EmitOptions) -> Result<TokenStream
       #[doc(hidden)] #[allow(non_upper_case_globals)] pub const __brina_equiv_unknown: ::core::primitive::bool = #unknown;
       #[doc(hidden)] #[allow(non_upper_case_globals)] pub const __brina_equiv_places: ::core::primitive::u32 = #count;
       #[doc(hidden)] #[allow(non_upper_case_globals)] pub const __brina_equiv_words: ::core::primitive::usize = #words;
-      #[doc(hidden)] #[inline(always)] pub fn __brina_equiv_classify(__brina_key: #runtime::brina::Key) -> ::core::option::Option<(::core::primitive::u32, #runtime::brina::field::Form)> {
+      #[doc(hidden)] #[inline(always)] pub fn __brina_equiv_classify(__brina_key: #runtime::sheer::Key) -> ::core::option::Option<(::core::primitive::u32, #runtime::sheer::field::Form)> {
         #classifier(__brina_key).map(|(__brina_field, __brina_form)| (::core::convert::Into::<::core::primitive::u32>::into(__brina_field), __brina_form))
       }
       const fn __brina_equiv_has(__brina_tags: &[::core::primitive::u32], __brina_tag: ::core::primitive::u32) -> ::core::primitive::bool {
@@ -226,18 +226,18 @@ pub(crate) fn emit(
       }
       impl #runtime::selector::Place for __BrinaField { const PLACES: ::core::primitive::u32 = #target::__brina_equiv_places; }
       #[inline(always)]
-      fn __brina_classify(__brina_key: #runtime::brina::Key) -> ::core::option::Option<(__BrinaField, #runtime::brina::field::Form)> {
+      fn __brina_classify(__brina_key: #runtime::sheer::Key) -> ::core::option::Option<(__BrinaField, #runtime::sheer::field::Form)> {
         let (__brina_rank, __brina_form) = #target::__brina_equiv_classify(__brina_key)?;
         #(if __brina_rank == #target::#rank_names { return ::core::option::Option::Some((__BrinaField::#variants, __brina_form)); })*
         ::core::option::Option::Some((__BrinaField::__BrinaUnheld(__brina_rank), __brina_form))
       }
 
       #[allow(clippy::redundant_closure)]
-      fn __brina_read<#de_decl, #(#params),*>(__brina_old: ::core::option::Option<#shape>, __brina_r: &mut #runtime::brina::Reader<#de>, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::brina::Brina>) -> ::core::result::Result<#shape, #runtime::error::DecodeError> {
+      fn __brina_read<#de_decl, #(#params),*>(__brina_old: ::core::option::Option<#shape>, __brina_r: &mut #runtime::sheer::Reader<#de>, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer>) -> ::core::result::Result<#shape, #runtime::error::DecodeError> {
         let __brina_at = __brina_r.offset();
         #(let mut #slots: ::core::option::Option<#types> = ::core::option::Option::None;)*
         if let ::core::option::Option::Some(__brina_old) = __brina_old { #(#slots = ::core::option::Option::Some(__brina_old.#names);)* }
-        #runtime::brina::field::read_selected_fields::<{ #target::__brina_equiv_words }, __BrinaField, _>(
+        #runtime::sheer::field::read_selected_fields::<{ #target::__brina_equiv_words }, __BrinaField, _>(
           __brina_r,
           __brina_cx,
           |__brina_key| __brina_classify(__brina_key),
@@ -249,24 +249,24 @@ pub(crate) fn emit(
         )?;
         ::core::result::Result::Ok(#name { #(#names: #target::#finishes(#slots, __brina_at, __brina_cx)?,)* })
       }
-      impl<#de_decl, #(#params),*> #runtime::brina::DecodeBody<#de> for #shape {
-        fn decode_body(__brina_r: &mut #runtime::brina::Reader<#de>, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::brina::Brina>) -> ::core::result::Result<Self, #runtime::error::DecodeError> { __brina_read(::core::option::Option::None, __brina_r, __brina_cx) }
-        fn merge_body(self, __brina_r: &mut #runtime::brina::Reader<#de>, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::brina::Brina>) -> ::core::result::Result<Self, #runtime::error::DecodeError> { __brina_read(::core::option::Option::Some(self), __brina_r, __brina_cx) }
+      impl<#de_decl, #(#params),*> #runtime::sheer::DecodeBody<#de> for #shape {
+        fn decode_body(__brina_r: &mut #runtime::sheer::Reader<#de>, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer>) -> ::core::result::Result<Self, #runtime::error::DecodeError> { __brina_read(::core::option::Option::None, __brina_r, __brina_cx) }
+        fn merge_body(self, __brina_r: &mut #runtime::sheer::Reader<#de>, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer>) -> ::core::result::Result<Self, #runtime::error::DecodeError> { __brina_read(::core::option::Option::Some(self), __brina_r, __brina_cx) }
       }
-      impl<#de_decl, #(#params),*> #runtime::codec::Decode<#de, #runtime::brina::Brina, #runtime::marker::ObjectMarker<#target>> for #shape {
-        fn decode(__brina_r: &mut #runtime::brina::Reader<#de>, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::brina::Brina>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
-          __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| <Self as #runtime::brina::DecodeBody<#de>>::decode_body(__brina_r, __brina_cx))
+      impl<#de_decl, #(#params),*> #runtime::codec::Decode<#de, #runtime::sheer::Sheer, #runtime::marker::ObjectMarker<#target>> for #shape {
+        fn decode(__brina_r: &mut #runtime::sheer::Reader<#de>, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
+          __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| <Self as #runtime::sheer::DecodeBody<#de>>::decode_body(__brina_r, __brina_cx))
         }
-        fn merge(self, __brina_r: &mut #runtime::brina::Reader<#de>, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::brina::Brina>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
-          __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| <Self as #runtime::brina::DecodeBody<#de>>::merge_body(self, __brina_r, __brina_cx))
+        fn merge(self, __brina_r: &mut #runtime::sheer::Reader<#de>, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
+          __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| <Self as #runtime::sheer::DecodeBody<#de>>::merge_body(self, __brina_r, __brina_cx))
         }
       }
 
       impl<#(#params),*> #runtime::shape::Selectable for #shape { type Selector = <#target as #runtime::shape::Selectable>::Selector; type Null = #runtime::shape::Never; }
       struct __BrinaWriter<#writer, #(#params),*>(&#writer #shape);
-      impl<#writer, #(#params),*> #runtime::brina::Whole for #wrapper { type Selector = <#target as #runtime::shape::Selectable>::Selector; }
-      impl<#writer, #(#params),*> #runtime::brina::WriteFields<<#target as #runtime::shape::Selectable>::Selector> for #wrapper {
-        fn write_fields<__BrinaP: #runtime::brina::Pass>(&self, __brina_sel: &<#target as #runtime::shape::Selectable>::Selector, __brina_to: &mut __BrinaP) -> ::core::result::Result<(), __BrinaP::Stop> {
+      impl<#writer, #(#params),*> #runtime::sheer::Whole for #wrapper { type Selector = <#target as #runtime::shape::Selectable>::Selector; }
+      impl<#writer, #(#params),*> #runtime::sheer::WriteFields<<#target as #runtime::shape::Selectable>::Selector> for #wrapper {
+        fn write_fields<__BrinaP: #runtime::sheer::Pass>(&self, __brina_sel: &<#target as #runtime::shape::Selectable>::Selector, __brina_to: &mut __BrinaP) -> ::core::result::Result<(), __BrinaP::Stop> {
           #(#target::#writes(__brina_to, &self.0.#names, __brina_sel)?;)*
           ::core::result::Result::Ok(())
         }
@@ -275,26 +275,26 @@ pub(crate) fn emit(
       impl __BrinaCovered for [(); 1] {}
       trait __BrinaTarget { type __BrinaCoverage; }
       impl __BrinaTarget for #target { type __BrinaCoverage = [(); #target::__brina_equiv_covers(&[#(#tags),*]) as ::core::primitive::usize]; }
-      impl<#(#params,)* __BrinaM> #runtime::codec::Encode<#runtime::brina::Brina, #runtime::marker::ObjectMarker<__BrinaM>> for #shape
+      impl<#(#params,)* __BrinaM> #runtime::codec::Encode<#runtime::sheer::Sheer, #runtime::marker::ObjectMarker<__BrinaM>> for #shape
       where __BrinaM: #runtime::shape::Message + __BrinaTarget, <__BrinaM as __BrinaTarget>::__BrinaCoverage: __BrinaCovered
       {
-        fn encoded_len(&self, __brina_cx: &mut #runtime::context::SizeCx<'_, #runtime::brina::Brina>) -> ::core::primitive::usize {
-          __brina_cx.delimited(|__brina_cx| #runtime::brina::Body::body_len(&__BrinaWriter(self), __brina_cx))
+        fn encoded_len(&self, __brina_cx: &mut #runtime::context::SizeCx<'_, #runtime::sheer::Sheer>) -> ::core::primitive::usize {
+          __brina_cx.delimited(|__brina_cx| #runtime::sheer::Body::body_len(&__BrinaWriter(self), __brina_cx))
         }
-        fn encode(&self, __brina_out: &mut #runtime::brina::Out<'_>, __brina_cx: &mut #runtime::context::WriteCx<'_, #runtime::brina::Brina>) -> ::core::result::Result<(), #runtime::error::EncodeError> {
-          __brina_cx.delimited(__brina_out, |__brina_out, __brina_cx| #runtime::brina::Body::encode_body(&__BrinaWriter(self), __brina_out, __brina_cx))
+        fn encode(&self, __brina_out: &mut #runtime::sheer::Out<'_>, __brina_cx: &mut #runtime::context::WriteCx<'_, #runtime::sheer::Sheer>) -> ::core::result::Result<(), #runtime::error::EncodeError> {
+          __brina_cx.delimited(__brina_out, |__brina_out, __brina_cx| #runtime::sheer::Body::encode_body(&__BrinaWriter(self), __brina_out, __brina_cx))
         }
       }
-      impl<#(#params,)* __BrinaM> #runtime::codec::PartialEncode<#runtime::brina::Brina, #runtime::marker::ObjectMarker<__BrinaM>> for #shape
+      impl<#(#params,)* __BrinaM> #runtime::codec::PartialEncode<#runtime::sheer::Sheer, #runtime::marker::ObjectMarker<__BrinaM>> for #shape
       where
         __BrinaM: #runtime::shape::Message + __BrinaTarget + #runtime::shape::Selectable<Selector = <#target as #runtime::shape::Selectable>::Selector>,
         <__BrinaM as __BrinaTarget>::__BrinaCoverage: __BrinaCovered,
       {
-        fn partial_encoded_len(&self, __brina_sel: &<__BrinaM as #runtime::shape::Selectable>::Selector, __brina_cx: &mut #runtime::context::SizeCx<'_, #runtime::brina::Brina>) -> ::core::primitive::usize {
-          __brina_cx.delimited(|__brina_cx| #runtime::brina::PartialBody::partial_body_len(&__BrinaWriter(self), __brina_sel, __brina_cx))
+        fn partial_encoded_len(&self, __brina_sel: &<__BrinaM as #runtime::shape::Selectable>::Selector, __brina_cx: &mut #runtime::context::SizeCx<'_, #runtime::sheer::Sheer>) -> ::core::primitive::usize {
+          __brina_cx.delimited(|__brina_cx| #runtime::sheer::PartialBody::partial_body_len(&__BrinaWriter(self), __brina_sel, __brina_cx))
         }
-        fn partial_encode(&self, __brina_sel: &<__BrinaM as #runtime::shape::Selectable>::Selector, __brina_out: &mut #runtime::brina::Out<'_>, __brina_cx: &mut #runtime::context::WriteCx<'_, #runtime::brina::Brina>) -> ::core::result::Result<(), #runtime::error::EncodeError> {
-          __brina_cx.delimited(__brina_out, |__brina_out, __brina_cx| #runtime::brina::PartialBody::partial_encode_body(&__BrinaWriter(self), __brina_sel, __brina_out, __brina_cx))
+        fn partial_encode(&self, __brina_sel: &<__BrinaM as #runtime::shape::Selectable>::Selector, __brina_out: &mut #runtime::sheer::Out<'_>, __brina_cx: &mut #runtime::context::WriteCx<'_, #runtime::sheer::Sheer>) -> ::core::result::Result<(), #runtime::error::EncodeError> {
+          __brina_cx.delimited(__brina_out, |__brina_out, __brina_cx| #runtime::sheer::PartialBody::partial_encode_body(&__BrinaWriter(self), __brina_sel, __brina_out, __brina_cx))
         }
       }
     };
