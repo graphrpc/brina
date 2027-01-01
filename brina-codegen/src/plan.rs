@@ -2369,3 +2369,1386 @@ fn index_variant(name: &Ident) -> Option<Ident> {
   ident.set_span(name.span());
   Some(ident)
 }
+
+fn validate(mut draft: Draft) -> Result<Plan, PlanError> {
+  if draft.duplicate_field_codecs {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Option("field_codecs"),
+      Rule::DuplicateOption("field codecs were requested twice"),
+    ));
+  }
+  if draft.duplicate_shapes {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Option("shapes"),
+      Rule::DuplicateOption("shapes were selected twice"),
+    ));
+  }
+  if draft.duplicate_deny_unknown_fields {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Option("deny_unknown_fields"),
+      Rule::DuplicateOption("unknown-field policy was requested twice"),
+    ));
+  }
+  if draft.duplicate_equivalent {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Option("equivalent"),
+      Rule::DuplicateOption("equivalent target was requested twice"),
+    ));
+  }
+  if draft.duplicate_interface {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Option("interface"),
+      Rule::DuplicateOption("interface was specified twice"),
+    ));
+  }
+  if draft.duplicate_allocator {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Option("allocator"),
+      Rule::DuplicateOption("allocator was requested twice"),
+    ));
+  }
+  if draft.duplicate_generics {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Option("generics"),
+      Rule::DuplicateOption("parameters were specified twice"),
+    ));
+  }
+  if draft.duplicate_borrowed {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Option("borrowed"),
+      Rule::DuplicateOption("borrowing was specified twice"),
+    ));
+  }
+  if let Some((option, message)) = draft.duplicate_option {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Option(option),
+      Rule::DuplicateOption(message),
+    ));
+  }
+  if draft.id == Some(0) {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Option("id"),
+      Rule::MessageIdNotPositive,
+    ));
+  }
+  if draft.needs_set && draft.needs.is_empty() {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Option("needs"),
+      Rule::EmptyNeeds,
+    ));
+  }
+  if !draft.needs.is_empty()
+    && matches!(
+      draft.allocator,
+      AllocatorMode::Global | AllocatorMode::Fixed(_)
+    )
+  {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Option("needs"),
+      Rule::NeedsRequiresAllocator,
+    ));
+  }
+  if draft
+    .unknown_inline
+    .is_some_and(|capacity| inline_capacity(i128::from(capacity)).is_none())
+  {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Option("unknown_inline"),
+      Rule::InvalidUnknownInlineCapacity,
+    ));
+  }
+  if let AllocatorMode::Parameter(parameter) = &draft.allocator {
+    if !draft
+      .generics
+      .type_params()
+      .any(|param| same_name(&param.ident, parameter))
+    {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Option("allocator"),
+        Rule::AllocatorParameterUndeclared,
+      ));
+    }
+    if !draft
+      .fields
+      .iter()
+      .any(|field| type_mentions_parameter(&field.rust_type, parameter))
+    {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::AllocatorParameter(bare_ident(parameter)),
+        Rule::AllocatorParameterUnusedInFields,
+      ));
+    }
+  }
+  if draft.borrowed {
+    if draft.generics.lifetimes().next().is_none() {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Item,
+        Rule::BorrowedNeedsLifetime,
+      ));
+    }
+  } else if draft.generics.lifetimes().next().is_some() {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Item,
+      Rule::LifetimesNeedBorrowing,
+    ));
+  }
+  if draft.borrowed {
+    let owned_only = if draft.lazy {
+      Some("lazy")
+    } else if draft.keep_source {
+      Some("keep_source")
+    } else if draft.unknown_inline.is_some() {
+      Some("unknown_inline")
+    } else {
+      None
+    };
+    if let Some(option) = owned_only {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Option(option),
+        Rule::OptionRequiresOwned,
+      ));
+    }
+  }
+  if draft.interface.is_some()
+    && (draft.field_codecs
+      || draft.shapes.is_some()
+      || draft.deny_unknown_fields
+      || draft.equivalent.is_some()
+      || draft.id.is_some()
+      || draft.borrowed)
+  {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Item,
+      Rule::InvalidInterfaceOptions,
+    ));
+  }
+  let explicit_shapes = draft.shapes.is_some();
+  let shapes = draft.shapes.unwrap_or(if draft.borrowed {
+    Shapes {
+      owned: false,
+      borrowed: true,
+      partial: false,
+      partial_borrowed: false,
+    }
+  } else {
+    Shapes {
+      owned: true,
+      borrowed: true,
+      partial: true,
+      partial_borrowed: true,
+    }
+  });
+  if draft.borrowed
+    && (shapes.owned || !shapes.borrowed || shapes.partial || shapes.partial_borrowed)
+  {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Option("shapes"),
+      Rule::BorrowedShapesOnly,
+    ));
+  }
+  if !draft.borrowed && !shapes.owned {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Option("shapes"),
+      Rule::OwnedShapeRequired,
+    ));
+  }
+  let ident = check_rust_ident(draft.ident.take(), &draft.name)
+    .ok_or_else(|| PlanError::new(&draft.name, Site::Item, Rule::InvalidTypeName))?;
+  if is_reserved_name(&bare_ident(&ident)) {
+    return Err(PlanError::new(&draft.name, Site::Item, Rule::ReservedName));
+  }
+  if let Some(target) = &mut draft.equivalent {
+    *target = resolve_self_path(target, &ident);
+  }
+  if let Some(implementors) = &mut draft.interface {
+    for path in implementors {
+      *path = resolve_self_path(path, &ident);
+    }
+  }
+  for path in &mut draft.needs {
+    *path = resolve_self_path(path, &ident);
+  }
+  if let AllocatorMode::Fixed(path) = &mut draft.allocator {
+    *path = resolve_self_path(path, &ident);
+  }
+  if let Some(path) = &mut draft.runtime_path_hint {
+    *path = resolve_self_path(path, &ident);
+  }
+  for field in &mut draft.fields {
+    if let Some((default, _)) = &mut field.options.default {
+      *default = resolve_self_path(default, &ident);
+    }
+    resolve_self_layer(&mut field.options.layer, &ident);
+  }
+  let type_params: Vec<String> = draft
+    .generics
+    .type_params()
+    .map(|param| bare_ident(&param.ident))
+    .collect();
+  for path in &draft.needs {
+    if is_projected_type_param_path(path, &type_params) {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Option("needs"),
+        Rule::NeedsBareParameter,
+      ));
+    }
+  }
+  if let Some(implementors) = &draft.interface {
+    for path in implementors {
+      if is_projected_type_param_path(path, &type_params) {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Option("interface"),
+          Rule::InterfaceImplementorBareParameter,
+        ));
+      }
+    }
+  }
+  let mut tags = NumberTable::tags();
+  for &tag in &draft.reserved {
+    match tags.reserve(i128::from(tag)) {
+      Ok(_) => {}
+      Err(NumberFault::OutOfRange(_)) => {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Reserved(tag),
+          Rule::ReservedTagOutOfRange(tag),
+        ));
+      }
+      Err(NumberFault::DuplicateReserved(_)) => {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Reserved(tag),
+          Rule::DuplicateReservedTag(tag),
+        ));
+      }
+      Err(NumberFault::Reserved(_) | NumberFault::Taken { .. }) => {
+        unreachable!("reserve only produces range or duplicate faults")
+      }
+    }
+  }
+  let mut names = BTreeSet::new();
+  for field in &mut draft.fields {
+    let field_ident = check_rust_ident(field.ident.take(), &field.name).ok_or_else(|| {
+      PlanError::new(
+        &draft.name,
+        Site::Field {
+          name: field.name.clone(),
+          part: FieldSitePart::Name,
+        },
+        Rule::InvalidFieldName,
+      )
+    })?;
+    field.name = bare_ident(&field_ident);
+    if is_reserved_name(&field.name) {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Field {
+          name: field.name.clone(),
+          part: FieldSitePart::Name,
+        },
+        Rule::ReservedName,
+      ));
+    }
+    if !names.insert(field.name.clone()) {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Field {
+          name: field.name.clone(),
+          part: FieldSitePart::Name,
+        },
+        Rule::DuplicateFieldName,
+      ));
+    }
+    if let Some(message) = field
+      .options
+      .duplicate
+      .or_else(|| layer_duplicate(&field.options.layer))
+    {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Field {
+          name: field.name.clone(),
+          part: FieldSitePart::Option,
+        },
+        Rule::DuplicateOption(message),
+      ));
+    }
+    let facts = inspect_type(&field.rust_type, &field.options, &draft.generics);
+    field.rust_type = facts.unwrapped().clone();
+    if !draft.borrowed && facts.has_reference() {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Field {
+          name: field.name.clone(),
+          part: FieldSitePart::Type,
+        },
+        Rule::BorrowingFieldNeedsLifetime,
+      ));
+    }
+    if draft.equivalent.is_some() && facts.unreadable_reference().is_some() {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Field {
+          name: field.name.clone(),
+          part: FieldSitePart::Type,
+        },
+        Rule::EquivalentUnreadableReference,
+      ));
+    }
+    let shape = facts.shape();
+    if field.options.presence {
+      if matches!(shape_pointed(shape), TypeShapeTree::Parameter(_)) {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Field {
+            name: field.name.clone(),
+            part: FieldSitePart::Option,
+          },
+          Rule::OptionOnTypeParameter,
+        ));
+      }
+      if let Err(rule) = validate_layer(
+        &field.options.layer,
+        shape_inside_nullable(shape),
+        LayerLevel::Presence,
+      ) {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Field {
+            name: field.name.clone(),
+            part: FieldSitePart::Option,
+          },
+          rule,
+        ));
+      }
+    } else if let Err(rule) = validate_layer(&field.options.layer, shape, LayerLevel::Field) {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Field {
+          name: field.name.clone(),
+          part: FieldSitePart::Option,
+        },
+        rule,
+      ));
+    }
+    if field.options.borrow {
+      match cow_shape(shape) {
+        Some(false) => {}
+        Some(true) => {
+          return Err(PlanError::new(
+            &draft.name,
+            Site::Field {
+              name: field.name.clone(),
+              part: FieldSitePart::Option,
+            },
+            Rule::BorrowOfStaticCow,
+          ));
+        }
+        None => {
+          return Err(PlanError::new(
+            &draft.name,
+            Site::Field {
+              name: field.name.clone(),
+              part: FieldSitePart::Option,
+            },
+            Rule::BorrowRequiresCow,
+          ));
+        }
+      }
+    }
+    if field.options.keep_source {
+      if draft.borrowed {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Field {
+            name: field.name.clone(),
+            part: FieldSitePart::Option,
+          },
+          Rule::OptionRequiresOwned,
+        ));
+      }
+      if keep_source_invalid(&field.options.layer, shape, field.kind) {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Field {
+            name: field.name.clone(),
+            part: FieldSitePart::Option,
+          },
+          Rule::KeepSourceInvalid,
+        ));
+      }
+    }
+    if field.options.stream {
+      let stream_shape = if field.options.presence {
+        shape_passing(shape_inside_nullable(shape))
+      } else {
+        shape_passing(shape)
+      };
+      if matches!(stream_shape, TypeShapeTree::Parameter(_)) {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Field {
+            name: field.name.clone(),
+            part: FieldSitePart::Option,
+          },
+          Rule::OptionOnTypeParameter,
+        ));
+      }
+      if !may_stream(&field.options.layer)
+        || matches!(stream_shape, TypeShapeTree::Number | TypeShapeTree::Text)
+        || matches!(
+          field.kind,
+          FieldKind::U32
+            | FieldKind::I64
+            | FieldKind::Bool
+            | FieldKind::Text
+            | FieldKind::OptionalText
+            | FieldKind::OptionalU32
+            | FieldKind::BorrowedText
+            | FieldKind::OptionalBorrowedText
+        )
+      {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Field {
+            name: field.name.clone(),
+            part: FieldSitePart::Option,
+          },
+          Rule::StreamRequiresCollection,
+        ));
+      }
+    }
+    if field.options.presence && field.options.default.is_some() {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Field {
+          name: field.name.clone(),
+          part: FieldSitePart::Option,
+        },
+        Rule::PresenceWithDefault,
+      ));
+    }
+    if field.options.default.is_some()
+      && matches!(shape_pointed(shape), TypeShapeTree::Parameter(_))
+    {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Field {
+          name: field.name.clone(),
+          part: FieldSitePart::Default,
+        },
+        Rule::DefaultOnTypeParameter,
+      ));
+    }
+    let inferred = facts.kind();
+    if field.kind == FieldKind::Message && inferred == Some(FieldKind::Natural) {
+      field.kind = FieldKind::Natural;
+    }
+    if inferred != Some(field.kind) && !(inferred.is_none() && field.kind == FieldKind::Structured)
+    {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Field {
+          name: field.name.clone(),
+          part: FieldSitePart::Type,
+        },
+        Rule::FieldTypeKindMismatch,
+      ));
+    }
+    field.type_facts = Some(facts);
+    match tags.assign(i128::from(field.tag), &field.name) {
+      Ok(_) => {}
+      Err(NumberFault::OutOfRange(_)) => {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Field {
+            name: field.name.clone(),
+            part: FieldSitePart::Tag,
+          },
+          Rule::TagOutOfRange(field.tag),
+        ));
+      }
+      Err(NumberFault::Reserved(_)) => {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Field {
+            name: field.name.clone(),
+            part: FieldSitePart::Tag,
+          },
+          Rule::TagReserved(field.tag),
+        ));
+      }
+      Err(NumberFault::Taken { owner, .. }) => {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Field {
+            name: field.name.clone(),
+            part: FieldSitePart::Tag,
+          },
+          Rule::TagAlreadyUsed {
+            tag: field.tag,
+            owner,
+          },
+        ));
+      }
+      Err(NumberFault::DuplicateReserved(_)) => {
+        unreachable!("assign never produces duplicate-reserved")
+      }
+    }
+    field.ident = Some(field_ident);
+  }
+  for field in &mut draft.skipped {
+    let field_ident = check_rust_ident(field.ident.take(), &field.name).ok_or_else(|| {
+      PlanError::new(
+        &draft.name,
+        Site::Field {
+          name: field.name.clone(),
+          part: FieldSitePart::Name,
+        },
+        Rule::InvalidFieldName,
+      )
+    })?;
+    field.name = bare_ident(&field_ident);
+    if is_reserved_name(&field.name) {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Field {
+          name: field.name.clone(),
+          part: FieldSitePart::Name,
+        },
+        Rule::ReservedName,
+      ));
+    }
+    if !names.insert(field.name.clone()) {
+      return Err(PlanError::new(
+        &draft.name,
+        Site::Field {
+          name: field.name.clone(),
+          part: FieldSitePart::Name,
+        },
+        Rule::DuplicateFieldName,
+      ));
+    }
+    field.ident = Some(field_ident);
+  }
+  let tags: Vec<_> = tags.into_numbers();
+  draft.fields.sort_by_key(|field| field.tag);
+  if draft.equivalent.is_some() {
+    let disallowed = if draft.field_codecs {
+      Some((Site::Option("field_codecs"), "field_codecs"))
+    } else if explicit_shapes {
+      Some((Site::Option("shapes"), "shapes"))
+    } else if draft.deny_unknown_fields {
+      Some((Site::Option("deny_unknown_fields"), "deny_unknown_fields"))
+    } else if let Some(&tag) = draft.reserved.first() {
+      Some((Site::Reserved(tag), "reserved"))
+    } else if draft.allocator_set {
+      Some((Site::Option("allocator"), "allocator"))
+    } else if draft.id.is_some() {
+      Some((Site::Option("id"), "id"))
+    } else if !draft.needs.is_empty() {
+      Some((Site::Option("needs"), "needs"))
+    } else if draft.keep_source {
+      Some((Site::Option("keep_source"), "keep_source"))
+    } else if draft.lazy {
+      Some((Site::Option("lazy"), "lazy"))
+    } else if draft.unknown_inline.is_some() {
+      Some((Site::Option("unknown_inline"), "unknown_inline"))
+    } else if let Some(skipped) = draft.skipped.first() {
+      Some((
+        Site::Field {
+          name: skipped.name.clone(),
+          part: FieldSitePart::Option,
+        },
+        "skip",
+      ))
+    } else {
+      draft.fields.iter().find_map(|field| {
+        if field.options.default.is_some() {
+          Some((
+            Site::Field {
+              name: field.name.clone(),
+              part: FieldSitePart::Default,
+            },
+            "default",
+          ))
+        } else if field.options.stream {
+          Some((
+            Site::Field {
+              name: field.name.clone(),
+              part: FieldSitePart::Option,
+            },
+            "stream",
+          ))
+        } else if field.options.presence {
+          Some((
+            Site::Field {
+              name: field.name.clone(),
+              part: FieldSitePart::Option,
+            },
+            "presence",
+          ))
+        } else if field.options.borrow {
+          Some((
+            Site::Field {
+              name: field.name.clone(),
+              part: FieldSitePart::Option,
+            },
+            "borrow",
+          ))
+        } else if field.options.keep_source {
+          Some((
+            Site::Field {
+              name: field.name.clone(),
+              part: FieldSitePart::Option,
+            },
+            "keep_source",
+          ))
+        } else {
+          layer_first_option(&field.options.layer).map(|word| {
+            (
+              Site::Field {
+                name: field.name.clone(),
+                part: FieldSitePart::Option,
+              },
+              word,
+            )
+          })
+        }
+      })
+    };
+    if let Some((site, option)) = disallowed {
+      return Err(PlanError::new(
+        &draft.name,
+        site,
+        Rule::DisallowedEquivalentOption(option),
+      ));
+    }
+  }
+  let (lent, unreadable) = if draft.borrowed {
+    let mut needed = Vec::new();
+    let mut unreadable = false;
+    for field in &draft.fields {
+      let facts = field.type_facts.as_ref().expect("validated type facts");
+      for ident in facts.lent_lifetimes() {
+        needed.push(ident.clone());
+      }
+      if facts.unreadable_reference().is_some() {
+        unreadable = true;
+      }
+    }
+    let lent = draft
+      .generics
+      .lifetimes()
+      .filter(|param| needed.iter().any(|ident| same_name(&param.lifetime, ident)))
+      .map(|param| param.lifetime.clone())
+      .collect();
+    (lent, unreadable)
+  } else {
+    (Vec::new(), false)
+  };
+  if draft.borrowed && unreadable && draft.deny_unknown_fields {
+    return Err(PlanError::new(
+      &draft.name,
+      Site::Option("deny_unknown_fields"),
+      Rule::DenyUnknownFieldsWithoutReader,
+    ));
+  }
+  let atomic = !draft.borrowed && explicit_shapes && shapes.whole_only();
+  let all = Shapes {
+    owned: true,
+    borrowed: true,
+    partial: true,
+    partial_borrowed: true,
+  };
+  let owned_partial = Shapes {
+    owned: true,
+    borrowed: false,
+    partial: true,
+    partial_borrowed: false,
+  };
+  let unsupported_shape = !draft.borrowed && shapes != all && shapes != owned_partial && !atomic;
+  let unsupported_generics = draft
+    .generics
+    .params
+    .iter()
+    .any(|param| !matches!(param, syn::GenericParam::Lifetime(_)))
+    || draft.generics.where_clause.is_some();
+  let unsupported_allocator =
+    !matches!(draft.allocator, AllocatorMode::Global | AllocatorMode::Any)
+      || (matches!(draft.allocator, AllocatorMode::Any)
+        && draft.fields.iter().any(|field| {
+          !matches!(
+            field.kind,
+            FieldKind::U32 | FieldKind::I64 | FieldKind::Bool | FieldKind::OptionalU32
+          )
+        }));
+  let unsupported_field = draft.fields.iter().find(|field| {
+    let facts = field.type_facts.as_ref().expect("validated type facts");
+    (field.kind == FieldKind::Structured
+      && !(draft.equivalent.is_some() && facts.is_alternative_scalar()))
+      || field.options.stream
+      || field.options.presence
+      || field.options.borrow
+      || field.options.keep_source
+      || unsupported_layer_option(&field.options.layer, field.kind).is_some()
+      || (field.options.default.is_some()
+        && (draft.borrowed
+          || !matches!(
+            field.kind,
+            FieldKind::U32 | FieldKind::I64 | FieldKind::Bool
+          )))
+  });
+  let unsupported = if draft.interface.is_some() {
+    Some(PlanError::new(
+      &draft.name,
+      Site::Option("interface"),
+      Rule::UnsupportedOption("interface"),
+    ))
+  } else if unsupported_shape {
+    Some(PlanError::new(
+      &draft.name,
+      Site::Option("shapes"),
+      Rule::UnsupportedOption("shapes"),
+    ))
+  } else if unsupported_allocator {
+    Some(PlanError::new(
+      &draft.name,
+      Site::Option("allocator"),
+      Rule::UnsupportedOption("allocator"),
+    ))
+  } else if draft.lazy {
+    Some(PlanError::new(
+      &draft.name,
+      Site::Option("lazy"),
+      Rule::UnsupportedOption("lazy"),
+    ))
+  } else if draft.keep_source {
+    Some(PlanError::new(
+      &draft.name,
+      Site::Option("keep_source"),
+      Rule::UnsupportedOption("keep_source"),
+    ))
+  } else if draft.id.is_some() {
+    Some(PlanError::new(
+      &draft.name,
+      Site::Option("id"),
+      Rule::UnsupportedOption("id"),
+    ))
+  } else if draft.unknown_inline.is_some() {
+    Some(PlanError::new(
+      &draft.name,
+      Site::Option("unknown_inline"),
+      Rule::UnsupportedOption("unknown_inline"),
+    ))
+  } else if !draft.needs.is_empty() {
+    Some(PlanError::new(
+      &draft.name,
+      Site::Option("needs"),
+      Rule::UnsupportedOption("needs"),
+    ))
+  } else if let Some(skipped) = draft.skipped.first() {
+    Some(PlanError::new(
+      &draft.name,
+      Site::Field {
+        name: skipped.name.clone(),
+        part: FieldSitePart::Option,
+      },
+      Rule::UnsupportedOption("skip"),
+    ))
+  } else if unsupported_generics {
+    Some(PlanError::new(
+      &draft.name,
+      Site::Option("generics"),
+      Rule::UnsupportedOption("generics"),
+    ))
+  } else if draft.fields.is_empty() {
+    Some(PlanError::new(
+      &draft.name,
+      Site::Item,
+      Rule::UnsupportedMessageCodec,
+    ))
+  } else if let Some(field) = unsupported_field {
+    let field_option = if field.options.stream {
+      Some((FieldSitePart::Option, "stream"))
+    } else if field.options.presence {
+      Some((FieldSitePart::Option, "presence"))
+    } else if field.options.borrow {
+      Some((FieldSitePart::Option, "borrow"))
+    } else if field.options.keep_source {
+      Some((FieldSitePart::Option, "keep_source"))
+    } else if let Some(word) = unsupported_layer_option(&field.options.layer, field.kind) {
+      Some((FieldSitePart::Option, word))
+    } else if field.options.default.is_some()
+      && (draft.borrowed
+        || !matches!(
+          field.kind,
+          FieldKind::U32 | FieldKind::I64 | FieldKind::Bool
+        ))
+    {
+      Some((FieldSitePart::Default, "default"))
+    } else {
+      None
+    };
+    match field_option {
+      Some((part, option)) => Some(PlanError::new(
+        &draft.name,
+        Site::Field {
+          name: field.name.clone(),
+          part,
+        },
+        Rule::UnsupportedOption(option),
+      )),
+      None => Some(PlanError::new(
+        &draft.name,
+        Site::Field {
+          name: field.name.clone(),
+          part: FieldSitePart::Type,
+        },
+        Rule::UnsupportedFieldCodec,
+      )),
+    }
+  } else if draft.borrowed && draft.field_codecs {
+    Some(PlanError::new(
+      &draft.name,
+      Site::Option("field_codecs"),
+      Rule::UnsupportedBorrowedFieldCodecs,
+    ))
+  } else {
+    None
+  };
+  let blocking_field = match unsupported.as_ref().map(PlanError::site) {
+    Some(Site::Field {
+      name,
+      part: FieldSitePart::Default,
+    }) => Some(name.clone()),
+    _ => None,
+  };
+  let full = unsupported.is_none();
+  let has_selector = full && !atomic && draft.equivalent.is_none();
+  let has_index = has_selector || (full && draft.field_codecs);
+  let mut variants = BTreeMap::<String, String>::new();
+  let mut fields = Vec::with_capacity(draft.fields.len());
+  for (i, field) in draft.fields.into_iter().enumerate() {
+    let field_ident = field.ident.expect("validated field name");
+    let variant = if has_index {
+      let variant = index_variant(&field_ident).ok_or_else(|| {
+        PlanError::new(
+          &draft.name,
+          Site::Field {
+            name: field.name.clone(),
+            part: FieldSitePart::Name,
+          },
+          Rule::InvalidSelectorIndexVariant,
+        )
+      })?;
+      let variant_name = bare_ident(&variant);
+      if let Some(owner) = variants.insert(variant_name, field.name.clone()) {
+        return Err(PlanError::new(
+          &draft.name,
+          Site::Field {
+            name: field.name.clone(),
+            part: FieldSitePart::Name,
+          },
+          Rule::SelectorIndexCollision { owner },
+        ));
+      }
+      Some(variant)
+    } else {
+      None
+    };
+    let selector_storage = if field.name == "__places" || field.name == "__of" {
+      let mut candidate = format!("__brina_selector_{i}");
+      while names.contains(&candidate) {
+        candidate.push('_');
+      }
+      format_ident!("{}", candidate, span = Span::mixed_site())
+    } else {
+      field_ident.clone()
+    };
+    let rank = tags.binary_search(&field.tag).expect("validated tag");
+    let rank = u32::try_from(rank).map_err(|_| {
+      PlanError::new(
+        &draft.name,
+        Site::Field {
+          name: field.name.clone(),
+          part: FieldSitePart::Type,
+        },
+        Rule::TooManyFieldPlaces,
+      )
+    })?;
+    let selected = has_selector;
+    let facts = field.type_facts.expect("validated type facts");
+    let nullness = facts.nullness();
+    fields.push(FieldPlan {
+      ident: field_ident.clone(),
+      visibility: field.visibility,
+      rust_type: field.rust_type,
+      docs: field.docs,
+      kind: field.kind,
+      nullness,
+      generic_dependent: facts.is_generic_dependent(),
+      options: field.options,
+      tag: field.tag,
+      tag_span: field.tag_span,
+      rank,
+      declaration_order: field.declaration_order,
+      selector_storage: selected.then_some(selector_storage),
+      index_variant: variant,
+      want: selected.then(|| format_ident!("want_{}", field.name, span = field_ident.span())),
+      set: selected.then(|| format_ident!("set_{}", field.name, span = field_ident.span())),
+      retain: selected.then(|| format_ident!("retain_{}", field.name, span = field_ident.span())),
+    });
+  }
+  let skipped: Vec<_> = draft
+    .skipped
+    .into_iter()
+    .map(|field| SkippedFieldPlan {
+      ident: field.ident.expect("validated skipped field name"),
+      visibility: field.visibility,
+      rust_type: field.rust_type,
+      declaration_order: field.declaration_order,
+    })
+    .collect();
+  let mut declaration_order: Vec<_> = fields
+    .iter()
+    .enumerate()
+    .map(|(index, field)| (field.declaration_order, DeclarationIndex::Kept(index)))
+    .chain(
+      skipped
+        .iter()
+        .enumerate()
+        .map(|(index, field)| (field.declaration_order, DeclarationIndex::Skipped(index))),
+    )
+    .collect();
+  declaration_order.sort_by_key(|(order, _)| *order);
+  let declaration_order = declaration_order
+    .into_iter()
+    .map(|(_, index)| index)
+    .collect();
+  let base = bare_ident(&ident);
+  let selector = has_selector.then(|| GeneratedForm::Selector.ident(&base, ident.span()));
+  let index = has_index.then(|| GeneratedForm::Index.ident(&base, ident.span()));
+  let flavor = FlavorPlan::message(
+    &ident,
+    &fields,
+    shapes,
+    draft.borrowed,
+    has_selector,
+    draft.field_codecs,
+    full && draft.equivalent.is_none(),
+  );
+  let default_guards: Vec<_> = fields
+    .iter()
+    .filter_map(|field| {
+      field.default_span().map(|span| DefaultGuard {
+        type_name: draft.name.clone(),
+        field: field.ident.clone(),
+        rust_type: field.rust_type.clone(),
+        layer: field.options.layer.clone(),
+        nullable: field.nullable(),
+        span,
+        generic_dependent: field.generic_dependent,
+      })
+    })
+    .collect();
+  let blocking_default = blocking_field.and_then(|name| {
+    default_guards
+      .iter()
+      .position(|guard| same_name(&guard.field, name.as_str()))
+  });
+  let form = match draft.equivalent {
+    Some(target) => MessageForm::Equivalent {
+      target,
+      borrowed: draft.borrowed,
+    },
+    None if draft.borrowed => MessageForm::Borrowed,
+    None => MessageForm::Owned,
+  };
+  let item = match draft.interface {
+    Some(implementors) => PlanItem::Interface(InterfacePlan {
+      generics: draft.generics,
+      implementors,
+    }),
+    None => PlanItem::Message(MessagePlan {
+      form,
+      generics: draft.generics,
+      allocator: draft.allocator,
+      lent,
+      unreadable,
+      id: draft.id,
+      needs: draft.needs,
+      keep_source: draft.keep_source,
+      lazy: draft.lazy,
+      unknown_inline: draft.unknown_inline,
+    }),
+  };
+  Ok(Plan {
+    item,
+    ident,
+    visibility: draft.visibility,
+    fields,
+    skipped,
+    declaration_order,
+    tags,
+    selector,
+    index,
+    flavors: vec![flavor],
+    runtime_path_hint: draft.runtime_path_hint,
+    shapes,
+    explicit_shapes,
+    deny_unknown_fields: draft.deny_unknown_fields,
+    field_codecs: draft.field_codecs,
+    atomic,
+    unsupported,
+    default_guards,
+    blocking_default,
+  })
+}
+
+fn resolve_self_layer(layer: &mut LayerPlan, item: &Ident) {
+  if let Some(proxy) = &mut layer.proxy {
+    *proxy = resolve_self_path(proxy, item);
+  }
+  match &mut layer.kind {
+    LayerKind::Nullable(inner) | LayerKind::List(inner) | LayerKind::Set(inner) => {
+      resolve_self_layer(inner, item);
+    }
+    LayerKind::Map(key, value) => {
+      resolve_self_layer(key, item);
+      resolve_self_layer(value, item);
+    }
+    LayerKind::Open | LayerKind::Leaf(_) => {}
+  }
+}
+
+fn layer_first_option(layer: &LayerPlan) -> Option<&'static str> {
+  if layer.wire.is_some() {
+    return Some("wire");
+  }
+  if layer.packed {
+    return Some("packed");
+  }
+  if layer.proxy.is_some() {
+    return Some("as");
+  }
+  match &layer.kind {
+    LayerKind::Open => None,
+    LayerKind::Leaf(LeafKind::String) => Some("string"),
+    LayerKind::Leaf(LeafKind::Bytes) => Some("bytes"),
+    LayerKind::Leaf(LeafKind::Fixed128) => Some("wire = fixed128"),
+    LayerKind::Leaf(LeafKind::Fixed256) => Some("wire = fixed256"),
+    LayerKind::Nullable(inner) => layer_first_option(inner).or(Some("nullable")),
+    LayerKind::List(inner) => layer_first_option(inner).or(Some("list")),
+    LayerKind::Set(inner) => layer_first_option(inner).or(Some("set")),
+    LayerKind::Map(key, value) => layer_first_option(key)
+      .or_else(|| layer_first_option(value))
+      .or(Some("map")),
+  }
+}
+
+fn unsupported_layer_option(layer: &LayerPlan, kind: FieldKind) -> Option<&'static str> {
+  if layer.wire.is_some() {
+    return Some("wire");
+  }
+  if layer.packed {
+    return Some("packed");
+  }
+  if layer.proxy.is_some() {
+    return Some("as");
+  }
+  match &layer.kind {
+    LayerKind::Open => matches!(
+      kind,
+      FieldKind::BorrowedBytes | FieldKind::OptionalBorrowedBytes
+    )
+    .then_some("bytes"),
+    LayerKind::Leaf(LeafKind::String) => (!matches!(
+      kind,
+      FieldKind::Text
+        | FieldKind::OptionalText
+        | FieldKind::BorrowedText
+        | FieldKind::OptionalBorrowedText
+    ))
+    .then_some("string"),
+    LayerKind::Leaf(LeafKind::Bytes) => (!matches!(
+      kind,
+      FieldKind::BorrowedBytes | FieldKind::OptionalBorrowedBytes
+    ))
+    .then_some("bytes"),
+    LayerKind::Leaf(LeafKind::Fixed128) => Some("wire = fixed128"),
+    LayerKind::Leaf(LeafKind::Fixed256) => Some("wire = fixed256"),
+    LayerKind::Nullable(inner) if kind == FieldKind::OptionalText => {
+      unsupported_layer_option(inner, FieldKind::Text)
+    }
+    LayerKind::Nullable(inner) if kind == FieldKind::OptionalU32 => {
+      unsupported_layer_option(inner, FieldKind::U32)
+    }
+    LayerKind::Nullable(inner) if kind == FieldKind::OptionalBorrowedText => {
+      unsupported_layer_option(inner, FieldKind::BorrowedText)
+    }
+    LayerKind::Nullable(inner) if kind == FieldKind::OptionalBorrowedBytes => {
+      unsupported_layer_option(inner, FieldKind::BorrowedBytes)
+    }
+    LayerKind::Nullable(inner) => layer_first_option(inner).or(Some("nullable")),
+    LayerKind::List(inner) => layer_first_option(inner).or(Some("list")),
+    LayerKind::Set(inner) => layer_first_option(inner).or(Some("set")),
+    LayerKind::Map(key, value) => layer_first_option(key)
+      .or_else(|| layer_first_option(value))
+      .or(Some("map")),
+  }
+}
+
+fn layer_duplicate(layer: &LayerPlan) -> Option<&'static str> {
+  if layer.duplicate.is_some() {
+    return layer.duplicate;
+  }
+  match &layer.kind {
+    LayerKind::Nullable(inner) | LayerKind::List(inner) | LayerKind::Set(inner) => {
+      layer_duplicate(inner)
+    }
+    LayerKind::Map(key, value) => layer_duplicate(key).or_else(|| layer_duplicate(value)),
+    LayerKind::Open | LayerKind::Leaf(_) => None,
+  }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LayerLevel {
+  Field,
+  Presence,
+  Nullable,
+  List,
+  Set,
+  Key,
+  Value,
+}
+
+fn shape_past(mut shape: &TypeShapeTree, nulls: bool, lists: bool) -> &TypeShapeTree {
+  loop {
+    match shape {
+      TypeShapeTree::Pointer(_, inner) | TypeShapeTree::Cow(_, inner) => shape = inner,
+      TypeShapeTree::Null(_, inner) if nulls => shape = inner,
+      TypeShapeTree::List(_, inner) if lists => shape = inner,
+      _ => return shape,
+    }
+  }
+}
+
+fn shape_pointed(shape: &TypeShapeTree) -> &TypeShapeTree {
+  shape_past(shape, false, false)
+}
+
+fn shape_passing(shape: &TypeShapeTree) -> &TypeShapeTree {
+  shape_past(shape, true, false)
+}
+
+fn shape_through(shape: &TypeShapeTree) -> &TypeShapeTree {
+  shape_past(shape, true, true)
+}
+
+fn shape_inside_nullable(shape: &TypeShapeTree) -> &TypeShapeTree {
+  match shape_pointed(shape) {
+    TypeShapeTree::Null(_, inner) => inner,
+    _ => &TypeShapeTree::Other,
+  }
+}
+
+fn shape_inside_list(shape: &TypeShapeTree) -> &TypeShapeTree {
+  match shape_passing(shape) {
+    TypeShapeTree::List(_, inner) => inner,
+    _ => &TypeShapeTree::Other,
+  }
+}
+
+fn shape_inside_map(shape: &TypeShapeTree) -> (&TypeShapeTree, &TypeShapeTree) {
+  match shape_passing(shape) {
+    TypeShapeTree::Map(_, pair) => (&pair.0, &pair.1),
+    _ => (&TypeShapeTree::Other, &TypeShapeTree::Other),
+  }
+}
+
+fn cow_shape(shape: &TypeShapeTree) -> Option<bool> {
+  match shape {
+    TypeShapeTree::Cow(is_static, _) => Some(*is_static),
+    TypeShapeTree::Null(Some(name), inner) if name == "Option" => cow_shape(inner),
+    _ => None,
+  }
+}
+
+fn may_stream(layer: &LayerPlan) -> bool {
+  match &layer.kind {
+    LayerKind::Open => layer.wire.is_none(),
+    LayerKind::Leaf(_) => false,
+    LayerKind::Nullable(inner) => may_stream(inner),
+    LayerKind::List(_) | LayerKind::Set(_) | LayerKind::Map(_, _) => true,
+  }
+}
+
+fn keep_source_invalid(mut layer: &LayerPlan, shape: &TypeShapeTree, kind: FieldKind) -> bool {
+  while let LayerKind::Nullable(inner) = &layer.kind {
+    layer = inner;
+  }
+  if matches!(layer.kind, LayerKind::Leaf(_)) {
+    return true;
+  }
+  if matches!(kind, FieldKind::Text | FieldKind::OptionalText) {
+    return true;
+  }
+  match shape_passing(shape) {
+    TypeShapeTree::Parameter(_)
+    | TypeShapeTree::Number
+    | TypeShapeTree::Text
+    | TypeShapeTree::Cow(..) => true,
+    passed => {
+      let mut inner = match &layer.kind {
+        LayerKind::List(element) | LayerKind::Set(element) => Some(&**element),
+        _ => None,
+      };
+      while let Some(LayerKind::Nullable(null)) = inner.map(|node| &node.kind) {
+        inner = Some(null);
+      }
+      if matches!(
+        inner.map(|node| &node.kind),
+        Some(LayerKind::Leaf(LeafKind::Fixed128 | LeafKind::Fixed256))
+      ) {
+        return true;
+      }
+      let mut element = match passed {
+        TypeShapeTree::List(_, element) => &**element,
+        _ => &TypeShapeTree::Other,
+      };
+      while let TypeShapeTree::Null(_, null) = element {
+        element = null;
+      }
+      matches!(element, TypeShapeTree::Number)
+    }
+  }
+}
+
+fn validate_layer(layer: &LayerPlan, shape: &TypeShapeTree, level: LayerLevel) -> Result<(), Rule> {
+  if matches!(level, LayerLevel::Key | LayerLevel::Set)
+    && !matches!(layer.kind, LayerKind::Open | LayerKind::Leaf(_))
+  {
+    return Err(if level == LayerLevel::Key {
+      Rule::MapKeyNotLeaf
+    } else {
+      Rule::SetElementNotLeaf
+    });
+  }
+  if matches!(layer.kind, LayerKind::Nullable(_)) {
+    if level == LayerLevel::Nullable {
+      return Err(Rule::NullableInNullable);
+    }
+    if level == LayerLevel::Presence {
+      return Err(Rule::NullableInPresence);
+    }
+  }
+  match &layer.kind {
+    LayerKind::Open => {
+      if layer.wire.is_some() && matches!(shape_passing(shape), TypeShapeTree::Parameter(_)) {
+        return Err(Rule::OptionOnTypeParameter);
+      }
+      if layer.proxy.is_some() && matches!(shape_pointed(shape), TypeShapeTree::Parameter(_)) {
+        return Err(Rule::OptionOnTypeParameter);
+      }
+      if layer.packed && matches!(shape_through(shape), TypeShapeTree::Parameter(_)) {
+        return Err(Rule::OptionOnTypeParameter);
+      }
+      Ok(())
+    }
+    LayerKind::Leaf(leaf) => {
+      if matches!(shape_passing(shape), TypeShapeTree::Parameter(_)) {
+        return Err(Rule::OptionOnTypeParameter);
+      }
+      if layer.wire.is_some() || layer.packed {
+        return Err(Rule::IntegerOptionOnLeaf);
+      }
+      if layer.proxy.is_some() && matches!(leaf, LeafKind::Bytes | LeafKind::String) {
+        return Err(Rule::LeafBesideProxy);
+      }
+      Ok(())
+    }
+    LayerKind::Nullable(inner) => {
+      if layer.wire.is_some() || layer.packed || layer.proxy.is_some() {
+        return Err(Rule::OptionOnContainerLayer);
+      }
+      if matches!(shape_pointed(shape), TypeShapeTree::Parameter(_)) {
+        return Err(Rule::OptionOnTypeParameter);
+      }
+      validate_layer(inner, shape_inside_nullable(shape), LayerLevel::Nullable)
+    }
+    LayerKind::List(inner) => {
+      if layer.wire.is_some() || layer.packed || layer.proxy.is_some() {
+        return Err(Rule::OptionOnContainerLayer);
+      }
+      if matches!(shape_passing(shape), TypeShapeTree::Parameter(_)) {
+        return Err(Rule::OptionOnTypeParameter);
+      }
+      validate_layer(inner, shape_inside_list(shape), LayerLevel::List)
+    }
+    LayerKind::Set(inner) => {
+      if layer.wire.is_some() || layer.packed || layer.proxy.is_some() {
+        return Err(Rule::OptionOnContainerLayer);
+      }
+      if matches!(shape_passing(shape), TypeShapeTree::Parameter(_)) {
+        return Err(Rule::OptionOnTypeParameter);
+      }
+      validate_layer(inner, shape_inside_list(shape), LayerLevel::Set)
+    }
+    LayerKind::Map(key, value) => {
+      if layer.wire.is_some() || layer.packed || layer.proxy.is_some() {
+        return Err(Rule::OptionOnContainerLayer);
+      }
+      if matches!(shape_passing(shape), TypeShapeTree::Parameter(_)) {
+        return Err(Rule::OptionOnTypeParameter);
+      }
+      let (key_shape, value_shape) = shape_inside_map(shape);
+      validate_layer(key, key_shape, LayerLevel::Key)?;
+      validate_layer(value, value_shape, LayerLevel::Value)
+    }
+  }
+}
+
+fn is_projected_type_param_path(path: &Path, params: &[String]) -> bool {
+  if path.leading_colon.is_some() {
+    return false;
+  }
+  let mut segments = path.segments.iter();
+  let Some(first) = segments.next() else {
+    return false;
+  };
+  let matches_param = matches!(first.arguments, syn::PathArguments::None)
+    && params.iter().any(|param| same_name(&first.ident, param));
+  let valid_tail = match segments.next() {
+    None => true,
+    Some(next) => {
+      same_name(&next.ident, "NonNull")
+        && matches!(next.arguments, syn::PathArguments::None)
+        && segments.next().is_none()
+    }
+  };
+  matches_param && valid_tail
+}
