@@ -13,6 +13,7 @@ mod key;
 mod leaf;
 mod map;
 mod message;
+mod numbered_codec;
 mod numbers;
 mod out;
 mod reader;

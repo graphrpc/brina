@@ -100,6 +100,10 @@ pub trait PartialBody<S>: Body {
 
 /// A message through a selector. It is a [`Body`], so every entry point takes it:
 /// `to_vec(&Projection::new(&user, &sel), &context)` (or `encode` without a heap).
+///
+/// Unlike a whole write, a selector cannot name an unknown member's body, even under
+/// [`Selector::ALL`]: an unknown member of an open union goes out as its number alone (its body is
+/// lost), and an unknown type of an open interface keeps only its selected common fields.
 #[derive(Debug)]
 pub struct Projection<'m, T: ?Sized, S> {
   message: &'m T,
@@ -108,6 +112,10 @@ pub struct Projection<'m, T: ?Sized, S> {
 
 impl<'m, T: ?Sized, S> Projection<'m, T, S> {
   /// What `selector` wants of `message`.
+  ///
+  /// Even when `selector` is [`Selector::ALL`], unknown member bodies of open unions are omitted
+  /// (written as their number alone) and unknown interface types keep only their common fields,
+  /// unlike writing `message` whole.
   #[inline]
   pub const fn new(message: &'m T, selector: &'m S) -> Self {
     Self { message, selector }
@@ -117,12 +125,12 @@ impl<'m, T: ?Sized, S> Projection<'m, T, S> {
 impl<T: PartialBody<S> + ?Sized, S> Body for Projection<'_, T, S> {
   #[inline]
   fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
-    self.message.partial_body_len(self.selector, cx)
+    cx.project(|cx| self.message.partial_body_len(self.selector, cx))
   }
 
   #[inline]
   fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
-    self.message.partial_encode_body(self.selector, out, cx)
+    cx.project(|cx| self.message.partial_encode_body(self.selector, out, cx))
   }
 }
 
@@ -280,9 +288,11 @@ impl<T: Whole + WriteFields<<T as Whole>::Selector> + ?Sized> Body for T {
 
 impl<T: Body + WriteFields<S> + ?Sized, S: Selector> PartialBody<S> for T {
   fn partial_body_len(&self, sel: &S, cx: &mut SizeCx<'_, Brina>) -> usize {
-    let mut pass = Measure { len: 0, cx };
-    let Ok(()) = self.write_fields(sel, &mut pass);
-    pass.len
+    cx.project(|cx| {
+      let mut pass = Measure { len: 0, cx };
+      let Ok(()) = self.write_fields(sel, &mut pass);
+      pass.len
+    })
   }
 
   fn partial_encode_body(
@@ -291,7 +301,7 @@ impl<T: Body + WriteFields<S> + ?Sized, S: Selector> PartialBody<S> for T {
     out: &mut Out<'_>,
     cx: &mut WriteCx<'_, Brina>,
   ) -> Result<(), EncodeError> {
-    self.write_fields(sel, &mut Write { out, cx })
+    cx.project(|cx| self.write_fields(sel, &mut Write { out, cx }))
   }
 }
 
@@ -598,7 +608,9 @@ fn two_bodies(r: &Reader<'_>) -> DecodeError {
 /// generics in front of it, they end with a comma. Predicates that name a `for` parameter stand in
 /// `where [..]` directly after `for [..]`, and apply only to the `Shape`, `Decode`, and
 /// `PartialDecode` impls; a trailing `where [..]` applies to every generated impl, including
-/// `Encode` and `PartialEncode`.
+/// `Encode` and `PartialEncode`. The one exception is `numbered shapes` without `borrowed [..]`: its
+/// borrowed shapes have none of the generics of the message, so their `Encode` and `PartialEncode`
+/// do not take the trailing predicates.
 ///
 /// | Line | From | It writes |
 /// |---|---|---|
@@ -608,14 +620,16 @@ fn two_bodies(r: &Reader<'_>) -> DecodeError {
 /// | `write` | `Body` and `PartialBody` | `Encode` and `PartialEncode` |
 /// | `read` | the lifetime of the input, and `DecodeBody` | `Decode` |
 /// | `read_part` | the same, and `PartialDecodeBody` | `PartialDecode` |
+/// | `numbered` | a union or interface (`numbered message`, `numbered shapes`, `numbered read`, `numbered read_part`) | the corresponding codecs under `UnionMarker` or `InterfaceMarker` |
 ///
-/// The last three are there for a type with one shape.
+/// `write`, `read` and `read_part` are there for a type with one shape.
 ///
 /// The derive calls it, and the two are released in one step. So it can change in any release.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! brina_codec {
   () => {};
+  (numbered $($rest:tt)*) => { $crate::numbered_codec! { @line $($rest)* } };
   (message [$($generics:tt)*] $message:ty; $($rest:tt)*) => {
     // A struct that borrows names its lifetimes, and each stands here once.
     #[allow(single_use_lifetimes)]
@@ -719,6 +733,15 @@ macro_rules! brina_codec {
     $crate::brina_codec! { $($head)* where [$($acc)* $last, $($b)+]; $($rest)* }
   };
   (
+    @join_where [$($acc:tt)*] [$t0:tt $t1:tt $t2:tt $t3:tt $t4:tt $t5:tt $t6:tt $t7:tt $($more:tt)+] [$($b:tt)+] => { $($head:tt)* };
+    $($rest:tt)*
+  ) => {
+    $crate::brina_codec! {
+      @join_where [$($acc)* $t0 $t1 $t2 $t3 $t4 $t5 $t6 $t7] [$($more)+] [$($b)+] => { $($head)* };
+      $($rest)*
+    }
+  };
+  (
     @join_where [$($acc:tt)*] [$first:tt $($more:tt)+] [$($b:tt)+] => { $($head:tt)* };
     $($rest:tt)*
   ) => {
@@ -773,109 +796,9 @@ macro_rules! brina_codec {
       $message:ty = $part:ty, $lent:ty, $lent_part:ty where [$($where:tt)*];
     $($rest:tt)*
   ) => {
-    impl<$($generics)* $($reader)*> $crate::shape::Shape<$crate::brina::Brina, $alloc>
-      for $message
-    where
-      $($where)*
-    {
-      type Ref<$a>
-        = $lent
-      where
-        Self: $a;
-      type PartialRef<$a>
-        = $lent_part
-      where
-        Self: $a;
-      type PartialRefValue<$a>
-        = $lent_part
-      where
-        Self: $a;
-      type ListRef<$a>
-        = $crate::brina::__private::Vec<$lent, $alloc>
-      where
-        Self: $a;
-      type NullListRef<$a>
-        = $crate::brina::__private::Vec<::core::option::Option<$lent>, $alloc>
-      where
-        Self: $a;
-      type PartialListRef<$a>
-        = $crate::brina::__private::Vec<$lent_part, $alloc>
-      where
-        Self: $a;
-      type NullPartialListRef<$a>
-        = $crate::brina::__private::Vec<::core::option::Option<$lent_part>, $alloc>
-      where
-        Self: $a;
-
-      #[inline]
-      fn decode_ref<$a>(
-        r: &mut $crate::brina::Reader<$a>,
-        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
-      ) -> ::core::result::Result<$lent, $crate::error::DecodeError>
-      where
-        Self: $a,
-      {
-        cx.nested(r, <$lent as $crate::brina::DecodeBody<$a, $alloc>>::decode_body)
-      }
-
-      #[inline]
-      fn decode_ref_element<$a>(
-        r: &mut $crate::brina::Reader<$a>,
-        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
-      ) -> ::core::result::Result<$lent, $crate::error::DecodeError>
-      where
-        Self: $a,
-      {
-        cx.nested(r, <$lent as $crate::brina::DecodeBody<$a, $alloc>>::decode_body)
-      }
-
-      #[inline]
-      fn decode_partial_ref<$a>(
-        r: &mut $crate::brina::Reader<$a>,
-        sel: &<Self as $crate::shape::Selectable>::Selector,
-        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
-      ) -> ::core::result::Result<$lent_part, $crate::error::DecodeError>
-      where
-        Self: $a,
-      {
-        cx.nested(r, |r, cx| {
-          <$lent_part as $crate::brina::PartialDecodeBody<$a, _, $alloc>>::partial_decode_body(
-            r, sel, cx,
-          )
-        })
-      }
-
-      #[inline]
-      fn decode_partial_ref_single<$a>(
-        r: &mut $crate::brina::Reader<$a>,
-        sel: &<Self as $crate::shape::Selectable>::Selector,
-        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
-      ) -> ::core::result::Result<$lent_part, $crate::error::DecodeError>
-      where
-        Self: $a,
-      {
-        cx.nested(r, |r, cx| {
-          <$lent_part as $crate::brina::PartialDecodeBody<$a, _, $alloc>>::partial_decode_body(
-            r, sel, cx,
-          )
-        })
-      }
-
-      #[inline]
-      fn decode_partial_ref_element<$a>(
-        r: &mut $crate::brina::Reader<$a>,
-        sel: &<Self as $crate::shape::Selectable>::Selector,
-        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
-      ) -> ::core::result::Result<$lent_part, $crate::error::DecodeError>
-      where
-        Self: $a,
-      {
-        cx.nested(r, |r, cx| {
-          <$lent_part as $crate::brina::PartialDecodeBody<$a, _, $alloc>>::partial_decode_body(
-            r, sel, cx,
-          )
-        })
-      }
+    $crate::__brina_shape_impl! {
+      [$($generics)*] [$($reader)*] in $alloc: $a
+        $message = $part, $lent, $lent_part where [$($where)*];
     }
 
     $crate::brina_codec! { $($rest)* }
@@ -1057,6 +980,132 @@ macro_rules! brina_codec {
 
     $crate::brina_codec! { $($rest)* }
   };
+}
+
+/// Emits `Shape` for a message or numbered choice when the runtime has a heap for borrowed lists.
+///
+/// Without `std` or `alloc`, borrowed message lists have no backing `Vec`; which macro exists
+/// follows `brina-proto`'s own features rather than the caller crate's.
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __brina_shape_impl {
+  (
+    [$($generics:tt)*] [$($reader:tt)*] in $alloc:ty: $a:lifetime
+      $message:ty = $part:ty, $lent:ty, $lent_part:ty where [$($where:tt)*];
+  ) => {
+    impl<$($generics)* $($reader)*> $crate::shape::Shape<$crate::brina::Brina, $alloc>
+      for $message
+    where
+      $($where)*
+    {
+      type Ref<$a>
+        = $lent
+      where
+        Self: $a;
+      type PartialRef<$a>
+        = $lent_part
+      where
+        Self: $a;
+      type PartialRefValue<$a>
+        = $lent_part
+      where
+        Self: $a;
+      type ListRef<$a>
+        = $crate::brina::__private::Vec<$lent, $alloc>
+      where
+        Self: $a;
+      type NullListRef<$a>
+        = $crate::brina::__private::Vec<::core::option::Option<$lent>, $alloc>
+      where
+        Self: $a;
+      type PartialListRef<$a>
+        = $crate::brina::__private::Vec<$lent_part, $alloc>
+      where
+        Self: $a;
+      type NullPartialListRef<$a>
+        = $crate::brina::__private::Vec<::core::option::Option<$lent_part>, $alloc>
+      where
+        Self: $a;
+
+      #[inline]
+      fn decode_ref<$a>(
+        r: &mut $crate::brina::Reader<$a>,
+        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
+      ) -> ::core::result::Result<$lent, $crate::error::DecodeError>
+      where
+        Self: $a,
+      {
+        cx.nested(r, <$lent as $crate::brina::DecodeBody<$a, $alloc>>::decode_body)
+      }
+
+      #[inline]
+      fn decode_ref_element<$a>(
+        r: &mut $crate::brina::Reader<$a>,
+        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
+      ) -> ::core::result::Result<$lent, $crate::error::DecodeError>
+      where
+        Self: $a,
+      {
+        cx.nested(r, <$lent as $crate::brina::DecodeBody<$a, $alloc>>::decode_body)
+      }
+
+      #[inline]
+      fn decode_partial_ref<$a>(
+        r: &mut $crate::brina::Reader<$a>,
+        sel: &<Self as $crate::shape::Selectable>::Selector,
+        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
+      ) -> ::core::result::Result<$lent_part, $crate::error::DecodeError>
+      where
+        Self: $a,
+      {
+        cx.nested(r, |r, cx| {
+          <$lent_part as $crate::brina::PartialDecodeBody<$a, _, $alloc>>::partial_decode_body(
+            r, sel, cx,
+          )
+        })
+      }
+
+      #[inline]
+      fn decode_partial_ref_single<$a>(
+        r: &mut $crate::brina::Reader<$a>,
+        sel: &<Self as $crate::shape::Selectable>::Selector,
+        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
+      ) -> ::core::result::Result<$lent_part, $crate::error::DecodeError>
+      where
+        Self: $a,
+      {
+        cx.nested(r, |r, cx| {
+          <$lent_part as $crate::brina::PartialDecodeBody<$a, _, $alloc>>::partial_decode_body(
+            r, sel, cx,
+          )
+        })
+      }
+
+      #[inline]
+      fn decode_partial_ref_element<$a>(
+        r: &mut $crate::brina::Reader<$a>,
+        sel: &<Self as $crate::shape::Selectable>::Selector,
+        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
+      ) -> ::core::result::Result<$lent_part, $crate::error::DecodeError>
+      where
+        Self: $a,
+      {
+        cx.nested(r, |r, cx| {
+          <$lent_part as $crate::brina::PartialDecodeBody<$a, _, $alloc>>::partial_decode_body(
+            r, sel, cx,
+          )
+        })
+      }
+    }
+  };
+}
+
+#[cfg(not(any(feature = "std", feature = "alloc")))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __brina_shape_impl {
+  ($($tt:tt)*) => {};
 }
 
 impl<A> DecodeCx<'_, Brina, A> {
