@@ -1,6 +1,6 @@
 <div align="center">
 
-<img alt="swan" src="https://raw.githubusercontent.com/graphrpc/swan/main/art/logo.png" height="140">
+<img alt="swan" src="https://raw.githubusercontent.com/graphrpc/swan/main/art/logo.webp" height="140">
 
 <h1>swan</h1>
 
