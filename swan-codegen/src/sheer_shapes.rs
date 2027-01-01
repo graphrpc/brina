@@ -12,7 +12,7 @@ use vitrina_codegen::{
 };
 
 pub(crate) fn meta_name(plan: &Plan) -> proc_macro2::Ident {
-  let mut name = "__brina_meta".to_string();
+  let mut name = "__swan_meta".to_string();
   while plan
     .fields()
     .iter()
@@ -155,13 +155,13 @@ pub(crate) fn emit(
     .collect();
   let any_alloc = matches!(message.allocator(), AllocatorMode::Any);
   let alloc = if any_alloc {
-    quote!(__BrinaA)
+    quote!(__SwanA)
   } else {
     quote!(#runtime::alloc::Global)
   };
-  let complete_gen = any_alloc.then(|| quote!(<__BrinaA: #runtime::alloc::Allocator>));
-  let copy_gen = any_alloc.then(|| quote!(<__BrinaA>));
-  let copy_arg = any_alloc.then(|| quote!(, __BrinaA));
+  let complete_gen = any_alloc.then(|| quote!(<__SwanA: #runtime::alloc::Allocator>));
+  let copy_gen = any_alloc.then(|| quote!(<__SwanA>));
+  let copy_arg = any_alloc.then(|| quote!(, __SwanA));
   let meta = meta_name(plan);
   let mut outer = TokenStream::new();
   let mut inner = TokenStream::new();
@@ -199,12 +199,12 @@ pub(crate) fn emit(
     let complete: Vec<_> = fields.iter().zip(&partial_names).zip(&qualified).map(|((field, partial_name), qualified)| {
       let field_name = field.ident(); let ty = field.rust_type();
       match field.default() {
-        ::core::option::Option::Some(path) => quote_spanned!(Span::mixed_site()=> #field_name: match __brina_partial.#partial_name { ::core::option::Option::Some(__brina_value) => <#ty as #runtime::shape::Complete<#alloc>>::complete_value(__brina_value, __brina_budget)?, ::core::option::Option::None => #path() }),
-        ::core::option::Option::None => quote_spanned!(Span::mixed_site()=> #field_name: #runtime::narrow::complete_field::<#ty, _>(__brina_partial.#partial_name, #qualified, __brina_budget)?),
+        ::core::option::Option::Some(path) => quote_spanned!(Span::mixed_site()=> #field_name: match __swan_partial.#partial_name { ::core::option::Option::Some(__swan_value) => <#ty as #runtime::shape::Complete<#alloc>>::complete_value(__swan_value, __swan_budget)?, ::core::option::Option::None => #path() }),
+        ::core::option::Option::None => quote_spanned!(Span::mixed_site()=> #field_name: #runtime::narrow::complete_field::<#ty, _>(__swan_partial.#partial_name, #qualified, __swan_budget)?),
       }
     }).collect();
     let parts = if any_alloc {
-      quote! { #runtime::message_parts! { [] #name, #partial; for [__BrinaA: #runtime::alloc::Allocator] in __BrinaA { #(#names),* } } }
+      quote! { #runtime::message_parts! { [] #name, #partial; for [__SwanA: #runtime::alloc::Allocator] in __SwanA { #(#names),* } } }
     } else {
       quote! { #runtime::message_parts! { [] #name, #partial { #(#names),* } } }
     };
@@ -250,39 +250,39 @@ pub(crate) fn emit(
         .collect();
       inner.extend(quote_spanned! { Span::mixed_site()=>
         #[allow(single_use_lifetimes)]
-        impl ::core::clone::Clone for #partial where #(for<'__brina_x> #nested: ::core::clone::Clone,)* {
+        impl ::core::clone::Clone for #partial where #(for<'__swan_x> #nested: ::core::clone::Clone,)* {
           fn clone(&self) -> Self { Self { #(#partial_names: ::core::clone::Clone::clone(&self.#partial_names),)* } }
         }
         #[allow(single_use_lifetimes)]
-        impl ::core::cmp::PartialEq for #partial where #(for<'__brina_x> #nested: ::core::cmp::PartialEq,)* {
-          fn eq(&self, __brina_other: &Self) -> ::core::primitive::bool { true #(&& ::core::cmp::PartialEq::eq(&self.#partial_names, &__brina_other.#partial_names))* }
+        impl ::core::cmp::PartialEq for #partial where #(for<'__swan_x> #nested: ::core::cmp::PartialEq,)* {
+          fn eq(&self, __swan_other: &Self) -> ::core::primitive::bool { true #(&& ::core::cmp::PartialEq::eq(&self.#partial_names, &__swan_other.#partial_names))* }
         }
         #[allow(single_use_lifetimes)]
-        impl ::core::fmt::Debug for #partial where #(for<'__brina_x> #nested: ::core::fmt::Debug,)* {
-          fn fmt(&self, __brina_f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result { let mut __brina_d = __brina_f.debug_struct(#partial_text); #(__brina_d.field(#partial_name_texts, &self.#partial_names);)* __brina_d.finish() }
+        impl ::core::fmt::Debug for #partial where #(for<'__swan_x> #nested: ::core::fmt::Debug,)* {
+          fn fmt(&self, __swan_f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result { let mut __swan_d = __swan_f.debug_struct(#partial_text); #(__swan_d.field(#partial_name_texts, &self.#partial_names);)* __swan_d.finish() }
         }
       });
     }
     inner.extend(quote_spanned! { Span::mixed_site()=>
       impl #runtime::shape::OwnedShape for #name { type Partial = #partial; type PartialValue = #partial; }
       impl #complete_gen #runtime::shape::Complete<#alloc> for #name {
-        fn into_partial(self, __brina_budget: &mut #runtime::limits::Budget<#alloc>) -> ::core::result::Result<#partial, #runtime::error::CompleteError> {
-          ::core::result::Result::Ok(#partial { #(#partial_names: #runtime::shape::Complete::into_partial_value(self.#names, __brina_budget)?),* })
+        fn into_partial(self, __swan_budget: &mut #runtime::limits::Budget<#alloc>) -> ::core::result::Result<#partial, #runtime::error::CompleteError> {
+          ::core::result::Result::Ok(#partial { #(#partial_names: #runtime::shape::Complete::into_partial_value(self.#names, __swan_budget)?),* })
         }
-        fn into_partial_value(self, __brina_budget: &mut #runtime::limits::Budget<#alloc>) -> ::core::result::Result<::core::option::Option<#partial>, #runtime::error::CompleteError> {
-          #runtime::shape::Complete::into_partial(self, __brina_budget).map(::core::option::Option::Some)
+        fn into_partial_value(self, __swan_budget: &mut #runtime::limits::Budget<#alloc>) -> ::core::result::Result<::core::option::Option<#partial>, #runtime::error::CompleteError> {
+          #runtime::shape::Complete::into_partial(self, __swan_budget).map(::core::option::Option::Some)
         }
-        fn complete(__brina_partial: #partial, __brina_budget: &mut #runtime::limits::Budget<#alloc>) -> ::core::result::Result<Self, #runtime::error::CompleteError> {
+        fn complete(__swan_partial: #partial, __swan_budget: &mut #runtime::limits::Budget<#alloc>) -> ::core::result::Result<Self, #runtime::error::CompleteError> {
           ::core::result::Result::Ok(Self { #(#complete,)* })
         }
-        fn complete_value(__brina_partial: #partial, __brina_budget: &mut #runtime::limits::Budget<#alloc>) -> ::core::result::Result<Self, #runtime::error::CompleteError> {
-          <Self as #runtime::shape::Complete<#alloc>>::complete(__brina_partial, __brina_budget)
+        fn complete_value(__swan_partial: #partial, __swan_budget: &mut #runtime::limits::Budget<#alloc>) -> ::core::result::Result<Self, #runtime::error::CompleteError> {
+          <Self as #runtime::shape::Complete<#alloc>>::complete(__swan_partial, __swan_budget)
         }
       }
       #parts
       impl #runtime::shape::Keep<#selector> for #partial {
-        fn keep(&mut self, __brina_selector: &#selector, __brina_budget: &mut #runtime::limits::Budget) -> ::core::result::Result<(), #runtime::error::KeepError> {
-          #(#runtime::narrow::keep_field(&mut self.#partial_names, __brina_selector.#wants(), __brina_budget)?;)* ::core::result::Result::Ok(())
+        fn keep(&mut self, __swan_selector: &#selector, __swan_budget: &mut #runtime::limits::Budget) -> ::core::result::Result<(), #runtime::error::KeepError> {
+          #(#runtime::narrow::keep_field(&mut self.#partial_names, __swan_selector.#wants(), __swan_budget)?;)* ::core::result::Result::Ok(())
         }
       }
     });
@@ -298,8 +298,8 @@ pub(crate) fn emit(
     let to_owned: Vec<_> = fields.iter().map(|field| {
       let field_name = field.ident();
       match field.default() {
-        ::core::option::Option::Some(path) => quote_spanned!(Span::mixed_site()=> #field_name: match self.#field_name.as_ref() { ::core::option::Option::Some(__brina_value) => #runtime::shape::IntoOwnedShape::to_owned_shape(__brina_value, __brina_cx)?, ::core::option::Option::None => #path() }),
-        ::core::option::Option::None => quote_spanned!(Span::mixed_site()=> #field_name: #runtime::shape::IntoOwnedShape::to_owned_shape(&self.#field_name, __brina_cx)?),
+        ::core::option::Option::Some(path) => quote_spanned!(Span::mixed_site()=> #field_name: match self.#field_name.as_ref() { ::core::option::Option::Some(__swan_value) => #runtime::shape::IntoOwnedShape::to_owned_shape(__swan_value, __swan_cx)?, ::core::option::Option::None => #path() }),
+        ::core::option::Option::None => quote_spanned!(Span::mixed_site()=> #field_name: #runtime::shape::IntoOwnedShape::to_owned_shape(&self.#field_name, __swan_cx)?),
       }
     }).collect();
     let loan_text = bare_ident(loan);
@@ -312,9 +312,9 @@ pub(crate) fn emit(
       #whole_loan
       #[allow(clippy::clone_on_copy)]
       impl ::core::clone::Clone for #loan<'_> { fn clone(&self) -> Self { Self { #(#names: ::core::clone::Clone::clone(&self.#names),)* #meta: ::core::clone::Clone::clone(&self.#meta) } } }
-      impl ::core::fmt::Debug for #loan<'_> { fn fmt(&self, __brina_f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result { let mut __brina_d=__brina_f.debug_struct(#loan_text); #(__brina_d.field(#field_name_texts, &self.#names);)* __brina_d.finish() } }
+      impl ::core::fmt::Debug for #loan<'_> { fn fmt(&self, __swan_f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result { let mut __swan_d=__swan_f.debug_struct(#loan_text); #(__swan_d.field(#field_name_texts, &self.#names);)* __swan_d.finish() } }
       impl #copy_gen #runtime::shape::IntoOwnedShape<#runtime::sheer::Sheer, #name #copy_arg> for #loan<'_> {
-        fn to_owned_shape(&self, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #copy_arg>) -> ::core::result::Result<#name, #runtime::error::DecodeError> {
+        fn to_owned_shape(&self, __swan_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #copy_arg>) -> ::core::result::Result<#name, #runtime::error::DecodeError> {
           ::core::result::Result::Ok(#name { #(#to_owned,)* })
         }
       }
@@ -341,13 +341,13 @@ pub(crate) fn emit(
       #getters
       #[allow(clippy::clone_on_copy)]
       impl ::core::clone::Clone for #loan<'_> { fn clone(&self) -> Self { Self { #(#names: ::core::clone::Clone::clone(&self.#names),)* #meta: ::core::clone::Clone::clone(&self.#meta) } } }
-      impl ::core::fmt::Debug for #loan<'_> { fn fmt(&self, __brina_f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result { let mut __brina_d=__brina_f.debug_struct(#loan_text); #(__brina_d.field(#field_name_texts, &self.#names);)* __brina_d.finish() } }
+      impl ::core::fmt::Debug for #loan<'_> { fn fmt(&self, __swan_f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result { let mut __swan_d=__swan_f.debug_struct(#loan_text); #(__swan_d.field(#field_name_texts, &self.#names);)* __swan_d.finish() } }
       impl #runtime::shape::Keep<#selector> for #loan<'_> {
-        fn keep(&mut self, __brina_selector: &#selector, __brina_budget: &mut #runtime::limits::Budget) -> ::core::result::Result<(), #runtime::error::KeepError> { #(#runtime::narrow::keep_field(&mut self.#names, __brina_selector.#wants(), __brina_budget)?;)* ::core::result::Result::Ok(()) }
+        fn keep(&mut self, __swan_selector: &#selector, __swan_budget: &mut #runtime::limits::Budget) -> ::core::result::Result<(), #runtime::error::KeepError> { #(#runtime::narrow::keep_field(&mut self.#names, __swan_selector.#wants(), __swan_budget)?;)* ::core::result::Result::Ok(()) }
       }
       impl #copy_gen #runtime::shape::IntoOwnedShape<#runtime::sheer::Sheer, #partial #copy_arg> for #loan<'_> {
-        fn to_owned_shape(&self, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #copy_arg>) -> ::core::result::Result<#partial, #runtime::error::DecodeError> {
-          ::core::result::Result::Ok(#partial { #(#partial_names: #runtime::shape::IntoOwnedShape::to_owned_shape(&self.#names, __brina_cx)?),* })
+        fn to_owned_shape(&self, __swan_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #copy_arg>) -> ::core::result::Result<#partial, #runtime::error::DecodeError> {
+          ::core::result::Result::Ok(#partial { #(#partial_names: #runtime::shape::IntoOwnedShape::to_owned_shape(&self.#names, __swan_cx)?),* })
         }
       }
     });

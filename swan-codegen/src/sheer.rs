@@ -57,9 +57,9 @@ fn emit_owned(
   let index = plan
     .index_name()
     .cloned()
-    .unwrap_or_else(|| format_ident!("__BrinaPrivateIndex", span = Span::mixed_site()));
-  let classifier = format_ident!("__brina_field_of", span = Span::mixed_site());
-  let reader = format_ident!("__brina_read", span = Span::mixed_site());
+    .unwrap_or_else(|| format_ident!("__SwanPrivateIndex", span = Span::mixed_site()));
+  let classifier = format_ident!("__swan_field_of", span = Span::mixed_site());
+  let reader = format_ident!("__swan_read", span = Span::mixed_site());
   let words = plan.reader_words();
   let deny_unknown = plan.deny_unknown_fields();
   let names: Vec<_> = fields.iter().map(|field| field.ident()).collect();
@@ -81,7 +81,7 @@ fn emit_owned(
       field
         .index_variant()
         .cloned()
-        .unwrap_or_else(|| format_ident!("__BrinaField{i}", span = Span::mixed_site()))
+        .unwrap_or_else(|| format_ident!("__SwanField{i}", span = Span::mixed_site()))
     })
     .collect();
   let wants: Vec<_> = fields
@@ -89,21 +89,21 @@ fn emit_owned(
     .map(|field| {
       field
         .want_name()
-        .map(|want| quote_spanned!(Span::mixed_site()=> __brina_sel.#want()))
+        .map(|want| quote_spanned!(Span::mixed_site()=> __swan_sel.#want()))
         .unwrap_or_else(|| quote!(#runtime::selector::Want::All))
     })
     .collect();
   let heads: Vec<_> = (0..fields.len())
-    .map(|i| format_ident!("__brina_head_{i}", span = Span::mixed_site()))
+    .map(|i| format_ident!("__swan_head_{i}", span = Span::mixed_site()))
     .collect();
   let identifiers: Vec<_> = (0..fields.len())
-    .map(|i| format_ident!("__brina_head_value_{i}", span = Span::mixed_site()))
+    .map(|i| format_ident!("__swan_head_value_{i}", span = Span::mixed_site()))
     .collect();
   let slots: Vec<_> = (0..fields.len())
-    .map(|i| format_ident!("__brina_slot_{i}", span = Span::mixed_site()))
+    .map(|i| format_ident!("__swan_slot_{i}", span = Span::mixed_site()))
     .collect();
   let olds: Vec<_> = (0..fields.len())
-    .map(|i| format_ident!("__brina_old_{i}", span = Span::mixed_site()))
+    .map(|i| format_ident!("__swan_old_{i}", span = Span::mixed_site()))
     .collect();
   let name_text = bare_ident(name);
   let qualified: Vec<_> = fields
@@ -111,10 +111,10 @@ fn emit_owned(
     .map(|field| format!("{name_text}.{}", bare_ident(field.ident())))
     .collect();
   let any_alloc = matches!(message.allocator(), AllocatorMode::Any);
-  let owned_gen = any_alloc.then(|| quote!(, __BrinaA: #runtime::alloc::Allocator));
+  let owned_gen = any_alloc.then(|| quote!(, __SwanA: #runtime::alloc::Allocator));
   let loan_gen =
-    any_alloc.then(|| quote!(, __BrinaA: #runtime::alloc::Allocator + ::core::clone::Clone));
-  let alloc_arg = any_alloc.then(|| quote!(, __BrinaA));
+    any_alloc.then(|| quote!(, __SwanA: #runtime::alloc::Allocator + ::core::clone::Clone));
+  let alloc_arg = any_alloc.then(|| quote!(, __SwanA));
   let (shape_outer, shape_inner) = crate::sheer_shapes::emit(plan, message, flavor, options)?;
   let (field_outer, field_inner) =
     crate::field_codecs::emit(plan, flavor, options, &heads, &classifier);
@@ -123,9 +123,9 @@ fn emit_owned(
     let places = plan.tags().len() as ::core::primitive::u32;
     quote_spanned! { Span::mixed_site()=>
       #[derive(::core::clone::Clone, ::core::marker::Copy)] enum #index { #(#variants,)* }
-      impl ::core::convert::From<#index> for ::core::primitive::u32 { fn from(__brina_value: #index) -> Self { match __brina_value { #(#index::#variants => #ranks,)* } } }
+      impl ::core::convert::From<#index> for ::core::primitive::u32 { fn from(__swan_value: #index) -> Self { match __swan_value { #(#index::#variants => #ranks,)* } } }
       impl #runtime::selector::Place for #index { const PLACES: ::core::primitive::u32 = #places; }
-      impl #index { fn at(__brina_place: ::core::primitive::u32) -> ::core::option::Option<Self> { match __brina_place { #(#ranks => ::core::option::Option::Some(Self::#variants),)* _ => ::core::option::Option::None } } }
+      impl #index { fn at(__swan_place: ::core::primitive::u32) -> ::core::option::Option<Self> { match __swan_place { #(#ranks => ::core::option::Option::Some(Self::#variants),)* _ => ::core::option::Option::None } } }
     }
   } else {
     TokenStream::new()
@@ -139,7 +139,7 @@ fn emit_owned(
     .enumerate()
     .filter_map(|(i, field)| {
       field.default().map(|_| {
-        let ident = format_ident!("__brina_head_null_{i}", span = Span::mixed_site());
+        let ident = format_ident!("__swan_head_null_{i}", span = Span::mixed_site());
         let tag = field.tag();
         quote_spanned!(Span::mixed_site()=> const #ident: ::core::primitive::u32 = #runtime::sheer::field::Head::null(#tag).identifier();)
       })
@@ -151,8 +151,8 @@ fn emit_owned(
     .zip(&variants)
     .filter_map(|((i, field), variant)| {
       field.default().map(|_| {
-        let ident = format_ident!("__brina_head_null_{i}", span = Span::mixed_site());
-        quote_spanned!(Span::mixed_site()=> #ident if __brina_key.code() == #runtime::sheer::NULL => ::core::option::Option::Some((#index::#variant, #runtime::sheer::field::Form::Null)),)
+        let ident = format_ident!("__swan_head_null_{i}", span = Span::mixed_site());
+        quote_spanned!(Span::mixed_site()=> #ident if __swan_key.code() == #runtime::sheer::NULL => ::core::option::Option::Some((#index::#variant, #runtime::sheer::field::Form::Null)),)
       })
     })
     .collect();
@@ -160,7 +160,7 @@ fn emit_owned(
     let field_name = field.ident();
     match field.default() {
       ::core::option::Option::Some(path) => quote_spanned!(Span::mixed_site()=> #field_name: #slot.unwrap_or_else(#path)),
-      ::core::option::Option::None => quote_spanned!(Span::mixed_site()=> #field_name: #runtime::sheer::field::finish_field::<#marker, _, _>(#slot, #qualified, __brina_at, __brina_cx)?),
+      ::core::option::Option::None => quote_spanned!(Span::mixed_site()=> #field_name: #runtime::sheer::field::finish_field::<#marker, _, _>(#slot, #qualified, __swan_at, __swan_cx)?),
     }
   }).collect();
   let partial_impl = if let ::core::option::Option::Some(partial) = flavor.partial_shape_name() {
@@ -176,19 +176,19 @@ fn emit_owned(
     quote_spanned! { Span::mixed_site()=>
       impl #runtime::sheer::Whole for #partial { type Selector = #selector; }
       impl #runtime::sheer::WriteFields<#selector> for #partial {
-        fn write_fields<__BrinaP: #runtime::sheer::Pass>(&self, __brina_sel: &#selector, __brina_to: &mut __BrinaP) -> ::core::result::Result<(), __BrinaP::Stop> {
+        fn write_fields<__SwanP: #runtime::sheer::Pass>(&self, __swan_sel: &#selector, __swan_to: &mut __SwanP) -> ::core::result::Result<(), __SwanP::Stop> {
           let Self { #(#partial_names: #slots),* } = self;
-          #(__brina_to.field::<#values, _>(&#heads, #slots.as_ref(), #wants)?;)* ::core::result::Result::Ok(())
+          #(__swan_to.field::<#values, _>(&#heads, #slots.as_ref(), #wants)?;)* ::core::result::Result::Ok(())
         }
       }
-      impl<'__brina_de #owned_gen> #runtime::sheer::PartialDecodeBody<'__brina_de, #selector #alloc_arg> for #partial {
-        fn partial_decode_body(__brina_r: &mut #runtime::sheer::Reader<'__brina_de>, __brina_sel: &#selector, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
-          <Self as #runtime::sheer::PartialDecodeBody<'__brina_de, #selector #alloc_arg>>::partial_merge_body(<Self as ::core::default::Default>::default(), __brina_r, __brina_sel, __brina_cx)
+      impl<'__swan_de #owned_gen> #runtime::sheer::PartialDecodeBody<'__swan_de, #selector #alloc_arg> for #partial {
+        fn partial_decode_body(__swan_r: &mut #runtime::sheer::Reader<'__swan_de>, __swan_sel: &#selector, __swan_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
+          <Self as #runtime::sheer::PartialDecodeBody<'__swan_de, #selector #alloc_arg>>::partial_merge_body(<Self as ::core::default::Default>::default(), __swan_r, __swan_sel, __swan_cx)
         }
         #[allow(clippy::redundant_closure)]
-        fn partial_merge_body(mut self, __brina_r: &mut #runtime::sheer::Reader<'__brina_de>, __brina_sel: &#selector, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
-          #runtime::sheer::field::read_selected_fields_with_policy::<#words, _, _>(__brina_r, __brina_cx, #deny_unknown, |__brina_key| #classifier(__brina_key), |__brina_field| __brina_sel.contains(__brina_field), |__brina_field, __brina_record| match __brina_field {
-            #(#index::#variants => __brina_record.value_through::<#values, _>(&mut self.#partial_names, __brina_sel.#read_wants()),)*
+        fn partial_merge_body(mut self, __swan_r: &mut #runtime::sheer::Reader<'__swan_de>, __swan_sel: &#selector, __swan_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
+          #runtime::sheer::field::read_selected_fields_with_policy::<#words, _, _>(__swan_r, __swan_cx, #deny_unknown, |__swan_key| #classifier(__swan_key), |__swan_field| __swan_sel.contains(__swan_field), |__swan_field, __swan_record| match __swan_field {
+            #(#index::#variants => __swan_record.value_through::<#values, _>(&mut self.#partial_names, __swan_sel.#read_wants()),)*
           })?;
           ::core::result::Result::Ok(self)
         }
@@ -200,29 +200,29 @@ fn emit_owned(
   let meta = crate::sheer_shapes::meta_name(plan);
   let borrowed_impl = if let ::core::option::Option::Some(loan) = flavor.borrowed_shape_name() {
     let loan_writes: Vec<_> = fields.iter().zip(&heads).zip(&slots).zip(&markers).zip(&values).zip(&wants).map(|(((((field, head), slot), marker), value), want)| {
-      if field.default().is_some() { quote_spanned!(Span::mixed_site()=> __brina_to.field::<#value, _>(&#head, #slot.as_ref(), #want)?;) }
-      else { quote_spanned!(Span::mixed_site()=> __brina_to.field::<#marker, _>(&#head, ::core::option::Option::Some(#slot), #want)?;) }
+      if field.default().is_some() { quote_spanned!(Span::mixed_site()=> __swan_to.field::<#value, _>(&#head, #slot.as_ref(), #want)?;) }
+      else { quote_spanned!(Span::mixed_site()=> __swan_to.field::<#marker, _>(&#head, ::core::option::Option::Some(#slot), #want)?;) }
     }).collect();
     let loan_finish: Vec<_> = fields.iter().zip(&slots).zip(&qualified).map(|((field, slot), qualified)| {
       let field_name=field.ident(); let ty=field.rust_type();
       if field.default().is_some() { quote_spanned!(Span::mixed_site()=> #field_name: #slot) }
-      else { quote_spanned!(Span::mixed_site()=> #field_name: #runtime::sheer::field::finish_field_ref::<#ty, _>(#slot, #qualified, __brina_at, __brina_cx)?) }
+      else { quote_spanned!(Span::mixed_site()=> #field_name: #runtime::sheer::field::finish_field_ref::<#ty, _>(#slot, #qualified, __swan_at, __swan_cx)?) }
     }).collect();
     quote_spanned! { Span::mixed_site()=>
       impl #runtime::sheer::Whole for #loan<'_> { type Selector = #selector; }
       impl #runtime::sheer::WriteFields<#selector> for #loan<'_> {
-        fn write_fields<__BrinaP: #runtime::sheer::Pass>(&self, __brina_sel: &#selector, __brina_to: &mut __BrinaP) -> ::core::result::Result<(), __BrinaP::Stop> {
+        fn write_fields<__SwanP: #runtime::sheer::Pass>(&self, __swan_sel: &#selector, __swan_to: &mut __SwanP) -> ::core::result::Result<(), __SwanP::Stop> {
           let Self { #(#names: #slots,)* #meta: _ } = self;
           #(#loan_writes)* ::core::result::Result::Ok(())
         }
       }
-      impl<'__brina_de #loan_gen> #runtime::sheer::DecodeBody<'__brina_de #alloc_arg> for #loan<'__brina_de> {
+      impl<'__swan_de #loan_gen> #runtime::sheer::DecodeBody<'__swan_de #alloc_arg> for #loan<'__swan_de> {
         const SINGLE_BODY: ::core::primitive::bool = true;
         #[allow(clippy::redundant_closure)]
-        fn decode_body(__brina_r: &mut #runtime::sheer::Reader<'__brina_de>, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
-          let __brina_at = __brina_r.offset(); #(let mut #slots = ::core::option::Option::None;)*
-          #runtime::sheer::field::read_fields_with_policy::<#words, _, _>(__brina_r, __brina_cx, #deny_unknown, |__brina_key| #classifier(__brina_key), |__brina_field, __brina_record| match __brina_field {
-            #(#index::#variants => __brina_record.value_ref::<#types>(&mut #slots),)*
+        fn decode_body(__swan_r: &mut #runtime::sheer::Reader<'__swan_de>, __swan_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
+          let __swan_at = __swan_r.offset(); #(let mut #slots = ::core::option::Option::None;)*
+          #runtime::sheer::field::read_fields_with_policy::<#words, _, _>(__swan_r, __swan_cx, #deny_unknown, |__swan_key| #classifier(__swan_key), |__swan_field, __swan_record| match __swan_field {
+            #(#index::#variants => __swan_record.value_ref::<#types>(&mut #slots),)*
           })?;
           ::core::result::Result::Ok(Self { #(#loan_finish,)* #meta: #runtime::sheer::Meta::new() })
         }
@@ -241,20 +241,20 @@ fn emit_owned(
     quote_spanned! { Span::mixed_site()=>
       impl #runtime::sheer::Whole for #loan<'_> { type Selector = #selector; }
       impl #runtime::sheer::WriteFields<#selector> for #loan<'_> {
-        fn write_fields<__BrinaP: #runtime::sheer::Pass>(&self, __brina_sel: &#selector, __brina_to: &mut __BrinaP) -> ::core::result::Result<(), __BrinaP::Stop> {
+        fn write_fields<__SwanP: #runtime::sheer::Pass>(&self, __swan_sel: &#selector, __swan_to: &mut __SwanP) -> ::core::result::Result<(), __SwanP::Stop> {
           let Self { #(#names: #slots,)* #meta: _ } = self;
-          #(__brina_to.field::<#values, _>(&#heads, #slots.as_ref(), #wants)?;)* ::core::result::Result::Ok(())
+          #(__swan_to.field::<#values, _>(&#heads, #slots.as_ref(), #wants)?;)* ::core::result::Result::Ok(())
         }
       }
-      impl<'__brina_de #loan_gen> #runtime::sheer::PartialDecodeBody<'__brina_de, #selector #alloc_arg> for #loan<'__brina_de> {
+      impl<'__swan_de #loan_gen> #runtime::sheer::PartialDecodeBody<'__swan_de, #selector #alloc_arg> for #loan<'__swan_de> {
         const SINGLE_BODY: ::core::primitive::bool = true;
         #[allow(clippy::redundant_closure)]
-        fn partial_decode_body(__brina_r: &mut #runtime::sheer::Reader<'__brina_de>, __brina_sel: &#selector, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
-          let mut __brina_part = Self { #(#names: ::core::option::Option::None,)* #meta: #runtime::sheer::Meta::new() };
-          #runtime::sheer::field::read_selected_fields_with_policy::<#words, _, _>(__brina_r, __brina_cx, #deny_unknown, |__brina_key| #classifier(__brina_key), |__brina_field| __brina_sel.contains(__brina_field), |__brina_field, __brina_record| match __brina_field {
-            #(#index::#variants => __brina_record.value_ref_through::<#types>(&mut __brina_part.#names, __brina_sel.#read_wants()),)*
+        fn partial_decode_body(__swan_r: &mut #runtime::sheer::Reader<'__swan_de>, __swan_sel: &#selector, __swan_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
+          let mut __swan_part = Self { #(#names: ::core::option::Option::None,)* #meta: #runtime::sheer::Meta::new() };
+          #runtime::sheer::field::read_selected_fields_with_policy::<#words, _, _>(__swan_r, __swan_cx, #deny_unknown, |__swan_key| #classifier(__swan_key), |__swan_field| __swan_sel.contains(__swan_field), |__swan_field, __swan_record| match __swan_field {
+            #(#index::#variants => __swan_record.value_ref_through::<#types>(&mut __swan_part.#names, __swan_sel.#read_wants()),)*
           })?;
-          ::core::result::Result::Ok(__brina_part)
+          ::core::result::Result::Ok(__swan_part)
         }
       }
     }
@@ -263,12 +263,12 @@ fn emit_owned(
   };
   let atomic_partial = if plan.atomic() {
     quote_spanned! { Span::mixed_site()=>
-      impl<'__brina_de #owned_gen> #runtime::sheer::PartialDecodeBody<'__brina_de, () #alloc_arg> for #name {
-        fn partial_decode_body(__brina_r: &mut #runtime::sheer::Reader<'__brina_de>, _: &(), __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
-          <Self as #runtime::sheer::DecodeBody<'__brina_de #alloc_arg>>::decode_body(__brina_r, __brina_cx)
+      impl<'__swan_de #owned_gen> #runtime::sheer::PartialDecodeBody<'__swan_de, () #alloc_arg> for #name {
+        fn partial_decode_body(__swan_r: &mut #runtime::sheer::Reader<'__swan_de>, _: &(), __swan_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
+          <Self as #runtime::sheer::DecodeBody<'__swan_de #alloc_arg>>::decode_body(__swan_r, __swan_cx)
         }
-        fn partial_merge_body(self, __brina_r: &mut #runtime::sheer::Reader<'__brina_de>, _: &(), __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
-          <Self as #runtime::sheer::DecodeBody<'__brina_de #alloc_arg>>::merge_body(self, __brina_r, __brina_cx)
+        fn partial_merge_body(self, __swan_r: &mut #runtime::sheer::Reader<'__swan_de>, _: &(), __swan_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
+          <Self as #runtime::sheer::DecodeBody<'__swan_de #alloc_arg>>::merge_body(self, __swan_r, __swan_cx)
         }
       }
     }
@@ -278,10 +278,10 @@ fn emit_owned(
   let atomic_borrowed_partial = if plan.atomic() {
     match flavor.borrowed_shape_name() {
       ::core::option::Option::Some(loan) => quote_spanned! { Span::mixed_site()=>
-        impl<'__brina_de #loan_gen> #runtime::sheer::PartialDecodeBody<'__brina_de, () #alloc_arg> for #loan<'__brina_de> {
+        impl<'__swan_de #loan_gen> #runtime::sheer::PartialDecodeBody<'__swan_de, () #alloc_arg> for #loan<'__swan_de> {
           const SINGLE_BODY: ::core::primitive::bool = true;
-          fn partial_decode_body(__brina_r: &mut #runtime::sheer::Reader<'__brina_de>, _: &(), __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
-            <Self as #runtime::sheer::DecodeBody<'__brina_de #alloc_arg>>::decode_body(__brina_r, __brina_cx)
+          fn partial_decode_body(__swan_r: &mut #runtime::sheer::Reader<'__swan_de>, _: &(), __swan_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> {
+            <Self as #runtime::sheer::DecodeBody<'__swan_de #alloc_arg>>::decode_body(__swan_r, __swan_cx)
           }
         }
       },
@@ -300,14 +300,14 @@ fn emit_owned(
       ::core::option::Option::Some(loan),
       ::core::option::Option::Some(partial_loan),
     ) if any_alloc => quote! {
-      shape [] for [__BrinaA: #runtime::alloc::Allocator + ::core::clone::Clone] in __BrinaA: '__brina_a #name = #partial, #loan<'__brina_a>, #partial_loan<'__brina_a>;
+      shape [] for [__SwanA: #runtime::alloc::Allocator + ::core::clone::Clone] in __SwanA: '__swan_a #name = #partial, #loan<'__swan_a>, #partial_loan<'__swan_a>;
     },
     (
       ::core::option::Option::Some(partial),
       ::core::option::Option::Some(loan),
       ::core::option::Option::Some(partial_loan),
     ) => quote! {
-      shape [] '__brina_a #name = #partial, #loan<'__brina_a>, #partial_loan<'__brina_a>;
+      shape [] '__swan_a #name = #partial, #loan<'__swan_a>, #partial_loan<'__swan_a>;
     },
     (
       ::core::option::Option::None,
@@ -315,7 +315,7 @@ fn emit_owned(
       ::core::option::Option::None,
     ) if any_alloc => {
       quote! {
-        shape [] for [__BrinaA: #runtime::alloc::Allocator + ::core::clone::Clone] in __BrinaA: '__brina_a #name = #name, #loan<'__brina_a>, #loan<'__brina_a>;
+        shape [] for [__SwanA: #runtime::alloc::Allocator + ::core::clone::Clone] in __SwanA: '__swan_a #name = #name, #loan<'__swan_a>, #loan<'__swan_a>;
       }
     }
     (
@@ -323,26 +323,26 @@ fn emit_owned(
       ::core::option::Option::Some(loan),
       ::core::option::Option::None,
     ) => {
-      quote! { shape [] '__brina_a #name = #name, #loan<'__brina_a>, #loan<'__brina_a>; }
+      quote! { shape [] '__swan_a #name = #name, #loan<'__swan_a>, #loan<'__swan_a>; }
     }
     _ => TokenStream::new(),
   };
   let whole_read = if any_alloc {
-    quote! { read ['__brina_a,] for [__BrinaA: #runtime::alloc::Allocator] in __BrinaA: '__brina_a #name as #name; }
+    quote! { read ['__swan_a,] for [__SwanA: #runtime::alloc::Allocator] in __SwanA: '__swan_a #name as #name; }
   } else {
-    quote! { read ['__brina_a] '__brina_a #name as #name; }
+    quote! { read ['__swan_a] '__swan_a #name as #name; }
   };
   let partial_codec = if let ::core::option::Option::Some(partial) = flavor.partial_shape_name() {
     if any_alloc {
-      quote! { write [] #partial as #name; read_part ['__brina_a,] for [__BrinaA: #runtime::alloc::Allocator] in __BrinaA: '__brina_a #partial as #name; }
+      quote! { write [] #partial as #name; read_part ['__swan_a,] for [__SwanA: #runtime::alloc::Allocator] in __SwanA: '__swan_a #partial as #name; }
     } else {
-      quote! { write [] #partial as #name; read_part ['__brina_a] '__brina_a #partial as #name; }
+      quote! { write [] #partial as #name; read_part ['__swan_a] '__swan_a #partial as #name; }
     }
   } else if plan.atomic() {
     if any_alloc {
-      quote! { read_part ['__brina_a,] for [__BrinaA: #runtime::alloc::Allocator] in __BrinaA: '__brina_a #name as #name; }
+      quote! { read_part ['__swan_a,] for [__SwanA: #runtime::alloc::Allocator] in __SwanA: '__swan_a #name as #name; }
     } else {
-      quote! { read_part ['__brina_a] '__brina_a #name as #name; }
+      quote! { read_part ['__swan_a] '__swan_a #name as #name; }
     }
   } else {
     TokenStream::new()
@@ -350,17 +350,17 @@ fn emit_owned(
   let loan_codec = if let ::core::option::Option::Some(loan) = flavor.borrowed_shape_name() {
     let partial = if plan.atomic() {
       if any_alloc {
-        quote! { read_part ['__brina_a,] for [__BrinaA: #runtime::alloc::Allocator + ::core::clone::Clone] in __BrinaA: '__brina_a #loan<'__brina_a> as #name; }
+        quote! { read_part ['__swan_a,] for [__SwanA: #runtime::alloc::Allocator + ::core::clone::Clone] in __SwanA: '__swan_a #loan<'__swan_a> as #name; }
       } else {
-        quote! { read_part ['__brina_a] '__brina_a #loan<'__brina_a> as #name; }
+        quote! { read_part ['__swan_a] '__swan_a #loan<'__swan_a> as #name; }
       }
     } else {
       TokenStream::new()
     };
     if any_alloc {
-      quote! { write ['__brina_a] #loan<'__brina_a> as #name; read ['__brina_a,] for [__BrinaA: #runtime::alloc::Allocator + ::core::clone::Clone] in __BrinaA: '__brina_a #loan<'__brina_a> as #name; #partial }
+      quote! { write ['__swan_a] #loan<'__swan_a> as #name; read ['__swan_a,] for [__SwanA: #runtime::alloc::Allocator + ::core::clone::Clone] in __SwanA: '__swan_a #loan<'__swan_a> as #name; #partial }
     } else {
-      quote! { write ['__brina_a] #loan<'__brina_a> as #name; read ['__brina_a] '__brina_a #loan<'__brina_a> as #name; #partial }
+      quote! { write ['__swan_a] #loan<'__swan_a> as #name; read ['__swan_a] '__swan_a #loan<'__swan_a> as #name; #partial }
     }
   } else {
     TokenStream::new()
@@ -369,14 +369,14 @@ fn emit_owned(
     flavor.partial_borrowed_shape_name()
   {
     if any_alloc {
-      quote! { write ['__brina_a] #loan<'__brina_a> as #name; read_part ['__brina_a,] for [__BrinaA: #runtime::alloc::Allocator + ::core::clone::Clone] in __BrinaA: '__brina_a #loan<'__brina_a> as #name; }
+      quote! { write ['__swan_a] #loan<'__swan_a> as #name; read_part ['__swan_a,] for [__SwanA: #runtime::alloc::Allocator + ::core::clone::Clone] in __SwanA: '__swan_a #loan<'__swan_a> as #name; }
     } else {
-      quote! { write ['__brina_a] #loan<'__brina_a> as #name; read_part ['__brina_a] '__brina_a #loan<'__brina_a> as #name; }
+      quote! { write ['__swan_a] #loan<'__swan_a> as #name; read_part ['__swan_a] '__swan_a #loan<'__swan_a> as #name; }
     }
   } else {
     TokenStream::new()
   };
-  let helper_gen = any_alloc.then(|| quote!(<__BrinaA: #runtime::alloc::Allocator>));
+  let helper_gen = any_alloc.then(|| quote!(<__SwanA: #runtime::alloc::Allocator>));
   let inherent_decode = if any_alloc {
     let decode_doc = crate::sheer_shapes::doc_attr(&format!("Decodes `{name_text}` from bytes."));
     let decode_in_doc =
@@ -384,9 +384,9 @@ fn emit_owned(
     quote! {
       impl #name {
         #decode_doc
-        pub fn decode(__brina_input: &[::core::primitive::u8], __brina_context: &#runtime::sheer::Context) -> ::core::result::Result<Self, #runtime::error::DecodeError> { #runtime::sheer::decode(__brina_input, __brina_context) }
+        pub fn decode(__swan_input: &[::core::primitive::u8], __swan_context: &#runtime::sheer::Context) -> ::core::result::Result<Self, #runtime::error::DecodeError> { #runtime::sheer::decode(__swan_input, __swan_context) }
         #decode_in_doc
-        pub fn decode_in<__BrinaA: #runtime::alloc::Allocator>(__brina_input: &[::core::primitive::u8], __brina_context: &#runtime::sheer::Context, __brina_alloc: __BrinaA) -> ::core::result::Result<Self, #runtime::error::DecodeError> { #runtime::sheer::decode_in(__brina_input, __brina_context, __brina_alloc) }
+        pub fn decode_in<__SwanA: #runtime::alloc::Allocator>(__swan_input: &[::core::primitive::u8], __swan_context: &#runtime::sheer::Context, __swan_alloc: __SwanA) -> ::core::result::Result<Self, #runtime::error::DecodeError> { #runtime::sheer::decode_in(__swan_input, __swan_context, __swan_alloc) }
       }
     }
   } else {
@@ -404,35 +404,35 @@ fn emit_owned(
       #(#[allow(non_upper_case_globals)] const #heads: #runtime::sheer::field::Head = #runtime::sheer::field::Head::field::<#markers>(#tags);)*
       #[inline(always)]
       #[allow(non_upper_case_globals)]
-      fn #classifier(__brina_key: #runtime::sheer::Key) -> ::core::option::Option<(#index, #runtime::sheer::field::Form)> {
+      fn #classifier(__swan_key: #runtime::sheer::Key) -> ::core::option::Option<(#index, #runtime::sheer::field::Form)> {
         #(const #identifiers: ::core::primitive::u32 = #heads.identifier();)*
         #(#null_identifiers)*
-        match __brina_key.identifier() {
+        match __swan_key.identifier() {
           #(#identifiers => ::core::option::Option::Some((#index::#variants, #runtime::sheer::field::Form::Value)),)*
           #(#null_arms)*
-          _ => #runtime::sheer::field::null_element(__brina_key, <#name as #runtime::shape::Message>::TAGS, #index::at),
+          _ => #runtime::sheer::field::null_element(__swan_key, <#name as #runtime::shape::Message>::TAGS, #index::at),
         }
       }
       #field_inner
       impl #runtime::sheer::Whole for #name { type Selector = #selector; }
       impl #runtime::sheer::WriteFields<#selector> for #name {
-        fn write_fields<__BrinaP: #runtime::sheer::Pass>(&self, __brina_sel: &#selector, __brina_to: &mut __BrinaP) -> ::core::result::Result<(), __BrinaP::Stop> {
+        fn write_fields<__SwanP: #runtime::sheer::Pass>(&self, __swan_sel: &#selector, __swan_to: &mut __SwanP) -> ::core::result::Result<(), __SwanP::Stop> {
           let Self { #(#names: #slots),* } = self;
-          #(__brina_to.field::<#markers, _>(&#heads, ::core::option::Option::Some(#slots), #wants)?;)* ::core::result::Result::Ok(())
+          #(__swan_to.field::<#markers, _>(&#heads, ::core::option::Option::Some(#slots), #wants)?;)* ::core::result::Result::Ok(())
         }
       }
       #[allow(clippy::redundant_closure)]
-      fn #reader #helper_gen (__brina_old: ::core::option::Option<#name>, __brina_r: &mut #runtime::sheer::Reader<'_>, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<#name, #runtime::error::DecodeError> {
-        let __brina_at = __brina_r.offset(); #(let mut #slots = ::core::option::Option::None;)*
-        if let ::core::option::Option::Some(#name { #(#names: #olds),* }) = __brina_old { #(#slots = ::core::option::Option::Some(#olds);)* }
-        #runtime::sheer::field::read_fields_with_policy::<#words, _, _>(__brina_r, __brina_cx, #deny_unknown, |__brina_key| #classifier(__brina_key), |__brina_field, __brina_record| match __brina_field {
-          #(#index::#variants => __brina_record.value::<#markers, _>(&mut #slots),)*
+      fn #reader #helper_gen (__swan_old: ::core::option::Option<#name>, __swan_r: &mut #runtime::sheer::Reader<'_>, __swan_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<#name, #runtime::error::DecodeError> {
+        let __swan_at = __swan_r.offset(); #(let mut #slots = ::core::option::Option::None;)*
+        if let ::core::option::Option::Some(#name { #(#names: #olds),* }) = __swan_old { #(#slots = ::core::option::Option::Some(#olds);)* }
+        #runtime::sheer::field::read_fields_with_policy::<#words, _, _>(__swan_r, __swan_cx, #deny_unknown, |__swan_key| #classifier(__swan_key), |__swan_field, __swan_record| match __swan_field {
+          #(#index::#variants => __swan_record.value::<#markers, _>(&mut #slots),)*
         })?;
         ::core::result::Result::Ok(#name { #(#finish,)* })
       }
-      impl<'__brina_de #owned_gen> #runtime::sheer::DecodeBody<'__brina_de #alloc_arg> for #name {
-        fn decode_body(__brina_r: &mut #runtime::sheer::Reader<'__brina_de>, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> { #reader(::core::option::Option::None, __brina_r, __brina_cx) }
-        fn merge_body(self, __brina_r: &mut #runtime::sheer::Reader<'__brina_de>, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> { #reader(::core::option::Option::Some(self), __brina_r, __brina_cx) }
+      impl<'__swan_de #owned_gen> #runtime::sheer::DecodeBody<'__swan_de #alloc_arg> for #name {
+        fn decode_body(__swan_r: &mut #runtime::sheer::Reader<'__swan_de>, __swan_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> { #reader(::core::option::Option::None, __swan_r, __swan_cx) }
+        fn merge_body(self, __swan_r: &mut #runtime::sheer::Reader<'__swan_de>, __swan_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer #alloc_arg>) -> ::core::result::Result<Self, #runtime::error::DecodeError> { #reader(::core::option::Option::Some(self), __swan_r, __swan_cx) }
       }
       #partial_impl
       #borrowed_impl
@@ -478,24 +478,24 @@ fn emit_borrowed(
     .map(|field| field.want_name().expect("field selector"))
     .collect();
   let heads: Vec<_> = (0..fields.len())
-    .map(|i| format_ident!("__brina_head_{i}", span = Span::mixed_site()))
+    .map(|i| format_ident!("__swan_head_{i}", span = Span::mixed_site()))
     .collect();
   let identifiers: Vec<_> = (0..fields.len())
-    .map(|i| format_ident!("__brina_head_value_{i}", span = Span::mixed_site()))
+    .map(|i| format_ident!("__swan_head_value_{i}", span = Span::mixed_site()))
     .collect();
   let slots: Vec<_> = (0..fields.len())
-    .map(|i| format_ident!("__brina_slot_{i}", span = Span::mixed_site()))
+    .map(|i| format_ident!("__swan_slot_{i}", span = Span::mixed_site()))
     .collect();
   let olds: Vec<_> = (0..fields.len())
-    .map(|i| format_ident!("__brina_old_{i}", span = Span::mixed_site()))
+    .map(|i| format_ident!("__swan_old_{i}", span = Span::mixed_site()))
     .collect();
   let name_text = bare_ident(name);
   let qualified: Vec<_> = fields
     .iter()
     .map(|field| format!("{name_text}.{}", bare_ident(field.ident())))
     .collect();
-  let classifier = format_ident!("__brina_field_of", span = Span::mixed_site());
-  let reader = format_ident!("__brina_read", span = Span::mixed_site());
+  let classifier = format_ident!("__swan_field_of", span = Span::mixed_site());
+  let reader = format_ident!("__swan_read", span = Span::mixed_site());
   let words = plan.reader_words();
   let deny = plan.deny_unknown_fields();
   let lifetimes: Vec<_> = message
@@ -507,7 +507,7 @@ fn emit_borrowed(
     .iter()
     .map(|_| syn::Lifetime::new("'static", Span::mixed_site()))
     .collect();
-  let mut de_name = "__brina_de".to_string();
+  let mut de_name = "__swan_de".to_string();
   while lifetimes
     .iter()
     .any(|l| crate::same_name(*l, de_name.as_str()))
@@ -528,17 +528,17 @@ fn emit_borrowed(
   } else {
     quote_spanned! { Span::mixed_site()=>
       #[allow(clippy::redundant_closure)]
-      fn #reader<#de_decl, #(#lifetimes),*>(__brina_old: ::core::option::Option<#name<#(#lifetimes),*>>, __brina_r: &mut #runtime::sheer::Reader<#de>, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer>) -> ::core::result::Result<#name<#(#lifetimes),*>, #runtime::error::DecodeError> {
-        let __brina_at = __brina_r.offset(); #(let mut #slots = ::core::option::Option::None;)*
-        if let ::core::option::Option::Some(#name { #(#names: #olds),* }) = __brina_old { #(#slots = ::core::option::Option::Some(#olds);)* }
-        #runtime::sheer::field::read_fields_with_policy::<#words, _, _>(__brina_r, __brina_cx, #deny, |__brina_key| #classifier(__brina_key), |__brina_field, __brina_record| match __brina_field {
-          #(#index::#variants => __brina_record.value::<#markers, _>(&mut #slots),)*
+      fn #reader<#de_decl, #(#lifetimes),*>(__swan_old: ::core::option::Option<#name<#(#lifetimes),*>>, __swan_r: &mut #runtime::sheer::Reader<#de>, __swan_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer>) -> ::core::result::Result<#name<#(#lifetimes),*>, #runtime::error::DecodeError> {
+        let __swan_at = __swan_r.offset(); #(let mut #slots = ::core::option::Option::None;)*
+        if let ::core::option::Option::Some(#name { #(#names: #olds),* }) = __swan_old { #(#slots = ::core::option::Option::Some(#olds);)* }
+        #runtime::sheer::field::read_fields_with_policy::<#words, _, _>(__swan_r, __swan_cx, #deny, |__swan_key| #classifier(__swan_key), |__swan_field, __swan_record| match __swan_field {
+          #(#index::#variants => __swan_record.value::<#markers, _>(&mut #slots),)*
         })?;
-        ::core::result::Result::Ok(#name { #(#names: #runtime::sheer::field::finish_field::<#markers, _, _>(#slots, #qualified, __brina_at, __brina_cx)?,)* })
+        ::core::result::Result::Ok(#name { #(#names: #runtime::sheer::field::finish_field::<#markers, _, _>(#slots, #qualified, __swan_at, __swan_cx)?,)* })
       }
       impl<#de_decl, #(#lifetimes),*> #runtime::sheer::DecodeBody<#de> for #name<#(#lifetimes),*> {
-        fn decode_body(__brina_r: &mut #runtime::sheer::Reader<#de>, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer>) -> ::core::result::Result<Self, #runtime::error::DecodeError> { #reader(::core::option::Option::None, __brina_r, __brina_cx) }
-        fn merge_body(self, __brina_r: &mut #runtime::sheer::Reader<#de>, __brina_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer>) -> ::core::result::Result<Self, #runtime::error::DecodeError> { #reader(::core::option::Option::Some(self), __brina_r, __brina_cx) }
+        fn decode_body(__swan_r: &mut #runtime::sheer::Reader<#de>, __swan_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer>) -> ::core::result::Result<Self, #runtime::error::DecodeError> { #reader(::core::option::Option::None, __swan_r, __swan_cx) }
+        fn merge_body(self, __swan_r: &mut #runtime::sheer::Reader<#de>, __swan_cx: &mut #runtime::context::DecodeCx<'_, #runtime::sheer::Sheer>) -> ::core::result::Result<Self, #runtime::error::DecodeError> { #reader(::core::option::Option::Some(self), __swan_r, __swan_cx) }
       }
       #runtime::sheer_codec! { read [#de_decl, #(#lifetimes),*] #de #name<#(#lifetimes),*> as #name<#(#lifetimes),*>; }
     }
@@ -550,19 +550,19 @@ fn emit_borrowed(
       #(#[allow(non_upper_case_globals)] const #heads: #runtime::sheer::field::Head = #runtime::sheer::field::Head::field::<#markers>(#tags);)*
       #[inline(always)]
       #[allow(non_upper_case_globals)]
-      fn #classifier(__brina_key: #runtime::sheer::Key) -> ::core::option::Option<(#index, #runtime::sheer::field::Form)> {
+      fn #classifier(__swan_key: #runtime::sheer::Key) -> ::core::option::Option<(#index, #runtime::sheer::field::Form)> {
         #(const #identifiers: ::core::primitive::u32 = #heads.identifier();)*
-        match __brina_key.identifier() {
+        match __swan_key.identifier() {
           #(#identifiers => ::core::option::Option::Some((#index::#variants, #runtime::sheer::field::Form::Value)),)*
-          _ => #runtime::sheer::field::null_element(__brina_key, <#name<#(#static_args),*> as #runtime::shape::Message>::TAGS, #index::at),
+          _ => #runtime::sheer::field::null_element(__swan_key, <#name<#(#static_args),*> as #runtime::shape::Message>::TAGS, #index::at),
         }
       }
       #field_inner
       impl<#(#lifetimes),*> #runtime::sheer::Whole for #name<#(#lifetimes),*> { type Selector = #selector; }
       impl<#(#lifetimes),*> #runtime::sheer::WriteFields<#selector> for #name<#(#lifetimes),*> {
-        fn write_fields<__BrinaP: #runtime::sheer::Pass>(&self, __brina_sel: &#selector, __brina_to: &mut __BrinaP) -> ::core::result::Result<(), __BrinaP::Stop> {
+        fn write_fields<__SwanP: #runtime::sheer::Pass>(&self, __swan_sel: &#selector, __swan_to: &mut __SwanP) -> ::core::result::Result<(), __SwanP::Stop> {
           let Self { #(#names: #slots),* } = self;
-          #(__brina_to.field::<#markers, _>(&#heads, ::core::option::Option::Some(#slots), __brina_sel.#wants())?;)* ::core::result::Result::Ok(())
+          #(__swan_to.field::<#markers, _>(&#heads, ::core::option::Option::Some(#slots), __swan_sel.#wants())?;)* ::core::result::Result::Ok(())
         }
       }
       #runtime::sheer_codec! { message [#(#lifetimes),*] #name<#(#lifetimes),*>; }
@@ -586,12 +586,12 @@ fn emit_enum(plan: &Plan, enumeration: &EnumPlan, options: &EmitOptions) -> Toke
     .map(|variant| variant.number().expect("known enum number"))
     .collect();
   let unknown = enumeration.unknown().map(|variant| variant.ident());
-  let unknown_arm = unknown.map(|variant| {
-    quote_spanned!(Span::mixed_site()=> #name::#variant(__brina_number) => __brina_number,)
-  });
+  let unknown_arm = unknown.map(
+    |variant| quote_spanned!(Span::mixed_site()=> #name::#variant(__swan_number) => __swan_number,),
+  );
   let unknown_return = match unknown {
     ::core::option::Option::Some(variant) => {
-      quote_spanned!(Span::mixed_site()=> ::core::option::Option::Some(#name::#variant(__brina_number)))
+      quote_spanned!(Span::mixed_site()=> ::core::option::Option::Some(#name::#variant(__swan_number)))
     }
     ::core::option::Option::None => quote!(::core::option::Option::None),
   };
@@ -605,8 +605,8 @@ fn emit_enum(plan: &Plan, enumeration: &EnumPlan, options: &EmitOptions) -> Toke
         type Repr = #repr;
         const NAME: &'static ::core::primitive::str = #schema_name;
         fn number(self) -> #repr { match self { #(#name::#variants => #numbers as #repr,)* #unknown_arm } }
-        fn from_number(__brina_number: #repr) -> ::core::option::Option<Self> {
-          #(if __brina_number == #numbers as #repr { return ::core::option::Option::Some(#name::#variants); })*
+        fn from_number(__swan_number: #repr) -> ::core::option::Option<Self> {
+          #(if __swan_number == #numbers as #repr { return ::core::option::Option::Some(#name::#variants); })*
           #unknown_return
         }
       }

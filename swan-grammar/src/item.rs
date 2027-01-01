@@ -17,11 +17,11 @@ use crate::{
 /// What `allocator` on a type says about where the type takes its memory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AllocatorWord {
-  /// `#[brina(allocator)]`: owns no memory itself, and is read under every allocator.
+  /// `#[swan(allocator)]`: owns no memory itself, and is read under every allocator.
   Any,
-  /// `#[brina(allocator = A)]`: `A` is a declared type parameter of the item.
+  /// `#[swan(allocator = A)]`: `A` is a declared type parameter of the item.
   Parameter(Ident),
-  /// `#[brina(allocator = crate::Lane)]`: a concrete allocator type.
+  /// `#[swan(allocator = crate::Lane)]`: a concrete allocator type.
   Fixed(syn::Path),
 }
 
@@ -287,7 +287,7 @@ struct Borrowing {
 pub struct Field {
   name: Ident,
   model: FieldModel,
-  type_facts: Option<brina_codegen::TypeFacts>,
+  type_facts: Option<swan_codegen::TypeFacts>,
 }
 
 impl Field {
@@ -301,7 +301,7 @@ impl Field {
     &self.model
   }
 
-  pub(crate) fn type_facts(&self) -> Option<&brina_codegen::TypeFacts> {
+  pub(crate) fn type_facts(&self) -> Option<&swan_codegen::TypeFacts> {
     self.type_facts.as_ref()
   }
 }
@@ -546,7 +546,7 @@ pub(crate) struct VariantItem {
 
 /// An identifier without `r#`.
 pub(crate) fn plain(ident: &Ident) -> String {
-  brina_codegen::bare_ident(ident)
+  swan_codegen::bare_ident(ident)
 }
 
 struct Refusals<'r, S>(&'r mut Vec<Refusal<S>>);
@@ -1108,7 +1108,7 @@ fn declared_param(path: &syn::Path, params: &[String]) -> Option<Ident> {
   (only.arguments.is_none()
     && params
       .iter()
-      .any(|param| brina_codegen::same_name(&only.ident, param)))
+      .any(|param| swan_codegen::same_name(&only.ident, param)))
   .then(|| only.ident.clone())
 }
 
@@ -1173,10 +1173,10 @@ fn read_needs(
       && let Some(first) = segments.next()
       && params
         .iter()
-        .any(|param| brina_codegen::same_name(&first.ident, param))
+        .any(|param| swan_codegen::same_name(&first.ident, param))
       && segments
         .next()
-        .is_none_or(|next| brina_codegen::same_name(&next.ident, "NonNull"))
+        .is_none_or(|next| swan_codegen::same_name(&next.ident, "NonNull"))
       && segments.next().is_none()
     {
       out.add(RefusalKind::ParameterNeed(plain(&first.ident)), path.span());
@@ -1206,10 +1206,10 @@ fn implementors(
       && let Some(first) = segments.next()
       && params
         .iter()
-        .any(|param| brina_codegen::same_name(&first.ident, param))
+        .any(|param| swan_codegen::same_name(&first.ident, param))
       && segments
         .next()
-        .is_none_or(|next| brina_codegen::same_name(&next.ident, "NonNull"))
+        .is_none_or(|next| swan_codegen::same_name(&next.ident, "NonNull"))
     {
       let kind = RefusalKind::ParameterMember(plain(&first.ident), true);
       out.add(kind, path.span());
@@ -1232,7 +1232,7 @@ fn fields(
   for item in items {
     let name = plain(&item.name);
     let span = item.name.span();
-    if brina_codegen::is_reserved_name(&name) {
+    if swan_codegen::is_reserved_name(&name) {
       refusals.push(Refusal::new(RefusalKind::ReservedName(name.clone()), span));
     }
     let skipped = item.words.iter().any(|word| word.word().value() == "skip");
@@ -1250,14 +1250,14 @@ fn fields(
     }
     let model = field::read(&item.words, &cx, refusals);
     let mut field_options =
-      brina_codegen::FieldOptions::default().layer(crate::plan::lower_layer(model.layer()));
+      swan_codegen::FieldOptions::default().layer(crate::plan::lower_layer(model.layer()));
     if model.presence().is_some() {
       field_options = field_options.presence();
     }
     if model.borrow().is_some() {
       field_options = field_options.borrow();
     }
-    let facts = brina_codegen::inspect_type(&item.ty, &field_options, generics);
+    let facts = swan_codegen::inspect_type(&item.ty, &field_options, generics);
     if let Some(found) = lending.record(&facts) {
       let kind = RefusalKind::BorrowsWithoutLifetime(lending.name().to_owned());
       refusals.push(Refusal::new(kind, found));
@@ -1392,9 +1392,9 @@ fn variant_number(entry: &Entry<Span>, out: &mut Refusals<'_, Span>) -> Number<S
 
 /// The primitive integer that `ty` is, as it is written.
 fn primitive_integer(ty: &syn::Type) -> Option<&'static str> {
-  brina_codegen::inspect_type(
+  swan_codegen::inspect_type(
     ty,
-    &brina_codegen::FieldOptions::default(),
+    &swan_codegen::FieldOptions::default(),
     &syn::Generics::default(),
   )
   .primitive_integer()
@@ -1422,7 +1422,7 @@ fn variants(
   let mut unknown = None;
   for variant in items {
     let variant_name = plain(&variant.name);
-    if brina_codegen::is_reserved_name(&variant_name) {
+    if swan_codegen::is_reserved_name(&variant_name) {
       out.add(
         RefusalKind::ReservedName(variant_name),
         &variant.name.span(),
@@ -1525,7 +1525,7 @@ pub(crate) fn read(mut item: Item, refusals: &mut Vec<Refusal<Span>>) -> ItemMod
     _ => ItemKind::Message,
   };
   let name = plain(&item.name);
-  if brina_codegen::is_reserved_name(&name) {
+  if swan_codegen::is_reserved_name(&name) {
     out.add(RefusalKind::ReservedName(name.clone()), &item.name.span());
   }
   let cx = TypeCx::rust(
@@ -1578,11 +1578,11 @@ pub(crate) fn read(mut item: Item, refusals: &mut Vec<Refusal<Span>>) -> ItemMod
               (unknown && index == 1).then(|| Layer::bytes(syn::spanned::Spanned::span(ty)));
             let field_options = match bytes.as_ref() {
               Some(layer) => {
-                brina_codegen::FieldOptions::default().layer(crate::plan::lower_layer(layer))
+                swan_codegen::FieldOptions::default().layer(crate::plan::lower_layer(layer))
               }
-              None => brina_codegen::FieldOptions::default(),
+              None => swan_codegen::FieldOptions::default(),
             };
-            let facts = brina_codegen::inspect_type(ty, &field_options, &item.generics);
+            let facts = swan_codegen::inspect_type(ty, &field_options, &item.generics);
             if let Some(span) = lending.record(&facts) {
               out.add(RefusalKind::BorrowsWithoutLifetime(name.clone()), &span);
             }

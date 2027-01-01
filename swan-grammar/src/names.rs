@@ -1,4 +1,4 @@
-//! The names that brina generates, and two that are equal.
+//! The names that swan generates, and two that are equal.
 
 use crate::{
   item::ItemKind,
@@ -47,12 +47,12 @@ impl<'m> Named<'m> {
 
 fn family(base: &str, borrows: bool) -> impl Iterator<Item = String> {
   let base = base.to_owned();
-  brina_codegen::generated_forms(borrows)
+  swan_codegen::generated_forms(borrows)
     .iter()
     .map(move |form| form.format(&base))
 }
 
-/// Every name that brina generates for an item, its own included, under each flavor it knows.
+/// Every name that swan generates for an item, its own included, under each flavor it knows.
 pub fn generated_names(item: Named<'_>) -> Vec<String> {
   let name = item.name.strip_prefix("r#").unwrap_or(item.name);
   let borrows = item.borrows;

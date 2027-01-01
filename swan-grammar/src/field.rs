@@ -11,8 +11,8 @@ use crate::{
   refusal::{Refusal, RefusalKind, Takes},
 };
 
-pub use brina_codegen::inline_capacity;
-pub(crate) use brina_codegen::{MAX_HANDLE, MIN_HANDLE};
+pub use swan_codegen::inline_capacity;
+pub(crate) use swan_codegen::{MAX_HANDLE, MIN_HANDLE};
 
 /// The program that wrote the words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -272,7 +272,7 @@ pub(crate) fn read_tag<S: Clone>(entry: &Entry<S>) -> Result<Spanned<u32, S>, (R
     let kind = RefusalKind::WrongValue(word, Takes::Number(3));
     return Err((kind, entry.word().span().clone()));
   };
-  if brina_codegen::is_valid_tag(*number.value())
+  if swan_codegen::is_valid_tag(*number.value())
     && let Ok(tag) = u32::try_from(*number.value())
   {
     Ok(Spanned::new(tag, number.span().clone()))

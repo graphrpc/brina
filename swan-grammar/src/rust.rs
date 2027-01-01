@@ -1,7 +1,7 @@
 //! From a `syn::DeriveInput` to words, and from refusals back to `syn::Error`.
 
-use brina_codegen::{FieldOptions, TypeFacts, TypeShapeTree, inspect_type};
 use proc_macro2::{Delimiter, Group, Span, TokenStream, TokenTree};
+use swan_codegen::{FieldOptions, TypeFacts, TypeShapeTree, inspect_type};
 use syn::{Attribute, Data, DeriveInput, Fields, Ident, Lifetime, Lit, MacroDelimiter, Meta, Type};
 
 use crate::{
@@ -101,7 +101,7 @@ fn take_apart(input: &DeriveInput, refusals: &mut Vec<Refusal<Span>>) -> Item {
             parameter: first
               .filter(|_| variant.fields.len() == 1)
               .and_then(|field| {
-                brina_codegen::union_member_parameter(&field.ty, &input.generics)
+                swan_codegen::union_member_parameter(&field.ty, &input.generics)
                   .map(|name| (name, syn::spanned::Spanned::span(&field.ty)))
               }),
           }
@@ -121,19 +121,19 @@ fn take_apart(input: &DeriveInput, refusals: &mut Vec<Refusal<Span>>) -> Item {
     non_exhaustive: input
       .attrs
       .iter()
-      .any(|attr| brina_codegen::same_name(attr.path(), "non_exhaustive")),
+      .any(|attr| swan_codegen::same_name(attr.path(), "non_exhaustive")),
   }
 }
 
 /// Refuses `#[repr(packed)]` and `#[repr(packed(N))]` at the `packed` item in the attribute.
 fn check_packed_repr(attrs: &[Attribute], refusals: &mut Vec<Refusal<Span>>) {
   for attr in attrs {
-    if !brina_codegen::same_name(attr.path(), "repr") {
+    if !swan_codegen::same_name(attr.path(), "repr") {
       continue;
     }
     let mut packed = None;
     let _ = attr.parse_nested_meta(|meta| {
-      if brina_codegen::same_name(&meta.path, "packed") {
+      if swan_codegen::same_name(&meta.path, "packed") {
         packed = Some(syn::spanned::Spanned::span(&meta.path));
       }
       if meta.input.peek(syn::token::Paren) {
@@ -149,10 +149,10 @@ fn check_packed_repr(attrs: &[Attribute], refusals: &mut Vec<Refusal<Span>>) {
   }
 }
 
-/// Refuses `#[brina(..)]` where nothing reads it.
+/// Refuses `#[swan(..)]` where nothing reads it.
 fn misplaced(attrs: &[Attribute], refusals: &mut Vec<Refusal<Span>>) {
   for attr in attrs {
-    if brina_codegen::same_name(attr.path(), "brina") {
+    if swan_codegen::same_name(attr.path(), "swan") {
       let span = syn::spanned::Spanned::span(attr.path());
       refusals.push(Refusal::new(RefusalKind::MisplacedAttribute, span));
     }
@@ -165,7 +165,7 @@ struct ParsedWords {
   refused_number: bool,
 }
 
-/// The words of every `#[brina(..)]` among `attrs`: two attributes say what one says.
+/// The words of every `#[swan(..)]` among `attrs`: two attributes say what one says.
 fn words_of(attrs: &[Attribute], refusals: &mut Vec<Refusal<Span>>) -> ParsedWords {
   let mut parsed = ParsedWords {
     entries: Vec::new(),
@@ -173,7 +173,7 @@ fn words_of(attrs: &[Attribute], refusals: &mut Vec<Refusal<Span>>) -> ParsedWor
     refused_number: false,
   };
   for attr in attrs {
-    if !brina_codegen::same_name(attr.path(), "brina") {
+    if !swan_codegen::same_name(attr.path(), "swan") {
       continue;
     }
     match &attr.meta {
@@ -573,7 +573,7 @@ impl<'n> Lending<'n> {
       if let Some(index) = self
         .declared
         .iter()
-        .position(|declared| brina_codegen::same_name(declared, ident))
+        .position(|declared| swan_codegen::same_name(declared, ident))
       {
         self.lent[index] = true;
       }
@@ -589,5 +589,5 @@ impl<'n> Lending<'n> {
 
 /// Whether `ty` names the type parameter `param` syntactically.
 pub(crate) fn mentions_param(ty: &Type, param: &Ident) -> bool {
-  brina_codegen::type_mentions_parameter(ty, param)
+  swan_codegen::type_mentions_parameter(ty, param)
 }

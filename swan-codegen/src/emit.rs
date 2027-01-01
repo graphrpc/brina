@@ -42,10 +42,10 @@ fn natural_field_checks(plan: &Plan, options: &EmitOptions) -> TokenStream {
     .enumerate()
     .map(|(i, field)| {
       let ty = field.rust_type();
-      let check_struct = format_ident!("__BrinaCheck{i}", span = Span::mixed_site());
+      let check_struct = format_ident!("__SwanCheck{i}", span = Span::mixed_site());
       quote_spanned! { ty.span()=>
         #[allow(dead_code)]
-        struct #check_struct(__BrinaFieldAssert<#ty>);
+        struct #check_struct(__SwanFieldAssert<#ty>);
       }
     })
     .collect();
@@ -57,9 +57,9 @@ fn natural_field_checks(plan: &Plan, options: &EmitOptions) -> TokenStream {
     #[allow(deprecated)]
     const _: () = {
       #[allow(dead_code)]
-      enum __BrinaAllowedField {}
+      enum __SwanAllowedField {}
       #[allow(dead_code)]
-      enum __BrinaUnsupportedEnum {}
+      enum __SwanUnsupportedEnum {}
 
       #[diagnostic::on_unimplemented(
         message = "`{Self}` does not implement `Message` and cannot be used as an unannotated field",
@@ -67,45 +67,45 @@ fn natural_field_checks(plan: &Plan, options: &EmitOptions) -> TokenStream {
         note = "unannotated fields must be `u32`, `i64`, `bool`, `String`/`Utf8Bytes`, `Option<..>`, or a message type"
       )]
       #[allow(dead_code)]
-      trait __BrinaFieldEncodable {
-        type __BrinaMarker: __BrinaFieldKind<Self>;
+      trait __SwanFieldEncodable {
+        type __SwanMarker: __SwanFieldKind<Self>;
       }
-      impl<__BrinaT: #runtime::shape::Encodable<#runtime::sheer::Sheer>> __BrinaFieldEncodable for __BrinaT
+      impl<__SwanT: #runtime::shape::Encodable<#runtime::sheer::Sheer>> __SwanFieldEncodable for __SwanT
       where
-        <__BrinaT as #runtime::shape::Encodable<#runtime::sheer::Sheer>>::Single: __BrinaFieldKind<__BrinaT>,
+        <__SwanT as #runtime::shape::Encodable<#runtime::sheer::Sheer>>::Single: __SwanFieldKind<__SwanT>,
       {
-        type __BrinaMarker = <__BrinaT as #runtime::shape::Encodable<#runtime::sheer::Sheer>>::Single;
+        type __SwanMarker = <__SwanT as #runtime::shape::Encodable<#runtime::sheer::Sheer>>::Single;
       }
 
       #[diagnostic::on_unimplemented(
-        message = "`{__BrinaT}` does not implement `Message` and cannot be used as an unannotated field",
+        message = "`{__SwanT}` does not implement `Message` and cannot be used as an unannotated field",
         label = "expected a message type implementing `Message`, or add a supported field attribute",
         note = "unannotated fields must be `u32`, `i64`, `bool`, `String`/`Utf8Bytes`, `Option<..>`, or a message type"
       )]
       #[allow(dead_code)]
-      trait __BrinaFieldKind<__BrinaT: ?::core::marker::Sized> {
-        type __BrinaAllowed: __BrinaNotEnumField<__BrinaT>;
+      trait __SwanFieldKind<__SwanT: ?::core::marker::Sized> {
+        type __SwanAllowed: __SwanNotEnumField<__SwanT>;
       }
-      impl<__BrinaM: #runtime::shape::Message> __BrinaFieldKind<__BrinaM> for #runtime::marker::ObjectMarker<__BrinaM> {
-        type __BrinaAllowed = __BrinaAllowedField;
+      impl<__SwanM: #runtime::shape::Message> __SwanFieldKind<__SwanM> for #runtime::marker::ObjectMarker<__SwanM> {
+        type __SwanAllowed = __SwanAllowedField;
       }
-      impl<__BrinaE: #runtime::enumeration::Enum> __BrinaFieldKind<__BrinaE> for #runtime::marker::EnumMarker<__BrinaE>
+      impl<__SwanE: #runtime::enumeration::Enum> __SwanFieldKind<__SwanE> for #runtime::marker::EnumMarker<__SwanE>
       where
-        __BrinaUnsupportedEnum: __BrinaNotEnumField<__BrinaE>,
+        __SwanUnsupportedEnum: __SwanNotEnumField<__SwanE>,
       {
-        type __BrinaAllowed = __BrinaUnsupportedEnum;
+        type __SwanAllowed = __SwanUnsupportedEnum;
       }
 
       #[diagnostic::on_unimplemented(
-        message = "enum `{__BrinaT}` is not supported in a field yet",
+        message = "enum `{__SwanT}` is not supported in a field yet",
         label = "a derived enum is not supported in a message field yet"
       )]
       #[allow(dead_code)]
-      trait __BrinaNotEnumField<__BrinaT: ?::core::marker::Sized> {}
-      impl<__BrinaT: ?::core::marker::Sized> __BrinaNotEnumField<__BrinaT> for __BrinaAllowedField {}
+      trait __SwanNotEnumField<__SwanT: ?::core::marker::Sized> {}
+      impl<__SwanT: ?::core::marker::Sized> __SwanNotEnumField<__SwanT> for __SwanAllowedField {}
 
       #[allow(dead_code)]
-      struct __BrinaFieldAssert<__BrinaT: __BrinaFieldEncodable>(::core::marker::PhantomData<__BrinaT>);
+      struct __SwanFieldAssert<__SwanT: __SwanFieldEncodable>(::core::marker::PhantomData<__SwanT>);
 
       #(#checks)*
     };
@@ -247,11 +247,11 @@ fn common(plan: &Plan, options: &EmitOptions) -> TokenStream {
         #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug, ::core::cmp::Eq, ::core::hash::Hash, ::core::cmp::Ord, ::core::cmp::PartialEq, ::core::cmp::PartialOrd)]
         #visibility enum #index { #(#variants,)* }
         impl ::core::convert::From<#index> for ::core::primitive::u32 {
-          fn from(__brina_value: #index) -> Self { match __brina_value { #(#index::#variants => #ranks,)* } }
+          fn from(__swan_value: #index) -> Self { match __swan_value { #(#index::#variants => #ranks,)* } }
         }
         impl #runtime::selector::Place for #index { const PLACES: ::core::primitive::u32 = #places; }
         impl #index {
-          fn at(__brina_place: ::core::primitive::u32) -> ::core::option::Option<Self> { match __brina_place { #(#ranks => ::core::option::Option::Some(Self::#variants),)* _ => ::core::option::Option::None } }
+          fn at(__swan_place: ::core::primitive::u32) -> ::core::option::Option<Self> { match __swan_place { #(#ranks => ::core::option::Option::Some(Self::#variants),)* _ => ::core::option::Option::None } }
         }
       }
     } else {
@@ -323,7 +323,7 @@ fn common(plan: &Plan, options: &EmitOptions) -> TokenStream {
         type Index = #index;
         const NAME: &'static ::core::primitive::str = #schema_name;
         const TAGS: &'static [::core::primitive::u32] = #runtime::shape::ascending(&[#(#tags),*]);
-        fn selects(__brina_selector: &Self::Selector, __brina_field: #index) -> ::core::primitive::bool { __brina_selector.contains(__brina_field) }
+        fn selects(__swan_selector: &Self::Selector, __swan_field: #index) -> ::core::primitive::bool { __swan_selector.contains(__swan_field) }
       }
     };
   }

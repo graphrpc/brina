@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use brina_codegen::{NumberFault, NumberTable, is_valid_member_number, is_valid_tag};
+use swan_codegen::{NumberFault, NumberTable, is_valid_member_number, is_valid_tag};
 
 use crate::{
   entry::{Entry, Spanned},

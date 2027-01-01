@@ -3281,7 +3281,7 @@ fn validate(mut draft: Draft) -> Result<Plan, PlanError> {
       None
     };
     let selector_storage = if field.name == "__places" || field.name == "__of" {
-      let mut candidate = format!("__brina_selector_{i}");
+      let mut candidate = format!("__swan_selector_{i}");
       while names.contains(&candidate) {
         candidate.push('_');
       }

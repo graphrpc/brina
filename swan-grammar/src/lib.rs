@@ -1,14 +1,14 @@
-//! The `#[brina(..)]` attribute grammar.
+//! The `#[swan(..)]` attribute grammar.
 //!
 //! A derive reads these words from Rust tokens, and a schema compiler reads the same words from a
 //! directive. Both get a model, or refusals that stand at the author's own positions. The words
 //! mean one thing to both, so one crate has the grammar.
 //!
 //! A derive sees tokens and not types. So this crate refuses only what the words prove wrong, alone
-//! or together with a name that brina knows, such as `Vec<T>`. Whether an option fits the real type
+//! or together with a name that swan knows, such as `Vec<T>`. Whether an option fits the real type
 //! is for the compiler to say.
 //!
-//! - [`parse`] reads a derive's input into a checked [`brina_codegen::Plan`], and
+//! - [`parse`] reads a derive's input into a checked [`swan_codegen::Plan`], and
 //!   [`parse_with_spans`] also retains token spans for deferred emission diagnostics.
 //! - [`words`] reads a derive's input into its raw attribute word model [`ItemModel`].
 //! - A schema compiler has its own items. For each type it calls [`type_words`], then [`field()`]

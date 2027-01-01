@@ -1,14 +1,14 @@
-//! Lowering parsed `#[brina(..)]` words into a checked [`brina_codegen::Plan`], with token spans
+//! Lowering parsed `#[swan(..)]` words into a checked [`swan_codegen::Plan`], with token spans
 //! mapped back from model sites.
 
 use std::collections::BTreeMap;
 
-use brina_codegen::{
+use proc_macro2::Span;
+use swan_codegen::{
   AllocatorMode, EnumBuilder, EnumRepr, FieldDraft, FieldKind, FieldOptions, FieldSitePart,
   LayerKind, LayerPlan, LeafKind, MessageBuilder, Plan, PlanError, Shapes, Site, UnionBuilder,
   WireEncoding,
 };
-use proc_macro2::Span;
 use syn::{Data, DeriveInput, Fields, spanned::Spanned as _};
 
 use crate::{
@@ -75,7 +75,7 @@ impl Spans {
     if let Some(allocator) = options.allocator() {
       self.options.insert("allocator", *allocator.span());
       if let AllocatorWord::Parameter(parameter) = allocator.value() {
-        self.allocator_param = Some((brina_codegen::bare_ident(parameter), parameter.span()));
+        self.allocator_param = Some((swan_codegen::bare_ident(parameter), parameter.span()));
       }
     }
     if let Some(id) = options.id() {
@@ -145,7 +145,7 @@ impl Spans {
   /// Attaches the author's token span to a spanless [`PlanError`].
   pub fn error(&self, error: PlanError) -> syn::Error {
     let span = match (error.rule(), error.site()) {
-      (brina_codegen::Rule::UnionMemberBareParameter, Site::Variant(name)) => self
+      (swan_codegen::Rule::UnionMemberBareParameter, Site::Variant(name)) => self
         .variant_payloads
         .get(name)
         .copied()
@@ -156,7 +156,7 @@ impl Spans {
   }
 }
 
-/// Reads a derive's `#[brina(..)]` attributes and validates them into a checked [`Plan`].
+/// Reads a derive's `#[swan(..)]` attributes and validates them into a checked [`Plan`].
 ///
 /// # Errors
 ///
@@ -165,7 +165,7 @@ pub fn parse(input: &DeriveInput) -> syn::Result<Plan> {
   parse_with_spans(input).map(|(plan, _)| plan)
 }
 
-/// Reads a derive's `#[brina(..)]` attributes into a checked [`Plan`] and retains [`Spans`] for
+/// Reads a derive's `#[swan(..)]` attributes into a checked [`Plan`] and retains [`Spans`] for
 /// deferred emission diagnostics.
 ///
 /// # Errors
@@ -244,7 +244,7 @@ fn unsupported_flavors(options: &TypeOptions<Span>, input: &DeriveInput) -> syn:
       .unwrap_or_else(|| input.ident.span());
     return Err(syn::Error::new(
       span,
-      "option `flavors` with non-brina flavors is not yet supported",
+      "option `flavors` with non-swan flavors is not yet supported",
     ));
   }
   Ok(())
@@ -292,10 +292,10 @@ fn lower_fields(
   };
   for field in &named.named {
     let ident = field.ident.as_ref().expect("named field");
-    let key = brina_codegen::bare_ident(ident);
+    let key = swan_codegen::bare_ident(ident);
     let model_field = model_fields
       .iter()
-      .find(|item| brina_codegen::same_name(item.name(), ident))
+      .find(|item| swan_codegen::same_name(item.name(), ident))
       .expect("same field");
     let kept = match model_field.model() {
       FieldModel::Kept(kept) => kept,
@@ -536,16 +536,16 @@ fn enum_from_derive(input: &DeriveInput, model: &EnumModel) -> syn::Result<(Plan
   .generics(input.generics.clone());
   for variant in &data.variants {
     spans.variants.insert(
-      brina_codegen::bare_ident(&variant.ident),
+      swan_codegen::bare_ident(&variant.ident),
       variant.ident.span(),
     );
     let unknown = model
       .unknown()
-      .is_some_and(|name| brina_codegen::same_name(name, &variant.ident));
+      .is_some_and(|name| swan_codegen::same_name(name, &variant.ident));
     let number = model
       .values()
       .iter()
-      .find(|value| brina_codegen::same_name(value.name(), &variant.ident))
+      .find(|value| swan_codegen::same_name(value.name(), &variant.ident))
       .and_then(|value| value.number())
       .map(|number| *number.value());
     let payloads = match &variant.fields {
@@ -553,7 +553,7 @@ fn enum_from_derive(input: &DeriveInput, model: &EnumModel) -> syn::Result<(Plan
       Fields::Unnamed(fields) if fields.unnamed.len() == 1 => fields
         .unnamed
         .iter()
-        .map(|field| brina_codegen::unwrap_type(&field.ty))
+        .map(|field| swan_codegen::unwrap_type(&field.ty))
         .collect(),
       _ => {
         return Err(syn::Error::new(
@@ -638,16 +638,16 @@ fn union_from_derive(input: &DeriveInput, model: &UnionModel) -> syn::Result<(Pl
   }
   for variant in &data.variants {
     spans.variants.insert(
-      brina_codegen::bare_ident(&variant.ident),
+      swan_codegen::bare_ident(&variant.ident),
       variant.ident.span(),
     );
     let unknown = model
       .unknown()
-      .is_some_and(|name| brina_codegen::same_name(name, &variant.ident));
+      .is_some_and(|name| swan_codegen::same_name(name, &variant.ident));
     let number = model
       .members()
       .iter()
-      .find(|member| brina_codegen::same_name(member.name(), &variant.ident))
+      .find(|member| swan_codegen::same_name(member.name(), &variant.ident))
       .and_then(|member| member.number())
       .map(|number| *number.value());
     let payloads: Vec<_> = match &variant.fields {
@@ -655,12 +655,12 @@ fn union_from_derive(input: &DeriveInput, model: &UnionModel) -> syn::Result<(Pl
         if !unknown && let Some(first) = fields.unnamed.first() {
           spans
             .variant_payloads
-            .insert(brina_codegen::bare_ident(&variant.ident), first.ty.span());
+            .insert(swan_codegen::bare_ident(&variant.ident), first.ty.span());
         }
         fields
           .unnamed
           .iter()
-          .map(|field| brina_codegen::unwrap_type(&field.ty))
+          .map(|field| swan_codegen::unwrap_type(&field.ty))
           .collect()
       }
       _ => {
@@ -694,7 +694,7 @@ fn union_from_derive(input: &DeriveInput, model: &UnionModel) -> syn::Result<(Pl
 fn doc_lines(attrs: &[syn::Attribute]) -> Vec<String> {
   let mut lines = Vec::new();
   for attr in attrs {
-    if !brina_codegen::same_name(attr.path(), "doc") {
+    if !swan_codegen::same_name(attr.path(), "doc") {
       continue;
     }
     let syn::Meta::NameValue(name_value) = &attr.meta else {

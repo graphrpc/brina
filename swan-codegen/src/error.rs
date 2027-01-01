@@ -60,7 +60,7 @@ pub enum Rule {
   InvalidFieldName,
   /// A variant name is not a valid Rust identifier.
   InvalidVariantName,
-  /// A declaration, field, or variant name starts with the reserved `__Brina` / `__brina` prefix.
+  /// A declaration, field, or variant name starts with the reserved `__Swan` / `__swan` prefix.
   ReservedName,
   /// Two fields share a Rust name.
   DuplicateFieldName,
@@ -224,7 +224,7 @@ impl fmt::Display for Rule {
       Self::InvalidFieldName => f.write_str("invalid Rust field name"),
       Self::InvalidVariantName => f.write_str("invalid Rust variant name"),
       Self::ReservedName => {
-        f.write_str("names starting with `__Brina` or `__brina` are reserved for generated code")
+        f.write_str("names starting with `__Swan` or `__swan` are reserved for generated code")
       }
       Self::DuplicateFieldName => f.write_str("field name is repeated"),
       Self::DuplicateVariantName => f.write_str("variant name is repeated"),

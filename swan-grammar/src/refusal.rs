@@ -10,13 +10,13 @@ use crate::{item::Repr, layer::LeafWord, places::Carrier};
 /// What a refusal holds is the crate's own, so that a case can change what it carries:
 ///
 /// ```compile_fail
-/// use brina_grammar::RefusalKind;
+/// use swan_grammar::RefusalKind;
 /// ```
 ///
 /// So is the program that wrote the words, which each function knows by itself:
 ///
 /// ```compile_fail
-/// use brina_grammar::Front;
+/// use swan_grammar::Front;
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal<S> {
@@ -267,7 +267,7 @@ pub(crate) enum RefusalKind {
   DenyUnknownFieldsWithoutReader,
   /// A reference on an equivalent declaration that no input can lend.
   EquivalentUnreadableReference,
-  /// A declaration, field, or variant name using the reserved `__Brina`/`__brina` prefix.
+  /// A declaration, field, or variant name using the reserved `__Swan`/`__swan` prefix.
   ReservedName(String),
   /// Rust's `#[repr(packed)]` layout attribute on a derived item.
   PackedRepr,
@@ -381,11 +381,11 @@ pub(crate) enum RefusalKind {
   UnknownIntegerSuffix(String),
   /// Something other than `,` after a word and its value.
   UnexpectedToken,
-  /// `#[brina = ..]`.
+  /// `#[swan = ..]`.
   AttributeForm,
   /// Words nested further than any field's type.
   TooDeep,
-  /// `#[brina(..)]` somewhere other than a type, a field or a variant.
+  /// `#[swan(..)]` somewhere other than a type, a field or a variant.
   MisplacedAttribute,
 }
 
@@ -531,7 +531,7 @@ impl fmt::Display for RefusalKind {
       Self::BorrowedForm { word, name } => write!(
         f,
         "`{word}` asks for a form that a type with borrowed fields does not have. Write `{name}` \
-         with owned fields: brina generates it from that type"
+         with owned fields: swan generates it from that type"
       ),
       Self::BorrowsWithoutLifetime(name) => write!(
         f,
@@ -546,7 +546,7 @@ impl fmt::Display for RefusalKind {
       ),
       Self::ReservedName(name) => write!(
         f,
-        "`{name}` starts with `__Brina` or `__brina`, which is reserved for generated code"
+        "`{name}` starts with `__Swan` or `__swan`, which is reserved for generated code"
       ),
       Self::PackedRepr => f.write_str(
         "`#[repr(packed)]` is not supported: generated codecs take references to fields",
@@ -559,7 +559,7 @@ impl fmt::Display for RefusalKind {
          of the type",
       ),
       Self::NoNamedFields => {
-        f.write_str("a message has named fields. For a type around one number, see `brina::leaf!`")
+        f.write_str("a message has named fields. For a type around one number, see `swan::leaf!`")
       }
       Self::MixedVariants => {
         f.write_str("an enum has empty variants, and a union has one message in each")
@@ -615,12 +615,12 @@ impl fmt::Display for RefusalKind {
       Self::NoUnknownVariant(Opened::Enum(repr)) => write!(
         f,
         "an open enum needs a variant for the numbers it does not list: \
-         `#[brina(unknown)] Unknown({})`",
+         `#[swan(unknown)] Unknown({})`",
         repr.written()
       ),
       Self::NoUnknownVariant(Opened::Union) => f.write_str(
         "an open union needs a variant for the numbers it does not list: \
-         `#[brina(unknown)] Unknown(u32, Bytes)`",
+         `#[swan(unknown)] Unknown(u32, Bytes)`",
       ),
       Self::UnknownOnClosed { union } => write!(
         f,
@@ -703,7 +703,7 @@ impl fmt::Display for RefusalKind {
       }
       Self::UnusedAllocatorParameter(name, carrier) => write!(
         f,
-        "no {} takes memory from `{name}`. Take the parameter away, and write `#[brina(allocator)]`",
+        "no {} takes memory from `{name}`. Take the parameter away, and write `#[swan(allocator)]`",
         match carrier {
           Carrier::Fields => "field",
           Carrier::Members => "member",
@@ -766,10 +766,10 @@ impl fmt::Display for RefusalKind {
       Self::ExpectedValue => f.write_str("expected a value: a number, a string, a word or a path"),
       Self::UnknownIntegerSuffix(suffix) => write!(f, "unknown integer suffix `{suffix}`"),
       Self::UnexpectedToken => f.write_str("expected `,` after a word and its value"),
-      Self::AttributeForm => f.write_str("`brina` takes words in parentheses: `#[brina(..)]`"),
+      Self::AttributeForm => f.write_str("`swan` takes words in parentheses: `#[swan(..)]`"),
       Self::TooDeep => f.write_str("the words nest too deeply"),
       Self::MisplacedAttribute => {
-        f.write_str("`#[brina(..)]` stands on a type, a field or a variant")
+        f.write_str("`#[swan(..)]` stands on a type, a field or a variant")
       }
     }
   }

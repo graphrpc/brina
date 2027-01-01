@@ -1,5 +1,5 @@
-//! Shared constants, number-table checks, and Rust type walks used by both `brina-codegen` and
-//! `brina-grammar`.
+//! Shared constants, number-table checks, and Rust type walks used by both `swan-codegen` and
+//! `swan-grammar`.
 
 use std::{borrow::Cow, collections::BTreeMap};
 
@@ -100,10 +100,10 @@ pub const fn is_valid_member_number(number: i128) -> bool {
   number >= 1 && number <= u32::MAX as i128
 }
 
-/// Whether `name` (without `r#`) uses the prefix reserved for generated helpers (`__Brina` or
-/// `__brina`).
+/// Whether `name` (without `r#`) uses the prefix reserved for generated helpers (`__Swan` or
+/// `__swan`).
 pub fn is_reserved_name(name: &str) -> bool {
-  name.starts_with("__Brina") || name.starts_with("__brina")
+  name.starts_with("__Swan") || name.starts_with("__swan")
 }
 
 /// Validates a Rust identifier supplied either as an [`Ident`] or as a string, escaping Rust
