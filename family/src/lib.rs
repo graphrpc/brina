@@ -20,9 +20,14 @@ use packvec::{Bytes, Utf8Bytes};
 use vitrina::Nullness;
 
 pub mod bookmark;
+pub mod closed_media;
 pub mod comment;
 pub mod event;
 pub mod fill;
+pub mod media;
+pub mod node;
+pub mod node_selector;
+pub mod numeric;
 pub mod orders_args;
 pub mod page;
 pub mod patch;
