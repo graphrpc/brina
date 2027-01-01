@@ -2001,3 +2001,252 @@ pub enum ATriompheSliceThatCannotGrowInPlace {}
 /// impl<'a> GrowInPlace<'a, Brina, u32> for Buffered {}
 /// ```
 pub enum AGrowInPlaceIsSealed {}
+
+/// Streamed map writers (whole, selected, presence, and fetched) require `KeyMarker` on the key
+/// marker so nullable and floating-point keys cannot be encoded as map keys.
+///
+/// ```
+/// use brina_proto::{
+///   brina::{
+///     Context, SingleOf,
+///     fetch::{self, Tag as _},
+///     field::Head,
+///     field_encoder::{FieldWriter, Unnamed},
+///     stream::StreamIds,
+///   },
+///   codec::EachEntry,
+///   selector::Want,
+/// };
+/// use vitrina::Presence;
+///
+/// struct Pairs<'a, K, V>(&'a [(K, V)]);
+/// impl<K, V> EachEntry<K, V> for Pairs<'_, K, V> {
+///   fn each<X>(&self, mut f: impl FnMut(&K, &V) -> Result<(), X>) -> Result<(), X> {
+///     for (k, v) in self.0 {
+///       f(k, v)?;
+///     }
+///     Ok(())
+///   }
+/// }
+///
+/// type M = SingleOf<u32>;
+/// let cx = Context::default();
+/// let ids = StreamIds::map(1);
+/// let null = Head::null(1);
+/// let entries = Pairs(&[(1_u32, 7_u32)]);
+/// let mut buf = [0_u8; 64];
+/// let mut writer = FieldWriter::new(&mut buf, &cx, Unnamed);
+/// writer.map::<M, M, _, _, _>(&ids, &entries).unwrap();
+/// writer.selected_map::<M, M, _, _, _>(&ids, &entries, Want::All).unwrap();
+/// writer.presence_map::<M, M, _, _, _>(&ids, &null, Presence::Value(&entries)).unwrap();
+/// writer
+///   .selected_presence_map::<M, M, _, _, _>(&ids, &null, Presence::Value(&entries), Want::All)
+///   .unwrap();
+/// fetch::map_stream::<M, M, u32, u32>(ids).write(&mut writer, &entries).unwrap();
+/// fetch::presence_map_stream::<M, M, u32, u32>(ids, null)
+///   .write(&mut writer, &Presence::Value(Pairs(&[(1_u32, 7_u32)])))
+///   .unwrap();
+/// fetch::selected_map_stream::<M, M, u32, u32>(ids, Want::All)
+///   .write(&mut writer, &entries)
+///   .unwrap();
+/// fetch::selected_presence_map_stream::<M, M, u32, u32>(ids, null, Want::All)
+///   .write(&mut writer, &Presence::Value(Pairs(&[(1_u32, 7_u32)])))
+///   .unwrap();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   brina::{
+///     Context, SingleOf,
+///     field_encoder::{FieldWriter, Unnamed},
+///     stream::StreamIds,
+///   },
+///   codec::EachEntry,
+///   marker::NullMarker,
+/// };
+/// struct Pairs<'a, K, V>(&'a [(K, V)]);
+/// impl<K, V> EachEntry<K, V> for Pairs<'_, K, V> {
+///   fn each<X>(&self, mut f: impl FnMut(&K, &V) -> Result<(), X>) -> Result<(), X> {
+///     for (k, v) in self.0 {
+///       f(k, v)?;
+///     }
+///     Ok(())
+///   }
+/// }
+/// type M = SingleOf<u32>;
+/// let cx = Context::default();
+/// let mut buf = [0_u8; 32];
+/// let mut writer = FieldWriter::new(&mut buf, &cx, Unnamed);
+/// let entries = Pairs(&[(None::<u32>, 7_u32)]);
+/// let _ = writer.map::<NullMarker<M>, M, _, _, _>(&StreamIds::map(1), &entries);
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   brina::{
+///     Context, SingleOf,
+///     field_encoder::{FieldWriter, Unnamed},
+///     stream::StreamIds,
+///   },
+///   codec::EachEntry,
+///   marker::NullMarker,
+///   selector::Want,
+/// };
+/// struct Pairs<'a, K, V>(&'a [(K, V)]);
+/// impl<K, V> EachEntry<K, V> for Pairs<'_, K, V> {
+///   fn each<X>(&self, mut f: impl FnMut(&K, &V) -> Result<(), X>) -> Result<(), X> {
+///     for (k, v) in self.0 {
+///       f(k, v)?;
+///     }
+///     Ok(())
+///   }
+/// }
+/// type M = SingleOf<u32>;
+/// let cx = Context::default();
+/// let mut buf = [0_u8; 32];
+/// let mut writer = FieldWriter::new(&mut buf, &cx, Unnamed);
+/// let entries = Pairs(&[(None::<u32>, 7_u32)]);
+/// let _ = writer.selected_map::<NullMarker<M>, M, _, _, _>(&StreamIds::map(1), &entries, Want::All);
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   brina::{
+///     Context, SingleOf,
+///     field::Head,
+///     field_encoder::{FieldWriter, Unnamed},
+///     stream::StreamIds,
+///   },
+///   codec::EachEntry,
+///   marker::NullMarker,
+/// };
+/// use vitrina::Presence;
+/// struct Pairs<'a, K, V>(&'a [(K, V)]);
+/// impl<K, V> EachEntry<K, V> for Pairs<'_, K, V> {
+///   fn each<X>(&self, mut f: impl FnMut(&K, &V) -> Result<(), X>) -> Result<(), X> {
+///     for (k, v) in self.0 {
+///       f(k, v)?;
+///     }
+///     Ok(())
+///   }
+/// }
+/// type M = SingleOf<u32>;
+/// let cx = Context::default();
+/// let mut buf = [0_u8; 32];
+/// let mut writer = FieldWriter::new(&mut buf, &cx, Unnamed);
+/// let entries = Pairs(&[(None::<u32>, 7_u32)]);
+/// let _ = writer.presence_map::<NullMarker<M>, M, _, _, _>(
+///   &StreamIds::map(1),
+///   &Head::null(1),
+///   Presence::Value(&entries),
+/// );
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   brina::{
+///     Context, SingleOf,
+///     field::Head,
+///     field_encoder::{FieldWriter, Unnamed},
+///     stream::StreamIds,
+///   },
+///   codec::EachEntry,
+///   marker::NullMarker,
+///   selector::Want,
+/// };
+/// use vitrina::Presence;
+/// struct Pairs<'a, K, V>(&'a [(K, V)]);
+/// impl<K, V> EachEntry<K, V> for Pairs<'_, K, V> {
+///   fn each<X>(&self, mut f: impl FnMut(&K, &V) -> Result<(), X>) -> Result<(), X> {
+///     for (k, v) in self.0 {
+///       f(k, v)?;
+///     }
+///     Ok(())
+///   }
+/// }
+/// type M = SingleOf<u32>;
+/// let cx = Context::default();
+/// let mut buf = [0_u8; 32];
+/// let mut writer = FieldWriter::new(&mut buf, &cx, Unnamed);
+/// let entries = Pairs(&[(None::<u32>, 7_u32)]);
+/// let _ = writer.selected_presence_map::<NullMarker<M>, M, _, _, _>(
+///   &StreamIds::map(1),
+///   &Head::null(1),
+///   Presence::Value(&entries),
+///   Want::All,
+/// );
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   brina::{SingleOf, fetch, stream::StreamIds},
+///   marker::NullMarker,
+/// };
+/// type M = SingleOf<u32>;
+/// let _ = fetch::map_stream::<NullMarker<M>, M, Option<u32>, u32>(StreamIds::map(1));
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   brina::{SingleOf, fetch, field::Head, stream::StreamIds},
+///   marker::NullMarker,
+/// };
+/// type M = SingleOf<u32>;
+/// let _ = fetch::presence_map_stream::<NullMarker<M>, M, Option<u32>, u32>(
+///   StreamIds::map(1),
+///   Head::null(1),
+/// );
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   brina::{SingleOf, fetch, stream::StreamIds},
+///   marker::NullMarker,
+///   selector::Want,
+/// };
+/// type M = SingleOf<u32>;
+/// let _ = fetch::selected_map_stream::<NullMarker<M>, M, Option<u32>, u32>(
+///   StreamIds::map(1),
+///   Want::All,
+/// );
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   brina::{SingleOf, fetch, field::Head, stream::StreamIds},
+///   marker::NullMarker,
+///   selector::Want,
+/// };
+/// type M = SingleOf<u32>;
+/// let _ = fetch::selected_presence_map_stream::<NullMarker<M>, M, Option<u32>, u32>(
+///   StreamIds::map(1),
+///   Head::null(1),
+///   Want::All,
+/// );
+/// ```
+///
+/// ```compile_fail,E0277
+/// use brina_proto::{
+///   brina::{
+///     Context, SingleOf,
+///     field_encoder::{FieldWriter, Unnamed},
+///     stream::StreamIds,
+///   },
+///   codec::EachEntry,
+/// };
+/// struct Pairs<'a, K, V>(&'a [(K, V)]);
+/// impl<K, V> EachEntry<K, V> for Pairs<'_, K, V> {
+///   fn each<X>(&self, mut f: impl FnMut(&K, &V) -> Result<(), X>) -> Result<(), X> {
+///     for (k, v) in self.0 {
+///       f(k, v)?;
+///     }
+///     Ok(())
+///   }
+/// }
+/// let cx = Context::default();
+/// let mut buf = [0_u8; 32];
+/// let mut writer = FieldWriter::new(&mut buf, &cx, Unnamed);
+/// let entries = Pairs(&[(1.0_f32, 7_u32)]);
+/// let _ = writer.map::<SingleOf<f32>, SingleOf<u32>, _, _, _>(&StreamIds::map(1), &entries);
+/// ```
+pub enum AStreamedMapNeedsAKeyMarker {}

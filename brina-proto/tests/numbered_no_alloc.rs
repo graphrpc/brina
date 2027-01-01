@@ -717,4 +717,13 @@ fn scalar_and_closed_union_codecs_work_without_heap() {
   })
   .unwrap();
   assert_eq!(part_bytes, [1, 1]);
+
+  type Values<'a> = <u32 as brina_proto::shape::Shape<Brina>>::ListRef<'a>;
+  type NullValues<'a> = <u32 as brina_proto::shape::Shape<Brina>>::NullListRef<'a>;
+  type OptionValues<'a> = <Option<u32> as brina_proto::shape::Shape<Brina>>::ListRef<'a>;
+  let values: Values<'_> = brina_proto::numbers::Numbers::from_slice(&[7, 8]);
+  let null_values: NullValues<'_> = brina_proto::numbers::Numbers::from_slice(&[Some(7), None]);
+  let option_values: OptionValues<'_> = null_values;
+  assert_eq!(values.get(0), Some(7));
+  assert_eq!(option_values.get(1), Some(None));
 }

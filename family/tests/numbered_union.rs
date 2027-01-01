@@ -50,6 +50,69 @@ fn projection_of_everything_does_not_select_unknown_members() {
 }
 
 #[test]
+fn selected_map_matches_projection_for_unknown_union_member_values() {
+  use brina_proto::{
+    brina::{
+      SingleOf,
+      field_encoder::{FieldWriter, Unnamed},
+      stream::StreamIds,
+    },
+    selector::Want,
+  };
+  use std::collections::BTreeMap;
+
+  const MAP_IDS: StreamIds = StreamIds::map(6);
+  brina_proto::message_selector! {
+    tagged pub MapParentSelector [] MapParentIndex 1 {
+      media want_media set_media: MediaSelector = Media 0,
+    }
+  }
+  struct MapParent {
+    media: BTreeMap<u32, Media>,
+  }
+  impl Whole for MapParent {
+    type Selector = MapParentSelector;
+  }
+  impl WriteFields<MapParentSelector> for MapParent {
+    fn write_fields<P: Pass>(&self, sel: &MapParentSelector, to: &mut P) -> Result<(), P::Stop> {
+      to.map::<SingleOf<u32>, MediaMarker, u32, Media, _>(
+        &MAP_IDS,
+        Some(&self.media),
+        sel.want_media(),
+      )
+    }
+  }
+
+  let cx = Context::default();
+  let mut entries = BTreeMap::new();
+  entries.insert(
+    1_u32,
+    Media::unknown(7, Bytes::copy_from_slice(&[8, 1])).unwrap(),
+  );
+  let parent = MapParent { media: entries };
+
+  let whole = to_vec(&parent, &cx).unwrap();
+  let projected = to_vec(&Projection::new(&parent, &MapParentSelector::ALL), &cx).unwrap();
+  assert_ne!(whole, projected);
+
+  let mut fw_all = FieldWriter::new(Vec::new(), &cx, Unnamed);
+  fw_all
+    .selected_map::<SingleOf<u32>, MediaMarker, u32, Media, _>(&MAP_IDS, &parent.media, Want::All)
+    .unwrap();
+  assert_eq!(fw_all.finish().unwrap(), projected);
+
+  let mut fw_part = FieldWriter::new(Vec::new(), &cx, Unnamed);
+  fw_part
+    .selected_map::<SingleOf<u32>, MediaMarker, u32, Media, _>(
+      &MAP_IDS,
+      &parent.media,
+      Want::Part(&MediaSelector::ALL),
+    )
+    .unwrap();
+  assert_eq!(fw_part.finish().unwrap(), projected);
+}
+
+#[test]
 fn union_known_members_and_shapes_agree() {
   let cx = Context::default();
   for value in [
