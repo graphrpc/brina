@@ -8,9 +8,7 @@ use arrayvec_0_7::ArrayVec;
 
 use crate::{
   brina::{Brina, Out, Reader},
-  codec::{
-    Decode, Each, Encode, Grow, GrowInPlace, PartialDecode, PartialEncode, Put, sealed::Sealed,
-  },
+  codec::{Decode, Each, Encode, Grow, GrowInPlace, PartialDecode, PartialEncode, Put},
   context::{DecodeCx, SizeCx, WriteCx},
   error::{CompleteError, DecodeError, DecodeErrorKind, EncodeError, KeepError},
   flavor::Flavor,
@@ -203,7 +201,7 @@ impl<'a, F: Flavor, T, A, const CAP: usize> Grow<'a, F, T, A> for ArrayVec<T, CA
   }
 }
 
-impl<T, const CAP: usize> Sealed for ArrayVec<T, CAP> {}
+impl<T, const CAP: usize> crate::codec::sealed::Sealed for ArrayVec<T, CAP> {}
 impl<F: Flavor, T, A, const CAP: usize> GrowInPlace<'_, F, T, A> for ArrayVec<T, CAP> {}
 
 impl<F, T, L, A, const CAP: usize> IntoOwnedShape<F, ArrayVec<T, CAP>, A> for L

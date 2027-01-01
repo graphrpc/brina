@@ -169,10 +169,7 @@ mod owned {
 
   use crate::{
     alloc::{Allocator, Global},
-    codec::{
-      Decode, Each, Grow, GrowInPlace, Pairs, PartialDecode, Put, PutEntry, ReadList,
-      sealed::Sealed,
-    },
+    codec::{Decode, Each, Grow, GrowInPlace, Pairs, PartialDecode, Put, PutEntry, ReadList},
     context::{DecodeCx, Flags},
     error::{CompleteError, DecodeError, DecodeErrorKind},
     flavor::Flavor,
@@ -497,8 +494,7 @@ mod owned {
     }
   }
 
-  impl<K, V, S> Sealed for IndexMap<K, V, S> {}
-
+  impl<K, V, S> crate::codec::sealed::Sealed for IndexMap<K, V, S> {}
   impl<F: Flavor, K: Eq + Hash, V, S: BuildHasher + Default> GrowInPlace<'_, F, (K, V)>
     for IndexMap<K, V, S>
   {
@@ -852,8 +848,7 @@ mod owned {
     }
   }
 
-  impl<T, S> Sealed for IndexSet<T, S> {}
-
+  impl<T, S> crate::codec::sealed::Sealed for IndexSet<T, S> {}
   impl<F: Flavor, T: Eq + Hash, S: BuildHasher + Default> GrowInPlace<'_, F, T> for IndexSet<T, S> {}
 
   impl<F, T, S, L> IntoOwnedShape<F, IndexSet<T, S>> for L

@@ -65,7 +65,7 @@ mod owned {
   use crate::{
     alloc::Global,
     brina::{Brina, Reader},
-    codec::{Decode, Each, Grow, GrowInPlace, PartialDecode, Put, sealed::Sealed},
+    codec::{Decode, Each, Grow, GrowInPlace, PartialDecode, Put},
     context::DecodeCx,
     error::{CompleteError, DecodeError, DecodeErrorKind},
     flavor::Flavor,
@@ -329,7 +329,7 @@ mod owned {
     }
   }
 
-  impl<T, const N: usize> Sealed for SmallVec<[T; N]> {}
+  impl<T, const N: usize> crate::codec::sealed::Sealed for SmallVec<[T; N]> {}
   impl<F: Flavor, T, const N: usize> GrowInPlace<'_, F, T> for SmallVec<[T; N]> {}
 
   impl<F, T, L, const N: usize> IntoOwnedShape<F, SmallVec<[T; N]>> for L

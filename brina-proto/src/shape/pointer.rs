@@ -197,6 +197,8 @@ mod owned {
     T: Decode<'de, F, M, A>,
     A: Allocator + Clone,
   {
+    const SINGLE_BODY: bool = <T as Decode<'de, F, M, A>>::SINGLE_BODY;
+
     fn null(at: usize, cx: &mut DecodeCx<'_, F, A>) -> Result<Option<Self>, DecodeError> {
       let Some(null) = T::null(at, cx)? else {
         return Ok(None);
@@ -230,6 +232,8 @@ mod owned {
     T: PartialDecode<'de, F, M, A>,
     A: Allocator + Clone,
   {
+    const SINGLE_BODY: bool = <T as PartialDecode<'de, F, M, A>>::SINGLE_BODY;
+
     fn null(at: usize, cx: &mut DecodeCx<'_, F, A>) -> Result<Option<Self>, DecodeError> {
       let Some(null) = T::null(at, cx)? else {
         return Ok(None);
@@ -483,6 +487,8 @@ mod owned {
       }
 
       impl<'de, F: Flavor, M: Wire<F>, T: Decode<'de, F, M> + Clone> Decode<'de, F, M> for $ptr<T> {
+        const SINGLE_BODY: bool = <T as Decode<'de, F, M>>::SINGLE_BODY;
+
         fn null(at: usize, cx: &mut DecodeCx<'_, F>) -> Result<Option<Self>, DecodeError> {
           let Some(null) = T::null(at, cx)? else {
             return Ok(None);
@@ -511,6 +517,8 @@ mod owned {
         M: Wire<F>,
         T: PartialDecode<'de, F, M> + Clone,
       {
+        const SINGLE_BODY: bool = <T as PartialDecode<'de, F, M>>::SINGLE_BODY;
+
         fn null(at: usize, cx: &mut DecodeCx<'_, F>) -> Result<Option<Self>, DecodeError> {
           let Some(null) = T::null(at, cx)? else {
             return Ok(None);

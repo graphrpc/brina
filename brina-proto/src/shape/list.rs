@@ -80,7 +80,7 @@ mod owned {
 
   use crate::{
     alloc::Allocator,
-    codec::{Decode, Each, Grow, GrowInPlace, PartialDecode, Put, ReadList, sealed::Sealed},
+    codec::{Decode, Each, Grow, GrowInPlace, PartialDecode, Put, ReadList},
     context::DecodeCx,
     error::{CompleteError, DecodeError, DecodeErrorKind, KeepError},
     flavor::Flavor,
@@ -265,7 +265,7 @@ mod owned {
     }
   }
 
-  impl<R, A: Allocator> Sealed for Vec<R, A> {}
+  impl<R, A: Allocator> crate::codec::sealed::Sealed for Vec<R, A> {}
   impl<F: Flavor, R, A: Allocator + Clone> GrowInPlace<'_, F, R, A> for Vec<R, A> {}
 
   /// The elements of `list`, each made into another one by `f`, in a list from the same allocator

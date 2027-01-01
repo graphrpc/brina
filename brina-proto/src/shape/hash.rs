@@ -19,7 +19,7 @@ use crate::{
   alloc::{Allocator, Global},
   codec::{
     Decode, Each, EachEntry, EachRef, Grow, GrowInPlace, Pairs, PartialDecode, Put, PutEntry,
-    ReadList, sealed::Sealed,
+    ReadList,
   },
   context::{DecodeCx, Flags},
   error::{CompleteError, DecodeError, DecodeErrorKind, KeepError},
@@ -385,8 +385,7 @@ impl<'a, F: Flavor, K: Eq + Hash, V, S: BuildHasher + Default> Grow<'a, F, (K, V
   }
 }
 
-impl<K, V, S> Sealed for HashMap<K, V, S> {}
-
+impl<K, V, S> crate::codec::sealed::Sealed for HashMap<K, V, S> {}
 impl<F: Flavor, K: Eq + Hash, V, S: BuildHasher + Default> GrowInPlace<'_, F, (K, V)>
   for HashMap<K, V, S>
 {
@@ -778,8 +777,7 @@ impl<'a, F: Flavor, T: Eq + Hash, S: BuildHasher + Default> Grow<'a, F, T> for H
   }
 }
 
-impl<T, S> Sealed for HashSet<T, S> {}
-
+impl<T, S> crate::codec::sealed::Sealed for HashSet<T, S> {}
 impl<F: Flavor, T: Eq + Hash, S: BuildHasher + Default> GrowInPlace<'_, F, T> for HashSet<T, S> {}
 
 impl<F, T, S, L> IntoOwnedShape<F, HashSet<T, S>> for L

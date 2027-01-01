@@ -2,7 +2,7 @@ use std::{collections::BTreeSet, vec::Vec};
 
 use crate::{
   alloc::{Allocator, Global},
-  codec::{Decode, Each, EachRef, Grow, GrowInPlace, PartialDecode, Put, ReadList, sealed::Sealed},
+  codec::{Decode, Each, EachRef, Grow, GrowInPlace, PartialDecode, Put, ReadList},
   context::{DecodeCx, Flags},
   error::{CompleteError, DecodeError, DecodeErrorKind, KeepError},
   flavor::Flavor,
@@ -329,7 +329,7 @@ impl<'a, F: Flavor, T: Ord> Grow<'a, F, T> for BTreeSet<T> {
   }
 }
 
-impl<T> Sealed for BTreeSet<T> {}
+impl<T> crate::codec::sealed::Sealed for BTreeSet<T> {}
 impl<F: Flavor, T: Ord> GrowInPlace<'_, F, T> for BTreeSet<T> {}
 
 /// From any borrowed list of elements that become `T`. Obeys [`Flags::ERR_ON_DUPLICATED_KEYS`]:
