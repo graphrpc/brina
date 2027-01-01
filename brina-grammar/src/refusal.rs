@@ -263,6 +263,14 @@ pub(crate) enum RefusalKind {
   },
   /// A field that borrows, in a type without a lifetime parameter. The type's name.
   BorrowsWithoutLifetime(String),
+  /// `deny_unknown_fields` on a borrowing message that has no reader.
+  DenyUnknownFieldsWithoutReader,
+  /// A reference on an equivalent declaration that no input can lend.
+  EquivalentUnreadableReference,
+  /// A declaration, field, or variant name using the reserved `__Brina`/`__brina` prefix.
+  ReservedName(String),
+  /// Rust's `#[repr(packed)]` layout attribute on a derived item.
+  PackedRepr,
   /// `borrow` on a field that holds no `Cow`.
   BorrowOfNoCow,
   /// `borrow` on a `Cow<'static, ..>`.
@@ -369,6 +377,8 @@ pub(crate) enum RefusalKind {
   ExpectedWord,
   /// Something other than a value.
   ExpectedValue,
+  /// An integer literal with a suffix that is not a Rust integer type.
+  UnknownIntegerSuffix(String),
   /// Something other than `,` after a word and its value.
   UnexpectedToken,
   /// `#[brina = ..]`.
@@ -527,6 +537,19 @@ impl fmt::Display for RefusalKind {
         f,
         "`{name}` has no lifetime, and this borrows. Write a type that owns, such as `String`, or \
          give the type a lifetime: `{name}<'a>`, and `'a` here"
+      ),
+      Self::DenyUnknownFieldsWithoutReader => {
+        f.write_str("`deny_unknown_fields` is a decoding policy, and this type has no reader")
+      }
+      Self::EquivalentUnreadableReference => f.write_str(
+        "an equivalent declaration cannot hold a reference that cannot be lent from an input",
+      ),
+      Self::ReservedName(name) => write!(
+        f,
+        "`{name}` starts with `__Brina` or `__brina`, which is reserved for generated code"
+      ),
+      Self::PackedRepr => f.write_str(
+        "`#[repr(packed)]` is not supported: generated codecs take references to fields",
       ),
       Self::BorrowOfNoCow => f.write_str(
         "`borrow` stands on a field that holds a `Cow`, which owns what is read without the word",
@@ -741,6 +764,7 @@ impl fmt::Display for RefusalKind {
       Self::NameClash(name) => write!(f, "both would give a type the name `{name}`"),
       Self::ExpectedWord => f.write_str("expected a word"),
       Self::ExpectedValue => f.write_str("expected a value: a number, a string, a word or a path"),
+      Self::UnknownIntegerSuffix(suffix) => write!(f, "unknown integer suffix `{suffix}`"),
       Self::UnexpectedToken => f.write_str("expected `,` after a word and its value"),
       Self::AttributeForm => f.write_str("`brina` takes words in parentheses: `#[brina(..)]`"),
       Self::TooDeep => f.write_str("the words nest too deeply"),
