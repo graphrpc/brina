@@ -286,8 +286,8 @@ where
 /// Element writer that encodes each `P::For` by converting it through [`Proxy::to_repr`].
 ///
 /// Use with [`Flavor::list_len`], [`Flavor::write_list`], [`Flavor::map_len`],
-/// [`Flavor::write_map`], [`brina::stream::list_len`](crate::brina::stream::list_len),
-/// [`brina::stream::write_list`](crate::brina::stream::write_list), or nested inside [`ListOf`],
+/// [`Flavor::write_map`], [`sheer::stream::list_len`](crate::sheer::stream::list_len),
+/// [`sheer::stream::write_list`](crate::sheer::stream::write_list), or nested inside [`ListOf`],
 /// [`SetOf`], `MapOf`, and [`NullableOf`].
 pub struct ViaItem<P>(PhantomData<fn() -> P>);
 
@@ -680,7 +680,7 @@ map_of_impl!([S] indexmap_2::IndexMap<K, V, S>, |m| m.iter());
 
 /// Hidden nested decoders for deeper labels such as `list(list(as = P))` and `map(value(as = P))`.
 ///
-/// Generated code calls these through [`brina::field`](crate::brina::field) and
+/// Generated code calls these through [`sheer::field`](crate::sheer::field) and
 /// [`Flavor::read_list`] / [`Flavor::read_map`]. They carry the same budget and allocator guarantees
 /// as the standard container decoders, without exposing sink internals in the public API.
 #[doc(hidden)]
@@ -1145,7 +1145,7 @@ pub mod sinks {
 ///   }
 /// }
 ///
-/// brina_proto::leaf!(UserId: Brina);
+/// brina_proto::leaf!(UserId: Sheer);
 /// ```
 ///
 /// The macro writes `Selectable`, `OwnedShape`, `Complete`, `Keep`, `IntoOwnedShape`, and
@@ -1187,32 +1187,32 @@ macro_rules! leaf {
       $crate::leaf!(@flavor $ty: $flavor);
     )+
   };
-  (@flavor $ty:ty: Brina) => {
+  (@flavor $ty:ty: Sheer) => {
     const _: fn() = || {
-      fn __brina_assert_leaf<__BrinaM: $crate::marker::Leaf<$crate::brina::Brina>>() {}
+      fn __brina_assert_leaf<__BrinaM: $crate::marker::Leaf<$crate::sheer::Sheer>>() {}
       let _ = __brina_assert_leaf::<
-        <<$ty as $crate::proxy::Proxy>::Repr as $crate::shape::Encodable<$crate::brina::Brina>>::Value,
+        <<$ty as $crate::proxy::Proxy>::Repr as $crate::shape::Encodable<$crate::sheer::Sheer>>::Value,
       >;
       let _ = __brina_assert_leaf::<
-        <<$ty as $crate::proxy::Proxy>::Repr as $crate::shape::Encodable<$crate::brina::Brina>>::Single,
+        <<$ty as $crate::proxy::Proxy>::Repr as $crate::shape::Encodable<$crate::sheer::Sheer>>::Single,
       >;
       let _ = __brina_assert_leaf::<
-        <<$ty as $crate::proxy::Proxy>::Repr as $crate::shape::Encodable<$crate::brina::Brina>>::Element,
+        <<$ty as $crate::proxy::Proxy>::Repr as $crate::shape::Encodable<$crate::sheer::Sheer>>::Element,
       >;
     };
 
-    impl<__BrinaM> $crate::codec::Encode<$crate::brina::Brina, __BrinaM> for $ty
+    impl<__BrinaM> $crate::codec::Encode<$crate::sheer::Sheer, __BrinaM> for $ty
     where
-      __BrinaM: $crate::marker::Leaf<$crate::brina::Brina>,
+      __BrinaM: $crate::marker::Leaf<$crate::sheer::Sheer>,
       $ty: $crate::proxy::Proxy<For = $ty>,
-      <$ty as $crate::proxy::Proxy>::Repr: $crate::codec::Encode<$crate::brina::Brina, __BrinaM>,
+      <$ty as $crate::proxy::Proxy>::Repr: $crate::codec::Encode<$crate::sheer::Sheer, __BrinaM>,
     {
       #[inline]
       fn encoded_len(
         &self,
-        cx: &mut $crate::context::SizeCx<'_, $crate::brina::Brina>,
+        cx: &mut $crate::context::SizeCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::primitive::usize {
-        <<$ty as $crate::proxy::Proxy>::Repr as $crate::codec::Encode<$crate::brina::Brina, __BrinaM>>::encoded_len(
+        <<$ty as $crate::proxy::Proxy>::Repr as $crate::codec::Encode<$crate::sheer::Sheer, __BrinaM>>::encoded_len(
           &<$ty as $crate::proxy::Proxy>::to_repr(self),
           cx,
         )
@@ -1221,10 +1221,10 @@ macro_rules! leaf {
       #[inline]
       fn encode(
         &self,
-        out: &mut $crate::brina::Out<'_>,
-        cx: &mut $crate::context::WriteCx<'_, $crate::brina::Brina>,
+        out: &mut $crate::sheer::Out<'_>,
+        cx: &mut $crate::context::WriteCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::result::Result<(), $crate::error::EncodeError> {
-        <<$ty as $crate::proxy::Proxy>::Repr as $crate::codec::Encode<$crate::brina::Brina, __BrinaM>>::encode(
+        <<$ty as $crate::proxy::Proxy>::Repr as $crate::codec::Encode<$crate::sheer::Sheer, __BrinaM>>::encode(
           &<$ty as $crate::proxy::Proxy>::to_repr(self),
           out,
           cx,
@@ -1232,49 +1232,49 @@ macro_rules! leaf {
       }
     }
 
-    impl<__BrinaM> $crate::codec::PartialEncode<$crate::brina::Brina, __BrinaM> for $ty
+    impl<__BrinaM> $crate::codec::PartialEncode<$crate::sheer::Sheer, __BrinaM> for $ty
     where
-      __BrinaM: $crate::marker::Leaf<$crate::brina::Brina>
+      __BrinaM: $crate::marker::Leaf<$crate::sheer::Sheer>
         + $crate::marker::Marker<Selector = ()>,
       $ty: $crate::proxy::Proxy<For = $ty>,
-      <$ty as $crate::proxy::Proxy>::Repr: $crate::codec::Encode<$crate::brina::Brina, __BrinaM>,
+      <$ty as $crate::proxy::Proxy>::Repr: $crate::codec::Encode<$crate::sheer::Sheer, __BrinaM>,
     {
       #[inline]
       fn partial_encoded_len(
         &self,
         _: &(),
-        cx: &mut $crate::context::SizeCx<'_, $crate::brina::Brina>,
+        cx: &mut $crate::context::SizeCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::primitive::usize {
-        <Self as $crate::codec::Encode<$crate::brina::Brina, __BrinaM>>::encoded_len(self, cx)
+        <Self as $crate::codec::Encode<$crate::sheer::Sheer, __BrinaM>>::encoded_len(self, cx)
       }
 
       #[inline]
       fn partial_encode(
         &self,
         _: &(),
-        out: &mut $crate::brina::Out<'_>,
-        cx: &mut $crate::context::WriteCx<'_, $crate::brina::Brina>,
+        out: &mut $crate::sheer::Out<'_>,
+        cx: &mut $crate::context::WriteCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::result::Result<(), $crate::error::EncodeError> {
-        <Self as $crate::codec::Encode<$crate::brina::Brina, __BrinaM>>::encode(self, out, cx)
+        <Self as $crate::codec::Encode<$crate::sheer::Sheer, __BrinaM>>::encode(self, out, cx)
       }
     }
 
-    impl<'__brina_de, __BrinaM, __BrinaA> $crate::codec::Decode<'__brina_de, $crate::brina::Brina, __BrinaM, __BrinaA> for $ty
+    impl<'__brina_de, __BrinaM, __BrinaA> $crate::codec::Decode<'__brina_de, $crate::sheer::Sheer, __BrinaM, __BrinaA> for $ty
     where
-      __BrinaM: $crate::marker::Leaf<$crate::brina::Brina>,
+      __BrinaM: $crate::marker::Leaf<$crate::sheer::Sheer>,
       $ty: $crate::proxy::Proxy<For = $ty>,
       <$ty as $crate::proxy::Proxy>::Repr:
-        $crate::codec::Decode<'__brina_de, $crate::brina::Brina, __BrinaM, __BrinaA>,
+        $crate::codec::Decode<'__brina_de, $crate::sheer::Sheer, __BrinaM, __BrinaA>,
     {
       #[inline]
       fn decode(
-        r: &mut $crate::brina::Reader<'__brina_de>,
-        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, __BrinaA>,
+        r: &mut $crate::sheer::Reader<'__brina_de>,
+        cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, __BrinaA>,
       ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
         let at = r.offset();
         let repr = <<$ty as $crate::proxy::Proxy>::Repr as $crate::codec::Decode<
           '__brina_de,
-          $crate::brina::Brina,
+          $crate::sheer::Sheer,
           __BrinaM,
           __BrinaA,
         >>::decode(r, cx)?;
@@ -1284,30 +1284,30 @@ macro_rules! leaf {
       }
     }
 
-    impl<'__brina_de, __BrinaM, __BrinaA> $crate::codec::PartialDecode<'__brina_de, $crate::brina::Brina, __BrinaM, __BrinaA> for $ty
+    impl<'__brina_de, __BrinaM, __BrinaA> $crate::codec::PartialDecode<'__brina_de, $crate::sheer::Sheer, __BrinaM, __BrinaA> for $ty
     where
-      __BrinaM: $crate::marker::Leaf<$crate::brina::Brina>
+      __BrinaM: $crate::marker::Leaf<$crate::sheer::Sheer>
         + $crate::marker::Marker<Selector = ()>,
       $ty: $crate::proxy::Proxy<For = $ty>,
       <$ty as $crate::proxy::Proxy>::Repr:
-        $crate::codec::Decode<'__brina_de, $crate::brina::Brina, __BrinaM, __BrinaA>,
+        $crate::codec::Decode<'__brina_de, $crate::sheer::Sheer, __BrinaM, __BrinaA>,
     {
       #[inline]
       fn partial_decode(
-        r: &mut $crate::brina::Reader<'__brina_de>,
+        r: &mut $crate::sheer::Reader<'__brina_de>,
         _: &(),
-        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, __BrinaA>,
+        cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, __BrinaA>,
       ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
-        <Self as $crate::codec::Decode<'__brina_de, $crate::brina::Brina, __BrinaM, __BrinaA>>::decode(r, cx)
+        <Self as $crate::codec::Decode<'__brina_de, $crate::sheer::Sheer, __BrinaM, __BrinaA>>::decode(r, cx)
       }
     }
 
     $crate::__number_shape!(
-      $crate::brina::Brina,
+      $crate::sheer::Sheer,
       $ty,
-      <<$ty as $crate::proxy::Proxy>::Repr as $crate::shape::Encodable<$crate::brina::Brina>>::Value,
-      <<$ty as $crate::proxy::Proxy>::Repr as $crate::shape::Encodable<$crate::brina::Brina>>::Single,
-      <<$ty as $crate::proxy::Proxy>::Repr as $crate::shape::Encodable<$crate::brina::Brina>>::Element
+      <<$ty as $crate::proxy::Proxy>::Repr as $crate::shape::Encodable<$crate::sheer::Sheer>>::Value,
+      <<$ty as $crate::proxy::Proxy>::Repr as $crate::shape::Encodable<$crate::sheer::Sheer>>::Single,
+      <<$ty as $crate::proxy::Proxy>::Repr as $crate::shape::Encodable<$crate::sheer::Sheer>>::Element
     );
   };
 }

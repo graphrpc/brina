@@ -279,7 +279,7 @@ pub trait Keep<S> {
 
 /// How a flavor writes a type that stands without a label. A function that only writes asks for this.
 ///
-/// One schema type can stand in three places, so there are three markers. For `u32` under brina they
+/// One schema type can stand in three places, so there are three markers. For `u32` under sheer they
 /// are a varint, a varint, and four bytes. For `Option<u32>` they are a varint, and then
 /// [`NullMarker`] of each of the other two.
 #[diagnostic::on_unimplemented(
@@ -305,7 +305,7 @@ pub trait Encodable<F: Flavor>:
   /// a map, `Some(F::MAP)` (see [`Flavor::MAP`]).
   ///
   /// That wire type is recorded before any flavor-specific translation: a flavor can translate it
-  /// when an element stands behind its own identifier (for example, brina writes a streamed map
+  /// when an element stands behind its own identifier (for example, sheer writes a streamed map
   /// entry or nested container as `LengthDelimited` even though `STREAM_ELEMENT` reports `Packed`).
   /// Callers comparing identifiers directly should use the flavor's own form classifier.
   ///

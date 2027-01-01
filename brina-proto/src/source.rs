@@ -13,13 +13,13 @@ use core::{
 };
 
 use crate::{
-  brina::{Brina, Out, WireType},
   codec::{EachEntry, EachRef, Encode, PartialEncode, Select, Whole},
   context::{SizeCx, WriteCx},
   error::EncodeError,
   flavor::Flavor,
   marker::{BytesMarker, KeyMarker, ListMarker, MapMarker, SetMarker, StringMarker, Wire},
   shape::{Encodable, Never, Selectable},
+  sheer::{Out, Sheer, WireType},
 };
 
 /// What a field of a whole message takes: a value that is written as `M`, and is whole itself.
@@ -285,13 +285,13 @@ fn delimited_len(length: usize) -> usize {
 
 macro_rules! joined_impl {
   ($marker:ty, $piece:ty, $bytes:expr) => {
-    impl<I, S> Encode<Brina, $marker> for Joined<I, S>
+    impl<I, S> Encode<Sheer, $marker> for Joined<I, S>
     where
       I: Iterator + Clone,
       I::Item: AsRef<$piece>,
       S: AsRef<$piece>,
     {
-      fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+      fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
         let mut length = 0usize;
         let mut first = true;
         for piece in self.pieces.clone() {
@@ -303,7 +303,7 @@ macro_rules! joined_impl {
         }
         delimited_len(length)
       }
-      fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+      fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
         let at = out.mark();
         let mut first = true;
         for piece in self.pieces.clone() {
@@ -316,22 +316,22 @@ macro_rules! joined_impl {
         out.put_len_before(at)
       }
     }
-    impl<I, S> PartialEncode<Brina, $marker> for Joined<I, S>
+    impl<I, S> PartialEncode<Sheer, $marker> for Joined<I, S>
     where
       I: Iterator + Clone,
       I::Item: AsRef<$piece>,
       S: AsRef<$piece>,
     {
-      fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Brina>) -> usize {
-        <Self as Encode<Brina, $marker>>::encoded_len(self, cx)
+      fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Sheer>) -> usize {
+        <Self as Encode<Sheer, $marker>>::encoded_len(self, cx)
       }
       fn partial_encode(
         &self,
         _: &(),
         out: &mut Out<'_>,
-        cx: &mut WriteCx<'_, Brina>,
+        cx: &mut WriteCx<'_, Sheer>,
       ) -> Result<(), EncodeError> {
-        <Self as Encode<Brina, $marker>>::encode(self, out, cx)
+        <Self as Encode<Sheer, $marker>>::encode(self, out, cx)
       }
     }
   };
@@ -373,13 +373,13 @@ impl fmt::Write for Formatter<'_, '_> {
     })
   }
 }
-impl<T: fmt::Display> Encode<Brina, StringMarker> for Shown<T> {
-  fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+impl<T: fmt::Display> Encode<Sheer, StringMarker> for Shown<T> {
+  fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
     let mut count = Count(0);
     let _ = write!(count, "{}", self.0);
     delimited_len(count.0)
   }
-  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     let at = out.mark();
     let mut formatter = Formatter(out, None);
     let formatted = write!(formatter, "{}", self.0);
@@ -392,15 +392,15 @@ impl<T: fmt::Display> Encode<Brina, StringMarker> for Shown<T> {
     formatter.0.put_len_before(at)
   }
 }
-impl<T: fmt::Display> PartialEncode<Brina, StringMarker> for Shown<T> {
-  fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Brina>) -> usize {
+impl<T: fmt::Display> PartialEncode<Sheer, StringMarker> for Shown<T> {
+  fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Sheer>) -> usize {
     self.encoded_len(cx)
   }
   fn partial_encode(
     &self,
     _: &(),
     out: &mut Out<'_>,
-    cx: &mut WriteCx<'_, Brina>,
+    cx: &mut WriteCx<'_, Sheer>,
   ) -> Result<(), EncodeError> {
     self.encode(out, cx)
   }
@@ -409,7 +409,7 @@ impl<T> Selectable for Shown<T> {
   type Selector = ();
   type Null = Never;
 }
-impl<T: fmt::Display> Encodable<Brina> for Shown<T> {
+impl<T: fmt::Display> Encodable<Sheer> for Shown<T> {
   type Value = StringMarker;
   type Single = StringMarker;
   type Element = StringMarker;

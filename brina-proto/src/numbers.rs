@@ -19,7 +19,7 @@ use std::vec::Vec;
 #[cfg(any(feature = "std", feature = "alloc"))]
 use crate::alloc::AllocError;
 #[cfg(not(any(feature = "std", feature = "alloc")))]
-use crate::brina::{NULL_ELEMENT, Reader, WireType};
+use crate::sheer::{NULL_ELEMENT, Reader, WireType};
 use crate::{
   alloc::{Allocator, Global},
   error::WrongLength,

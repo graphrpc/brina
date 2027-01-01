@@ -7,7 +7,6 @@
 use arrayvec_0_7::ArrayVec;
 
 use crate::{
-  brina::{Brina, Out, Reader},
   codec::{Decode, Each, Encode, Grow, GrowInPlace, PartialDecode, PartialEncode, Put},
   context::{DecodeCx, SizeCx, WriteCx},
   error::{CompleteError, DecodeError, DecodeErrorKind, EncodeError, KeepError},
@@ -15,6 +14,7 @@ use crate::{
   limits::Budget,
   marker::{BytesMarker, ListMarker, Wire},
   shape::{Complete, IntoOwnedList, IntoOwnedShape, Keep, OwnedShape, list::list},
+  sheer::{Out, Reader, Sheer},
 };
 
 list!([, const CAP: usize] ArrayVec<T, CAP>);
@@ -224,22 +224,22 @@ where
   }
 }
 
-impl<const CAP: usize> Encode<Brina, BytesMarker> for ArrayVec<u8, CAP> {
+impl<const CAP: usize> Encode<Sheer, BytesMarker> for ArrayVec<u8, CAP> {
   #[inline]
-  fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
-    <[u8] as Encode<Brina, BytesMarker>>::encoded_len(self, cx)
+  fn encoded_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
+    <[u8] as Encode<Sheer, BytesMarker>>::encoded_len(self, cx)
   }
 
   #[inline]
-  fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
-    <[u8] as Encode<Brina, BytesMarker>>::encode(self, out, cx)
+  fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
+    <[u8] as Encode<Sheer, BytesMarker>>::encode(self, out, cx)
   }
 }
 
-impl<const CAP: usize> PartialEncode<Brina, BytesMarker> for ArrayVec<u8, CAP> {
+impl<const CAP: usize> PartialEncode<Sheer, BytesMarker> for ArrayVec<u8, CAP> {
   #[inline]
-  fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Brina>) -> usize {
-    <[u8] as Encode<Brina, BytesMarker>>::encoded_len(self, cx)
+  fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Sheer>) -> usize {
+    <[u8] as Encode<Sheer, BytesMarker>>::encoded_len(self, cx)
   }
 
   #[inline]
@@ -247,16 +247,16 @@ impl<const CAP: usize> PartialEncode<Brina, BytesMarker> for ArrayVec<u8, CAP> {
     &self,
     _: &(),
     out: &mut Out<'_>,
-    cx: &mut WriteCx<'_, Brina>,
+    cx: &mut WriteCx<'_, Sheer>,
   ) -> Result<(), EncodeError> {
-    <[u8] as Encode<Brina, BytesMarker>>::encode(self, out, cx)
+    <[u8] as Encode<Sheer, BytesMarker>>::encode(self, out, cx)
   }
 }
 
-impl<'de, const CAP: usize, A> Decode<'de, Brina, BytesMarker, A> for ArrayVec<u8, CAP> {
-  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+impl<'de, const CAP: usize, A> Decode<'de, Sheer, BytesMarker, A> for ArrayVec<u8, CAP> {
+  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
     let at = r.offset();
-    let bytes = <&'de [u8] as Decode<'de, Brina, BytesMarker, A>>::decode(r, cx)?;
+    let bytes = <&'de [u8] as Decode<'de, Sheer, BytesMarker, A>>::decode(r, cx)?;
     let mut out = Self::new();
     out
       .try_extend_from_slice(bytes)
@@ -265,14 +265,14 @@ impl<'de, const CAP: usize, A> Decode<'de, Brina, BytesMarker, A> for ArrayVec<u
   }
 }
 
-impl<'de, const CAP: usize, A> PartialDecode<'de, Brina, BytesMarker, A> for ArrayVec<u8, CAP> {
+impl<'de, const CAP: usize, A> PartialDecode<'de, Sheer, BytesMarker, A> for ArrayVec<u8, CAP> {
   #[inline]
   fn partial_decode(
     r: &mut Reader<'de>,
     _: &(),
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
-    <Self as Decode<'de, Brina, BytesMarker, A>>::decode(r, cx)
+    <Self as Decode<'de, Sheer, BytesMarker, A>>::decode(r, cx)
   }
 }
 
@@ -290,11 +290,11 @@ mod tests {
   use arrayvec_0_7::ArrayVec;
 
   use crate::{
-    brina::{Brina, Context, Out, Reader, encoding::Fixed32},
     codec::{Decode, Encode},
     context::{DecodeCx, SizeCx, WriteCx},
     error::DecodeErrorKind,
     marker::{BytesMarker, ListMarker, ScalarMarker},
+    sheer::{Context, Out, Reader, Sheer, encoding::Fixed32},
   };
 
   #[test]
@@ -306,14 +306,14 @@ mod tests {
     type M = ListMarker<ScalarMarker<u32, Fixed32>>;
     let mut buf = [0_u8; 16];
     let mut sizes = SizeCx::new(&context);
-    let len = <ArrayVec<u32, 3> as Encode<Brina, M>>::encoded_len(&value, &mut sizes);
+    let len = <ArrayVec<u32, 3> as Encode<Sheer, M>>::encoded_len(&value, &mut sizes);
     assert_eq!(len, 10);
     let mut wcx = WriteCx::after(sizes).unwrap();
     let mut out = Out::new(&mut buf[..len]);
-    <ArrayVec<u32, 3> as Encode<Brina, M>>::encode(&value, &mut out, &mut wcx).unwrap();
+    <ArrayVec<u32, 3> as Encode<Sheer, M>>::encode(&value, &mut out, &mut wcx).unwrap();
     wcx.finish().unwrap();
     assert_eq!(&buf[..len], &[0x09, 0x02, 1, 0, 0, 0, 2, 0, 0, 0]);
-    let back = <ArrayVec<u32, 3> as Decode<'_, Brina, M>>::decode(
+    let back = <ArrayVec<u32, 3> as Decode<'_, Sheer, M>>::decode(
       &mut Reader::new(&buf[..len]),
       &mut DecodeCx::new(&context),
     )
@@ -322,7 +322,7 @@ mod tests {
 
     let too_many = [0x11, 0x04, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0];
     assert_eq!(
-      <ArrayVec<u32, 3> as Decode<'_, Brina, M>>::decode(
+      <ArrayVec<u32, 3> as Decode<'_, Sheer, M>>::decode(
         &mut Reader::new(&too_many),
         &mut DecodeCx::new(&context),
       )
@@ -332,7 +332,7 @@ mod tests {
 
     let octets = [0x04, 1, 2, 3, 4];
     assert_eq!(
-      <ArrayVec<u8, 3> as Decode<'_, Brina, BytesMarker>>::decode(
+      <ArrayVec<u8, 3> as Decode<'_, Sheer, BytesMarker>>::decode(
         &mut Reader::new(&octets),
         &mut DecodeCx::new(&context),
       )

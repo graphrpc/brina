@@ -196,29 +196,29 @@ macro_rules! message_selector {
       $($field:ident $want:ident $set:ident: $part:ty = $variant:ident $place:literal),* $(,)?
     }
   ) => {
-    impl<$($s: $crate::brina::selector::WireSelector),*> $crate::brina::selector::WireSelector
+    impl<$($s: $crate::sheer::selector::WireSelector),*> $crate::sheer::selector::WireSelector
       for $name<$($s),*>
     {
       #[inline]
       fn encoded_len(&self) -> ::core::primitive::usize {
-        $crate::brina::selector::message_len::<$bytes, Self>(self)
+        $crate::sheer::selector::message_len::<$bytes, Self>(self)
       }
 
       #[inline]
       fn write(
         &self,
-        out: &mut $crate::brina::Out<'_>,
+        out: &mut $crate::sheer::Out<'_>,
       ) -> ::core::result::Result<(), $crate::error::EncodeError> {
-        $crate::brina::selector::write_message::<$bytes, Self>(self, out)
+        $crate::sheer::selector::write_message::<$bytes, Self>(self, out)
       }
 
       #[inline]
       fn says_nothing(&self) -> ::core::primitive::bool {
-        $crate::brina::selector::message_says_nothing::<$bytes, Self>(self)
+        $crate::sheer::selector::message_says_nothing::<$bytes, Self>(self)
       }
     }
 
-    impl<$($s: $crate::brina::selector::WireSelector),*> $crate::brina::selector::Fields<$bytes>
+    impl<$($s: $crate::sheer::selector::WireSelector),*> $crate::sheer::selector::Fields<$bytes>
       for $name<$($s),*>
     {
       #[inline]
@@ -226,7 +226,7 @@ macro_rules! message_selector {
         self.__places.iter()
       }
 
-      fn each<__BrinaV: $crate::brina::selector::Visit>(
+      fn each<__BrinaV: $crate::sheer::selector::Visit>(
         &self,
         visit: &mut __BrinaV,
       ) -> ::core::result::Result<(), __BrinaV::Stop> {
@@ -249,12 +249,12 @@ macro_rules! message_selector {
   ) => {
     #[allow(deprecated)]
     impl<__BrinaHeldAlloc: $crate::alloc::Allocator + ::core::clone::Clone>
-      $crate::brina::selector::ReadSelector<__BrinaHeldAlloc> for $name
+      $crate::sheer::selector::ReadSelector<__BrinaHeldAlloc> for $name
     where
       $(
         <$part as $crate::selector::Selector>::Held<$crate::alloc::Global>:
           $crate::selector::Hold<$part, __BrinaHeldAlloc>,
-        __BrinaHeldAlloc: $crate::brina::selector::SameAlloc<
+        __BrinaHeldAlloc: $crate::sheer::selector::SameAlloc<
           <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
             as $crate::selector::ReadAlloc>::Target<__BrinaHeldAlloc>,
         >,
@@ -263,11 +263,11 @@ macro_rules! message_selector {
       #[inline]
       fn read(
         &mut self,
-        __brina_r: &mut $crate::brina::Reader<'_>,
-        unknown: &mut $crate::brina::selector::UnknownPart<__BrinaHeldAlloc>,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, __BrinaHeldAlloc>,
+        __brina_r: &mut $crate::sheer::Reader<'_>,
+        unknown: &mut $crate::sheer::selector::UnknownPart<__BrinaHeldAlloc>,
+        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, __BrinaHeldAlloc>,
       ) -> ::core::result::Result<(), $crate::error::DecodeError> {
-        $crate::brina::selector::read_message::<$bytes, Self, __BrinaHeldAlloc>(
+        $crate::sheer::selector::read_message::<$bytes, Self, __BrinaHeldAlloc>(
           self, __brina_r, unknown, __brina_cx,
         )
       }
@@ -275,12 +275,12 @@ macro_rules! message_selector {
 
     #[allow(deprecated)]
     impl<__BrinaHeldAlloc: $crate::alloc::Allocator + ::core::clone::Clone>
-      $crate::brina::selector::ReadFields<$bytes, __BrinaHeldAlloc> for $name
+      $crate::sheer::selector::ReadFields<$bytes, __BrinaHeldAlloc> for $name
     where
       $(
         <$part as $crate::selector::Selector>::Held<$crate::alloc::Global>:
           $crate::selector::Hold<$part, __BrinaHeldAlloc>,
-        __BrinaHeldAlloc: $crate::brina::selector::SameAlloc<
+        __BrinaHeldAlloc: $crate::sheer::selector::SameAlloc<
           <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
             as $crate::selector::ReadAlloc>::Target<__BrinaHeldAlloc>,
         >,
@@ -312,12 +312,12 @@ macro_rules! message_selector {
       fn read_part(
         &mut self,
         place: ::core::primitive::u32,
-        __brina_r: &mut $crate::brina::Reader<'_>,
-        unknown: &mut $crate::brina::selector::UnknownPart<__BrinaHeldAlloc>,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, __BrinaHeldAlloc>,
+        __brina_r: &mut $crate::sheer::Reader<'_>,
+        unknown: &mut $crate::sheer::selector::UnknownPart<__BrinaHeldAlloc>,
+        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, __BrinaHeldAlloc>,
       ) -> ::core::result::Result<::core::primitive::bool, $crate::error::DecodeError> {
         $(if place == $place {
-          <__BrinaHeldAlloc as $crate::brina::selector::SameAlloc<
+          <__BrinaHeldAlloc as $crate::sheer::selector::SameAlloc<
             <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
               as $crate::selector::ReadAlloc>::Target<__BrinaHeldAlloc>,
           >>::read_held::<$part, _>(&mut self.$field, __brina_r, unknown, __brina_cx)?;
@@ -334,25 +334,25 @@ macro_rules! message_selector {
       $($field:ident $want:ident $set:ident: $part:ty = $variant:ident $place:literal),* $(,)?
     }
   ) => {
-    impl<$($s: $crate::brina::selector::ReadSelector<$crate::alloc::Global>),+>
-      $crate::brina::selector::ReadSelector<$crate::alloc::Global> for $name<$($s),+>
+    impl<$($s: $crate::sheer::selector::ReadSelector<$crate::alloc::Global>),+>
+      $crate::sheer::selector::ReadSelector<$crate::alloc::Global> for $name<$($s),+>
     {
       #[inline]
       fn read(
         &mut self,
-        __brina_r: &mut $crate::brina::Reader<'_>,
-        unknown: &mut $crate::brina::selector::UnknownPart<$crate::alloc::Global>,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $crate::alloc::Global>,
+        __brina_r: &mut $crate::sheer::Reader<'_>,
+        unknown: &mut $crate::sheer::selector::UnknownPart<$crate::alloc::Global>,
+        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $crate::alloc::Global>,
       ) -> ::core::result::Result<(), $crate::error::DecodeError> {
-        $crate::brina::selector::read_message::<$bytes, Self, $crate::alloc::Global>(
+        $crate::sheer::selector::read_message::<$bytes, Self, $crate::alloc::Global>(
           self, __brina_r, unknown, __brina_cx,
         )
       }
     }
 
     #[allow(deprecated)]
-    impl<$($s: $crate::brina::selector::ReadSelector<$crate::alloc::Global>),+>
-      $crate::brina::selector::ReadFields<$bytes, $crate::alloc::Global> for $name<$($s),+>
+    impl<$($s: $crate::sheer::selector::ReadSelector<$crate::alloc::Global>),+>
+      $crate::sheer::selector::ReadFields<$bytes, $crate::alloc::Global> for $name<$($s),+>
     {
       #[inline]
       fn knows(place: ::core::primitive::u32) -> ::core::primitive::bool {
@@ -380,12 +380,12 @@ macro_rules! message_selector {
       fn read_part(
         &mut self,
         place: ::core::primitive::u32,
-        __brina_r: &mut $crate::brina::Reader<'_>,
-        unknown: &mut $crate::brina::selector::UnknownPart<$crate::alloc::Global>,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $crate::alloc::Global>,
+        __brina_r: &mut $crate::sheer::Reader<'_>,
+        unknown: &mut $crate::sheer::selector::UnknownPart<$crate::alloc::Global>,
+        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $crate::alloc::Global>,
       ) -> ::core::result::Result<::core::primitive::bool, $crate::error::DecodeError> {
         $(if place == $place {
-          <$part as $crate::brina::selector::ReadSelector<$crate::alloc::Global>>::read_own(
+          <$part as $crate::sheer::selector::ReadSelector<$crate::alloc::Global>>::read_own(
             &mut self.$field,
             __brina_r,
             unknown,
@@ -405,38 +405,38 @@ macro_rules! message_selector {
     }
   ) => {
     impl<
-      $($s: $crate::brina::selector::WireSelector,)*
+      $($s: $crate::sheer::selector::WireSelector,)*
       $a: $crate::alloc::Allocator + ::core::clone::Clone,
-    > $crate::brina::selector::WireSelector for $name<$($s,)* $a> {
+    > $crate::sheer::selector::WireSelector for $name<$($s,)* $a> {
       #[inline]
       fn encoded_len(&self) -> ::core::primitive::usize {
-        $crate::brina::selector::message_len::<$bytes, Self>(self)
+        $crate::sheer::selector::message_len::<$bytes, Self>(self)
       }
 
       #[inline]
       fn write(
         &self,
-        out: &mut $crate::brina::Out<'_>,
+        out: &mut $crate::sheer::Out<'_>,
       ) -> ::core::result::Result<(), $crate::error::EncodeError> {
-        $crate::brina::selector::write_message::<$bytes, Self>(self, out)
+        $crate::sheer::selector::write_message::<$bytes, Self>(self, out)
       }
 
       #[inline]
       fn says_nothing(&self) -> ::core::primitive::bool {
-        $crate::brina::selector::message_says_nothing::<$bytes, Self>(self)
+        $crate::sheer::selector::message_says_nothing::<$bytes, Self>(self)
       }
     }
 
     impl<
-      $($s: $crate::brina::selector::WireSelector,)*
+      $($s: $crate::sheer::selector::WireSelector,)*
       $a: $crate::alloc::Allocator + ::core::clone::Clone,
-    > $crate::brina::selector::Fields<$bytes> for $name<$($s,)* $a> {
+    > $crate::sheer::selector::Fields<$bytes> for $name<$($s,)* $a> {
       #[inline]
       fn places(&self) -> impl ::core::iter::Iterator<Item = ::core::primitive::u32> {
         self.__places.iter()
       }
 
-      fn each<__BrinaV: $crate::brina::selector::Visit>(
+      fn each<__BrinaV: $crate::sheer::selector::Visit>(
         &self,
         visit: &mut __BrinaV,
       ) -> ::core::result::Result<(), __BrinaV::Stop> {
@@ -447,25 +447,25 @@ macro_rules! message_selector {
     }
 
     impl<
-      $($s: $crate::brina::selector::ReadSelector<$a>,)*
+      $($s: $crate::sheer::selector::ReadSelector<$a>,)*
       $a: $crate::alloc::Allocator + ::core::clone::Clone,
-    > $crate::brina::selector::ReadSelector<$a> for $name<$($s,)* $a> {
+    > $crate::sheer::selector::ReadSelector<$a> for $name<$($s,)* $a> {
       #[inline]
       fn read(
         &mut self,
-        __brina_r: &mut $crate::brina::Reader<'_>,
-        unknown: &mut $crate::brina::selector::UnknownPart<$a>,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $a>,
+        __brina_r: &mut $crate::sheer::Reader<'_>,
+        unknown: &mut $crate::sheer::selector::UnknownPart<$a>,
+        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $a>,
       ) -> ::core::result::Result<(), $crate::error::DecodeError> {
-        $crate::brina::selector::read_message::<$bytes, Self, $a>(self, __brina_r, unknown, __brina_cx)
+        $crate::sheer::selector::read_message::<$bytes, Self, $a>(self, __brina_r, unknown, __brina_cx)
       }
     }
 
     #[allow(deprecated)]
     impl<
-      $($s: $crate::brina::selector::ReadSelector<$a>,)*
+      $($s: $crate::sheer::selector::ReadSelector<$a>,)*
       $a: $crate::alloc::Allocator + ::core::clone::Clone,
-    > $crate::brina::selector::ReadFields<$bytes, $a> for $name<$($s,)* $a> {
+    > $crate::sheer::selector::ReadFields<$bytes, $a> for $name<$($s,)* $a> {
       #[inline]
       fn knows(place: ::core::primitive::u32) -> ::core::primitive::bool {
         let _ = place;
@@ -492,12 +492,12 @@ macro_rules! message_selector {
       fn read_part(
         &mut self,
         place: ::core::primitive::u32,
-        __brina_r: &mut $crate::brina::Reader<'_>,
-        unknown: &mut $crate::brina::selector::UnknownPart<$a>,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $a>,
+        __brina_r: &mut $crate::sheer::Reader<'_>,
+        unknown: &mut $crate::sheer::selector::UnknownPart<$a>,
+        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $a>,
       ) -> ::core::result::Result<::core::primitive::bool, $crate::error::DecodeError> {
         $(if place == $place {
-          <$part as $crate::brina::selector::ReadSelector<$a>>::read_own(
+          <$part as $crate::sheer::selector::ReadSelector<$a>>::read_own(
             &mut self.$field,
             __brina_r,
             unknown,
@@ -929,7 +929,7 @@ macro_rules! message_selector {
       $(
         <$part as $crate::selector::Selector>::Held<$crate::alloc::Global>:
           $crate::selector::Hold<$part, __BrinaBudget>,
-        __BrinaBudget: $crate::brina::selector::SameAlloc<
+        __BrinaBudget: $crate::sheer::selector::SameAlloc<
           <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
             as $crate::selector::ReadAlloc>::Target<__BrinaBudget>,
         >,
@@ -946,7 +946,7 @@ macro_rules! message_selector {
         }
         $(
           let wanted = other.__places.has($place);
-          let field_budget = <__BrinaBudget as $crate::brina::selector::SameAlloc<
+          let field_budget = <__BrinaBudget as $crate::sheer::selector::SameAlloc<
             <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
               as $crate::selector::ReadAlloc>::Target<__BrinaBudget>,
           >>::budget(budget);
@@ -969,7 +969,7 @@ macro_rules! message_selector {
       $(
         <$part as $crate::selector::Selector>::Held<$crate::alloc::Global>:
           $crate::selector::Hold<$part, __BrinaBudget>,
-        __BrinaBudget: $crate::brina::selector::SameAlloc<
+        __BrinaBudget: $crate::sheer::selector::SameAlloc<
           <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
             as $crate::selector::ReadAlloc>::Target<__BrinaBudget>,
         >,
@@ -985,7 +985,7 @@ macro_rules! message_selector {
         output.__places = $crate::selector::Places::NONE;
         $(
           if self.__places.has($place) {
-            let field_budget = <__BrinaBudget as $crate::brina::selector::SameAlloc<
+            let field_budget = <__BrinaBudget as $crate::sheer::selector::SameAlloc<
               <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
                 as $crate::selector::ReadAlloc>::Target<__BrinaBudget>,
             >>::budget(budget);
@@ -1007,7 +1007,7 @@ macro_rules! message_selector {
       $(
         <$part as $crate::selector::Selector>::Held<$crate::alloc::Global>:
           $crate::selector::Hold<$part, __BrinaBudget>,
-        __BrinaBudget: $crate::brina::selector::SameAlloc<
+        __BrinaBudget: $crate::sheer::selector::SameAlloc<
           <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
             as $crate::selector::ReadAlloc>::Target<__BrinaBudget>,
         >,
@@ -1024,7 +1024,7 @@ macro_rules! message_selector {
         }
         $(
           let wanted = other.__places.has($place);
-          let field_budget = <__BrinaBudget as $crate::brina::selector::SameAlloc<
+          let field_budget = <__BrinaBudget as $crate::sheer::selector::SameAlloc<
             <<$part as $crate::selector::Selector>::Held<$crate::alloc::Global>
               as $crate::selector::ReadAlloc>::Target<__BrinaBudget>,
           >>::budget(budget);

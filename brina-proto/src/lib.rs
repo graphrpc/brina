@@ -48,7 +48,6 @@ pub mod __private {
 }
 
 pub mod alloc;
-pub mod brina;
 pub mod codec;
 pub mod context;
 pub mod enumeration;
@@ -61,6 +60,7 @@ pub mod numbers;
 pub mod proxy;
 pub mod selector;
 pub mod shape;
+pub mod sheer;
 pub mod source;
 pub mod window;
 

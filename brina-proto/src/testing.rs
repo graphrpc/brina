@@ -10,7 +10,6 @@ use std::{vec, vec::Vec};
 
 use crate::{
   alloc::{AllocError, Allocator, Global},
-  brina::{Brina, Context, Out, Reader},
   codec::{Decode, Encode, PartialDecode, PartialEncode},
   context::{Common, DecodeCx, SizeCx, WriteCx},
   error::{DecodeError, DecodeErrorKind, EncodeError},
@@ -18,16 +17,17 @@ use crate::{
   marker::{Marker, Wire},
   selector::Selector,
   shape::{Encodable, IntoOwnedShape, OwnedShape, Selectable, Shape},
+  sheer::{Context, Out, Reader, Sheer},
 };
 
 pub(crate) type Refusal = (DecodeErrorKind, usize);
 /// The marker of `T` behind an identifier.
-pub(crate) type Single<T> = <T as Encodable<Brina>>::Single;
+pub(crate) type Single<T> = <T as Encodable<Sheer>>::Single;
 
 /// Runs both passes, and then the second one alone. They have to write the same.
 pub(crate) fn both_ways(
-  size: impl Fn(&mut SizeCx<'_, Brina>) -> usize,
-  write: impl Fn(&mut Out<'_>, &mut WriteCx<'_, Brina>) -> Result<(), EncodeError>,
+  size: impl Fn(&mut SizeCx<'_, Sheer>) -> usize,
+  write: impl Fn(&mut Out<'_>, &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError>,
 ) -> Vec<u8> {
   let context = Context::default();
   let mut sizes = SizeCx::new(&context);
@@ -54,8 +54,8 @@ pub(crate) fn both_ways(
 /// The bytes of a whole value under `M`.
 pub(crate) fn written<M, T>(value: &T) -> Vec<u8>
 where
-  M: Wire<Brina>,
-  T: Encode<Brina, M> + ?Sized,
+  M: Wire<Sheer>,
+  T: Encode<Sheer, M> + ?Sized,
 {
   both_ways(|cx| value.encoded_len(cx), |out, cx| value.encode(out, cx))
 }
@@ -63,8 +63,8 @@ where
 /// The bytes of a value through the partial encoder, with everything selected.
 pub(crate) fn written_part<M, T>(value: &T) -> Vec<u8>
 where
-  M: Wire<Brina>,
-  T: PartialEncode<Brina, M> + ?Sized,
+  M: Wire<Sheer>,
+  T: PartialEncode<Sheer, M> + ?Sized,
 {
   let all = <M as Marker>::Selector::ALL;
   both_ways(
@@ -76,7 +76,7 @@ where
 fn read_with<'de, T>(
   bytes: &'de [u8],
   memory: usize,
-  f: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Brina>) -> Result<T, DecodeError>,
+  f: impl FnOnce(&mut Reader<'de>, &mut DecodeCx<'_, Sheer>) -> Result<T, DecodeError>,
 ) -> Result<T, Refusal> {
   let limits = Limits::DEFAULT.with_element_memory(memory);
   let context = Context::default().with_common(Common::default().with_limits(limits));
@@ -90,8 +90,8 @@ fn read_with<'de, T>(
 /// Reads all of `bytes` as `M`, with so much memory for the elements.
 pub(crate) fn read_within<'de, M, T>(bytes: &'de [u8], memory: usize) -> Result<T, Refusal>
 where
-  M: Wire<Brina>,
-  T: Decode<'de, Brina, M>,
+  M: Wire<Sheer>,
+  T: Decode<'de, Sheer, M>,
 {
   read_with(bytes, memory, T::decode)
 }
@@ -99,23 +99,23 @@ where
 /// Reads all of `bytes` as `M`.
 pub(crate) fn read<'de, M, T>(bytes: &'de [u8]) -> Result<T, Refusal>
 where
-  M: Wire<Brina>,
-  T: Decode<'de, Brina, M>,
+  M: Wire<Sheer>,
+  T: Decode<'de, Sheer, M>,
 {
   read_within::<M, T>(bytes, 1 << 20)
 }
 
 fn read_part<'de, M, T>(bytes: &'de [u8], memory: usize) -> Result<T, Refusal>
 where
-  M: Wire<Brina>,
-  T: PartialDecode<'de, Brina, M>,
+  M: Wire<Sheer>,
+  T: PartialDecode<'de, Sheer, M>,
 {
   let all = <M as Marker>::Selector::ALL;
   read_with(bytes, memory, |r, cx| T::partial_decode(r, &all, cx))
 }
 
 /// Reads all of `bytes` as a borrowed `T`.
-pub(crate) fn borrow<'a, T: Shape<Brina> + 'a>(
+pub(crate) fn borrow<'a, T: Shape<Sheer> + 'a>(
   bytes: &'a [u8],
   memory: usize,
 ) -> Result<T::Ref<'a>, Refusal> {
@@ -123,7 +123,7 @@ pub(crate) fn borrow<'a, T: Shape<Brina> + 'a>(
 }
 
 /// The same through the partial decoder, with everything selected.
-fn borrow_part<'a, T: Shape<Brina> + 'a>(
+fn borrow_part<'a, T: Shape<Sheer> + 'a>(
   bytes: &'a [u8],
   memory: usize,
 ) -> Result<T::PartialRef<'a>, Refusal> {
@@ -133,7 +133,7 @@ fn borrow_part<'a, T: Shape<Brina> + 'a>(
   })
 }
 
-fn owned<R: IntoOwnedShape<Brina, T>, T>(borrowed: &R) -> T {
+fn owned<R: IntoOwnedShape<Sheer, T>, T>(borrowed: &R) -> T {
   let context = Context::default();
   borrowed
     .to_owned_shape(&mut DecodeCx::new(&context))
@@ -149,7 +149,7 @@ fn nothing() -> Budget {
 #[track_caller]
 pub(crate) fn same<T>(value: T, bytes: &[u8])
 where
-  T: Shape<Brina> + PartialEq + Debug + 'static,
+  T: Shape<Sheer> + PartialEq + Debug + 'static,
 {
   assert_eq!(written::<Single<T>, T>(&value), bytes);
   assert_eq!(read::<Single<T>, T>(bytes).as_ref(), Ok(&value));
@@ -172,7 +172,7 @@ where
 /// part, owned, and then the same two borrowed.
 pub(crate) fn refusals<T>(bytes: &[u8], memory: usize) -> [Option<Refusal>; 4]
 where
-  T: Shape<Brina> + 'static,
+  T: Shape<Sheer> + 'static,
 {
   [
     read_within::<Single<T>, T>(bytes, memory).err(),
@@ -186,7 +186,7 @@ where
 #[track_caller]
 pub(crate) fn refused<T>(bytes: &[u8]) -> Refusal
 where
-  T: Shape<Brina> + 'static,
+  T: Shape<Sheer> + 'static,
 {
   let all = refusals::<T>(bytes, 1 << 20);
   assert_eq!(all, [all[0]; 4]);

@@ -373,11 +373,11 @@ mod owned {
 #[cfg(test)]
 mod tests {
   use crate::{
-    brina::{Brina, Context, Out, Reader, encoding::Fixed32},
     codec::{Decode, Encode},
     context::{DecodeCx, SizeCx, WriteCx},
     error::{DecodeErrorKind, Rejected},
     marker::{BytesMarker, ListMarker, ScalarMarker},
+    sheer::{Context, Out, Reader, Sheer, encoding::Fixed32},
   };
 
   #[test]
@@ -387,14 +387,14 @@ mod tests {
     let mut buf = [0_u8; 16];
     type M = ListMarker<ScalarMarker<u32, Fixed32>>;
     let mut sizes = SizeCx::new(&context);
-    let len = <[u32; 2] as Encode<Brina, M>>::encoded_len(&value, &mut sizes);
+    let len = <[u32; 2] as Encode<Sheer, M>>::encoded_len(&value, &mut sizes);
     assert_eq!(len, 10);
     let mut wcx = WriteCx::after(sizes).unwrap();
     let mut out = Out::new(&mut buf[..len]);
-    <[u32; 2] as Encode<Brina, M>>::encode(&value, &mut out, &mut wcx).unwrap();
+    <[u32; 2] as Encode<Sheer, M>>::encode(&value, &mut out, &mut wcx).unwrap();
     wcx.finish().unwrap();
     assert_eq!(&buf[..len], &[0x09, 0x02, 1, 0, 0, 0, 2, 0, 0, 0]);
-    let back = <[u32; 2] as Decode<'_, Brina, M>>::decode(
+    let back = <[u32; 2] as Decode<'_, Sheer, M>>::decode(
       &mut Reader::new(&buf[..len]),
       &mut DecodeCx::new(&context),
     )
@@ -404,7 +404,7 @@ mod tests {
     // Too many elements -> CapacityExceeded; too few -> Rejected.
     let too_many = [0x0d, 0x03, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0];
     assert_eq!(
-      <[u32; 2] as Decode<'_, Brina, M>>::decode(
+      <[u32; 2] as Decode<'_, Sheer, M>>::decode(
         &mut Reader::new(&too_many),
         &mut DecodeCx::new(&context),
       )
@@ -413,7 +413,7 @@ mod tests {
     );
     let too_few = [0x05, 0x01, 1, 0, 0, 0];
     assert_eq!(
-      <[u32; 2] as Decode<'_, Brina, M>>::decode(
+      <[u32; 2] as Decode<'_, Sheer, M>>::decode(
         &mut Reader::new(&too_few),
         &mut DecodeCx::new(&context),
       )
@@ -426,14 +426,14 @@ mod tests {
 
     // BytesMarker core-only.
     let octets = [0x03, 0xde, 0xad, 0xbe];
-    let back = <[u8; 3] as Decode<'_, Brina, BytesMarker>>::decode(
+    let back = <[u8; 3] as Decode<'_, Sheer, BytesMarker>>::decode(
       &mut Reader::new(&octets),
       &mut DecodeCx::new(&context),
     )
     .unwrap();
     assert_eq!(back, [0xde, 0xad, 0xbe]);
     assert_eq!(
-      <[u8; 2] as Decode<'_, Brina, BytesMarker>>::decode(
+      <[u8; 2] as Decode<'_, Sheer, BytesMarker>>::decode(
         &mut Reader::new(&octets),
         &mut DecodeCx::new(&context),
       )
@@ -441,7 +441,7 @@ mod tests {
       Err((DecodeErrorKind::CapacityExceeded, 0))
     );
     assert_eq!(
-      <[u8; 4] as Decode<'_, Brina, BytesMarker>>::decode(
+      <[u8; 4] as Decode<'_, Sheer, BytesMarker>>::decode(
         &mut Reader::new(&octets),
         &mut DecodeCx::new(&context),
       )
