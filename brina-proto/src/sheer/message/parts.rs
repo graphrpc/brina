@@ -13,7 +13,12 @@ use std::{boxed::Box, collections::BTreeMap, string::String, vec, vec::Vec};
 
 use super::*;
 use crate::{
-  brina::{
+  codec::{Decode, PartialDecode},
+  context::{Common, DuplicateFieldPolicy},
+  limits::Limits,
+  marker::{ListMarker, MapMarker, NullMarker, ScalarMarker, StringMarker},
+  shape::{Never, Selectable, ascending},
+  sheer::{
     Key,
     encoding::Varint,
     field::{
@@ -23,11 +28,6 @@ use crate::{
     selector,
     stream::StreamIds,
   },
-  codec::{Decode, PartialDecode},
-  context::{Common, DuplicateFieldPolicy},
-  limits::Limits,
-  marker::{ListMarker, MapMarker, NullMarker, ScalarMarker, StringMarker},
-  shape::{Never, Selectable, ascending},
 };
 
 crate::message_selector! {
@@ -106,7 +106,7 @@ impl WriteFields<NodeSelector> for PartialNode {
   }
 }
 
-crate::brina_codec! {
+crate::sheer_codec! {
   write [] Node as Node;
   read ['de] 'de Node as Node;
   write [] PartialNode as Node;
@@ -132,7 +132,7 @@ impl Node {
   fn read(
     old: Option<Self>,
     r: &mut Reader<'_>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let (mut id, mut kids, mut named, mut next) = (None, Filling::Empty, Filling::Empty, None);
@@ -161,14 +161,14 @@ impl Node {
 }
 
 impl<'de> DecodeBody<'de> for Node {
-  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
     Self::read(None, r, cx)
   }
 
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     Self::read(Some(self), r, cx)
   }
@@ -178,7 +178,7 @@ impl<'de> PartialDecodeBody<'de, NodeSelector> for PartialNode {
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &NodeSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let nothing = Self {
       id: None,
@@ -193,12 +193,12 @@ impl<'de> PartialDecodeBody<'de, NodeSelector> for PartialNode {
     mut self,
     r: &mut Reader<'de>,
     sel: &NodeSelector,
-    cx: &mut DecodeCx<'_, Brina>,
+    cx: &mut DecodeCx<'_, Sheer>,
   ) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut kids = Filling::from_option(self.kids.take());
     let mut named = Filling::from_option(self.named.take());
-    crate::brina::field::read_selected_fields::<1, _, _>(
+    crate::sheer::field::read_selected_fields::<1, _, _>(
       r,
       cx,
       field_of,
@@ -398,7 +398,7 @@ fn a_shape_that_keeps_its_body() {
   struct Kept<'de>(&'de [u8]);
 
   impl<'de> DecodeBody<'de> for Kept<'de> {
-    fn decode_body(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+    fn decode_body(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
       let body = r.rest();
       r.take(body.len()).map(Self)
     }
@@ -408,13 +408,13 @@ fn a_shape_that_keeps_its_body() {
     fn partial_decode_body(
       r: &mut Reader<'de>,
       _: &NodeSelector,
-      cx: &mut DecodeCx<'_, Brina>,
+      cx: &mut DecodeCx<'_, Sheer>,
     ) -> Result<Self, DecodeError> {
       Self::decode_body(r, cx)
     }
   }
 
-  crate::brina_codec! {
+  crate::sheer_codec! {
     read ['de] 'de Kept<'de> as Node;
     read_part ['de] 'de Kept<'de> as Node;
   }
@@ -422,15 +422,15 @@ fn a_shape_that_keeps_its_body() {
   let context = Context::default();
   let cx = &mut DecodeCx::new(&context);
   let r = &mut Reader::new(&[1, 0x08, 1, 0x08]);
-  let kept = <Kept<'_> as Decode<'_, Brina, Object>>::decode(r, cx).unwrap();
+  let kept = <Kept<'_> as Decode<'_, Sheer, Object>>::decode(r, cx).unwrap();
   assert_eq!(kept, Kept(&[0x08]));
   let refused = Err(DecodeError::new(DecodeErrorKind::DuplicateField, 3));
   let all = &NodeSelector::ALL;
   let part = Kept(kept.0);
   let again =
-    <Kept<'_> as PartialDecode<'_, Brina, Object>>::partial_merge(part, &mut r.clone(), all, cx);
+    <Kept<'_> as PartialDecode<'_, Sheer, Object>>::partial_merge(part, &mut r.clone(), all, cx);
   assert_eq!(again, refused);
-  let again = <Kept<'_> as Decode<'_, Brina, Object>>::merge(kept, r, cx);
+  let again = <Kept<'_> as Decode<'_, Sheer, Object>>::merge(kept, r, cx);
   assert_eq!(again, refused);
 }
 

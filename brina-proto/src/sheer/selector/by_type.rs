@@ -3,11 +3,11 @@
 use super::{Head, ReadSelector, UnknownPart, count_types, head, invalid, pass_over};
 use crate::{
   alloc::Allocator,
-  brina::{Brina, Reader},
   context::DecodeCx,
   error::{DecodeError, DecodeErrorKind, MergeError},
   limits::Budget,
   selector::{Merge, Selector},
+  sheer::{Reader, Sheer},
 };
 
 /// Merges the rows of an unknown type. An absent row inherits common fields.
@@ -79,7 +79,7 @@ pub trait ReadInterface<A: Allocator + Clone> {
     id: u32,
     r: &mut Reader<'_>,
     unknown: &mut UnknownPart<A>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError>;
   /// Records an unknown named type as everything or nothing.
   fn exclude_unknown(
@@ -87,7 +87,7 @@ pub trait ReadInterface<A: Allocator + Clone> {
     id: u32,
     all: bool,
     at: usize,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError>;
   /// Restores the type entries to increasing id order after reading.
   fn finish_read(&mut self);
@@ -105,7 +105,7 @@ pub fn read_interface<S: ReadInterface<A>, A: Allocator + Clone>(
   selector: &mut S,
   r: &mut Reader<'_>,
   unknown: &mut UnknownPart<A>,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<(), DecodeError> {
   #[cfg(not(any(feature = "std", feature = "alloc")))]
   let result = {
@@ -130,7 +130,7 @@ fn read_into<S: ReadInterface<A>, A: Allocator + Clone>(
   selector: &mut S,
   r: &mut Reader<'_>,
   unknown: &mut UnknownPart<A>,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<(), DecodeError> {
   let first = r.clone();
   let at = r.offset();
@@ -220,7 +220,7 @@ fn put_header<S: ReadInterface<A>, A: Allocator + Clone>(
   start: usize,
   others: bool,
   at: usize,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<(), DecodeError> {
   let (mut count, mut previous, mut ids_len) = (0_u64, 0_u32, 0_usize);
   for id in selector.reported_ids() {
