@@ -105,6 +105,9 @@ pub enum DecodeErrorKind {
   /// A closed enum does not list this number.
   #[error("a number that the enum does not list")]
   UnknownEnumValue,
+  /// A closed union does not list this member number.
+  #[error("a member that the closed union does not list")]
+  UnknownMember,
   /// The Rust type of a field takes no such value, though the schema allows it.
   #[error("the type of the field refuses the value: {}", .0.reason())]
   Rejected(Rejected),

@@ -17,6 +17,9 @@ pub enum EncodeError {
   /// A codec did not write what it had said: another number of bytes, or of elements.
   #[error("a codec wrote another number of bytes or of elements than it had said")]
   SizeMismatch,
+  /// A choice has a zero discriminator or an unknown variant uses a known discriminator.
+  #[error("an invalid member number")]
+  InvalidMember,
 }
 
 /// What was asked for, and what was left.

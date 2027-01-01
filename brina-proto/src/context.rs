@@ -146,6 +146,7 @@ impl AsRef<Common> for Common {
 pub struct SizeCx<'c, F: Flavor> {
   context: &'c F::Context,
   lengths: Lengths<'c>,
+  projects: bool,
 }
 
 impl<'c, F: Flavor> SizeCx<'c, F> {
@@ -155,6 +156,7 @@ impl<'c, F: Flavor> SizeCx<'c, F> {
     Self {
       context,
       lengths: Lengths::new(),
+      projects: false,
     }
   }
 
@@ -168,6 +170,7 @@ impl<'c, F: Flavor> SizeCx<'c, F> {
     Self {
       context,
       lengths: Lengths::new_in(alloc),
+      projects: false,
     }
   }
 
@@ -177,6 +180,7 @@ impl<'c, F: Flavor> SizeCx<'c, F> {
     Self {
       context,
       lengths: Lengths::counting(),
+      projects: false,
     }
   }
 
@@ -184,6 +188,29 @@ impl<'c, F: Flavor> SizeCx<'c, F> {
   #[inline]
   pub const fn context(&self) -> &'c F::Context {
     self.context
+  }
+
+  /// Whether a selector stands above what is written now, so that no unknown body goes out.
+  #[inline]
+  pub const fn projects(&self) -> bool {
+    self.projects
+  }
+
+  #[inline]
+  pub(crate) fn project<R>(&mut self, write: impl FnOnce(&mut Self) -> R) -> R {
+    struct Guard<'a, 'c, F: Flavor> {
+      cx: &'a mut SizeCx<'c, F>,
+      before: bool,
+    }
+    impl<F: Flavor> Drop for Guard<'_, '_, F> {
+      #[inline]
+      fn drop(&mut self) {
+        self.cx.projects = self.before;
+      }
+    }
+    let before = core::mem::replace(&mut self.projects, true);
+    let guard = Guard { cx: self, before };
+    write(guard.cx)
   }
 
   /// What `content` adds up. The second pass gets it back before it writes anything of that content.
@@ -204,6 +231,7 @@ impl<'c, F: Flavor> SizeCx<'c, F> {
 pub struct WriteCx<'c, F: Flavor> {
   context: &'c F::Context,
   lengths: Option<Lengths<'c>>,
+  projects: bool,
 }
 
 impl<'c, F: Flavor> WriteCx<'c, F> {
@@ -214,6 +242,7 @@ impl<'c, F: Flavor> WriteCx<'c, F> {
     Self {
       context,
       lengths: None,
+      projects: false,
     }
   }
 
@@ -226,13 +255,18 @@ impl<'c, F: Flavor> WriteCx<'c, F> {
   /// `u32::MAX`).
   #[inline]
   pub fn after(sizes: SizeCx<'c, F>) -> Result<Self, EncodeError> {
-    let SizeCx { context, lengths } = sizes;
+    let SizeCx {
+      context,
+      lengths,
+      projects,
+    } = sizes;
     if lengths.is_too_long() {
       return Err(EncodeError::TooLong);
     }
     Ok(Self {
       context,
       lengths: Some(lengths),
+      projects,
     })
   }
 
@@ -240,6 +274,29 @@ impl<'c, F: Flavor> WriteCx<'c, F> {
   #[inline]
   pub const fn context(&self) -> &'c F::Context {
     self.context
+  }
+
+  /// Whether a selector stands above what is written now, so that no unknown body goes out.
+  #[inline]
+  pub const fn projects(&self) -> bool {
+    self.projects
+  }
+
+  #[inline]
+  pub(crate) fn project<R>(&mut self, write: impl FnOnce(&mut Self) -> R) -> R {
+    struct Guard<'a, 'c, F: Flavor> {
+      cx: &'a mut WriteCx<'c, F>,
+      before: bool,
+    }
+    impl<F: Flavor> Drop for Guard<'_, '_, F> {
+      #[inline]
+      fn drop(&mut self) {
+        self.cx.projects = self.before;
+      }
+    }
+    let before = core::mem::replace(&mut self.projects, true);
+    let guard = Guard { cx: self, before };
+    write(guard.cx)
   }
 
   /// The next length that the first pass measured. `None` without one, in a build without a heap,
