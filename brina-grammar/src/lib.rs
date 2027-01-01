@@ -39,7 +39,7 @@ pub use entry::{Entry, Spanned, Value};
 pub use field::{FieldCx, FieldModel, Flavors, KeptField, SkippedField, field, inline_capacity};
 pub use item::{
   AllocatorWord, EnumModel, EnumValue, Field, InterfaceModel, ItemKind, ItemModel, MessageModel,
-  Repr, TypeCx, TypeOptions, UnionMember, UnionModel, type_words,
+  Repr, ShapeWord, TypeCx, TypeOptions, UnionMember, UnionModel, type_words,
 };
 pub use layer::{Inside, KeyValue, Layer, LeafWord, Options, TypeShape, WireWord};
 pub use names::{Clash, Named, generated_names, name_clash};
