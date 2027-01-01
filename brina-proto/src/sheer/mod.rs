@@ -1,4 +1,4 @@
-//! brina, the binary format.
+//! sheer, the binary format.
 
 pub mod encoding;
 mod entry;
@@ -27,7 +27,7 @@ use core::{fmt, marker::PhantomData};
 use crate::{alloc::Global, shape::Encodable};
 
 pub use entry::read_entry;
-pub use flavor::{Brina, Context, Flags, Record};
+pub use flavor::{Context, Flags, Record, Sheer};
 pub use key::{Key, MAX_TAG, NULL, NULL_ELEMENT, WireType, identifier};
 #[cfg(any(feature = "std", feature = "alloc"))]
 pub use message::to_vec;
@@ -41,10 +41,10 @@ pub use reader::Reader;
 
 /// How a type is written behind an identifier of its own.
 #[doc(hidden)]
-pub type SingleOf<T> = <T as Encodable<Brina>>::Single;
+pub type SingleOf<T> = <T as Encodable<Sheer>>::Single;
 /// How it is written at a field, without its null.
 #[doc(hidden)]
-pub type ValueOf<T> = <T as Encodable<Brina>>::Value;
+pub type ValueOf<T> = <T as Encodable<Sheer>>::Value;
 
 type MetaPhantom<'a, A> = (&'a [u8], fn() -> A);
 

@@ -13,7 +13,7 @@ use crate::{
 /// The writer of the binary format: a [`Window`] that also writes varints.
 ///
 /// ```
-/// use brina_proto::{error::EncodeError, brina::Out};
+/// use brina_proto::{error::EncodeError, sheer::Out};
 ///
 /// let mut memory = [0_u8; 8];
 /// let written = Out::fill(&mut memory[..], |out| {

@@ -22,7 +22,7 @@ use core::{convert::Infallible, fmt, mem::MaybeUninit};
 #[cfg(any(feature = "std", feature = "alloc"))]
 use std::vec::Vec;
 
-use super::{Brina, Context, Out, Reader, message::exactly};
+use super::{Context, Out, Reader, Sheer, message::exactly};
 use crate::{
   alloc::{Allocator, Global},
   context::DecodeCx,
@@ -88,7 +88,7 @@ pub trait ReadSelector<A: Allocator + Clone = Global>: WireSelector {
     &mut self,
     r: &mut Reader<'_>,
     unknown: &mut UnknownPart<A>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError>;
 
   /// Reads the own selector of a field into `held`, which stands beside the field's bit. It is neither
@@ -106,7 +106,7 @@ pub trait ReadSelector<A: Allocator + Clone = Global>: WireSelector {
     held: &mut H,
     r: &mut Reader<'_>,
     unknown: &mut UnknownPart<A>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     let at = begin_own(r)?;
     let read = cx.deeper::<(), _>(at, |cx| {
@@ -144,7 +144,7 @@ pub trait SameAlloc<T: Allocator + Clone>: sealed::Sealed<T> + Allocator + Clone
     held: &mut H,
     r: &mut Reader<'_>,
     unknown: &mut UnknownPart<Self>,
-    cx: &mut DecodeCx<'_, Brina, Self>,
+    cx: &mut DecodeCx<'_, Sheer, Self>,
   ) -> Result<(), DecodeError>
   where
     S: ReadSelector<T>,
@@ -162,7 +162,7 @@ impl<A: Allocator + Clone> SameAlloc<A> for A {
     held: &mut H,
     r: &mut Reader<'_>,
     unknown: &mut UnknownPart<Self>,
-    cx: &mut DecodeCx<'_, Brina, Self>,
+    cx: &mut DecodeCx<'_, Sheer, Self>,
   ) -> Result<(), DecodeError>
   where
     S: ReadSelector<Self>,
@@ -196,7 +196,7 @@ impl<A: Allocator + Clone> ReadSelector<A> for () {
     &mut self,
     r: &mut Reader<'_>,
     _: &mut UnknownPart<A>,
-    _: &mut DecodeCx<'_, Brina, A>,
+    _: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     let at = r.offset();
     match Bits::read(r)?.0 {
@@ -210,7 +210,7 @@ impl<A: Allocator + Clone> ReadSelector<A> for () {
     _: &mut H,
     r: &mut Reader<'_>,
     _: &mut UnknownPart<A>,
-    _: &mut DecodeCx<'_, Brina, A>,
+    _: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     Err(invalid(r.offset()))
   }
@@ -319,7 +319,7 @@ impl<A: Allocator> UnknownPart<A> {
     &mut self,
     selector: &[u8],
     at: usize,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     cx.budget().make_room(&mut self.bytes, selector.len(), at)?;
     self.bytes.extend_from_slice(selector);
@@ -334,7 +334,7 @@ impl<A: Allocator> UnknownPart<A> {
     last: LastBits,
     named: impl Iterator<Item = (u64, bool)>,
     at: usize,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     let (first, second) = last.lens();
     let len = first + second;
@@ -392,7 +392,7 @@ impl<A: Allocator> UnknownPart<A> {
     &mut self,
     _: &[u8],
     _: usize,
-    _: &mut DecodeCx<'_, Brina, A>,
+    _: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     self.any = true;
     Ok(())
@@ -405,7 +405,7 @@ impl<A: Allocator> UnknownPart<A> {
     _: LastBits,
     _: impl Iterator<Item = (u64, bool)>,
     _: usize,
-    _: &mut DecodeCx<'_, Brina, A>,
+    _: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError> {
     self.any = true;
     Ok(())
@@ -584,7 +584,7 @@ pub trait ReadFields<const BYTES: usize, A: Allocator + Clone = Global>: ReadSel
     place: u32,
     r: &mut Reader<'_>,
     unknown: &mut UnknownPart<A>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<bool, DecodeError>;
 }
 
@@ -829,7 +829,7 @@ pub fn read_message<const BYTES: usize, S: ReadFields<BYTES, A>, A: Allocator + 
   sel: &mut S,
   r: &mut Reader<'_>,
   unknown: &mut UnknownPart<A>,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<(), DecodeError> {
   sel.clear();
   let at = r.offset();
@@ -1034,7 +1034,7 @@ fn begin_own(r: &Reader<'_>) -> Result<usize, DecodeError> {
 /// so that every reader refuses the same bytes.
 fn pass_over_own<A>(
   r: &mut Reader<'_>,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<(), DecodeError> {
   let at = begin_own(r)?;
   cx.deeper::<(), _>(at, |cx| pass_over(r, false, cx))
@@ -1044,7 +1044,7 @@ fn pass_over_own<A>(
 fn pass_over<A>(
   r: &mut Reader<'_>,
   typed: bool,
-  cx: &mut DecodeCx<'_, Brina, A>,
+  cx: &mut DecodeCx<'_, Sheer, A>,
 ) -> Result<(), DecodeError> {
   let at = r.offset();
   let x = match head(r)? {

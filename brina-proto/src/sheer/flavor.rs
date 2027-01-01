@@ -13,10 +13,10 @@ use crate::{
 
 /// The binary flavor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub struct Brina;
+pub struct Sheer;
 
 bitflags::bitflags! {
-  /// Brina-specific policies.
+  /// Sheer-specific policies.
   #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
   pub struct Flags: u8 {
     /// Refuse a record that the message's classifier does not know.
@@ -26,7 +26,7 @@ bitflags::bitflags! {
   }
 }
 
-/// The settings of brina.
+/// The settings of sheer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Context {
   common: Common,
@@ -34,7 +34,7 @@ pub struct Context {
 }
 
 impl Context {
-  /// The brina-specific policies. Unknown fields are accepted by default.
+  /// The sheer-specific policies. Unknown fields are accepted by default.
   #[inline]
   pub const fn flags(&self) -> Flags {
     self.flags
@@ -157,7 +157,7 @@ pub(super) fn delimited_len(length: usize) -> usize {
   varint_len(length as u64).saturating_add(length)
 }
 
-impl SizeCx<'_, Brina> {
+impl SizeCx<'_, Sheer> {
   /// What `content` adds up, and the length in front of it.
   ///
   /// [`WriteCx::delimited`] is its other half: a container calls each of them once for itself.
@@ -166,7 +166,7 @@ impl SizeCx<'_, Brina> {
   }
 }
 
-impl WriteCx<'_, Brina> {
+impl WriteCx<'_, Sheer> {
   /// Writes a length, a varint of 32 bits, and then `content`.
   ///
   /// # Errors
@@ -196,7 +196,7 @@ impl WriteCx<'_, Brina> {
   }
 }
 
-impl Flavor for Brina {
+impl Flavor for Sheer {
   type WireType = WireType;
   type Context = Context;
   type Reader<'de> = Reader<'de>;
@@ -204,7 +204,7 @@ impl Flavor for Brina {
   type NumberList<'a, E: NumberItem + 'a, A: Allocator> = Numbers<'a, E, A>;
   type Record<'de> = Record<'de>;
 
-  const NAME: &'static str = "brina";
+  const NAME: &'static str = "sheer";
   const LIST: WireType = WireType::Packed;
   const MAP: WireType = WireType::Packed;
 
@@ -337,11 +337,11 @@ pub(super) fn saturating_usize(len: u64) -> usize {
 }
 
 /// How many bytes a packed list takes. The items are elements, or references to them.
-pub(super) fn size_items<M, E, W, I>(items: I, how: &W, cx: &mut SizeCx<'_, Brina>) -> usize
+pub(super) fn size_items<M, E, W, I>(items: I, how: &W, cx: &mut SizeCx<'_, Sheer>) -> usize
 where
-  M: Wire<Brina>,
+  M: Wire<Sheer>,
   E: ?Sized,
-  W: ItemWriter<Brina, M, E>,
+  W: ItemWriter<Sheer, M, E>,
   I: Iterator<Item: Borrow<E>>,
 {
   cx.delimited(|cx| {
@@ -378,12 +378,12 @@ pub(super) fn write_items<M, E, W, I>(
   items: I,
   how: &W,
   out: &mut Out<'_>,
-  cx: &mut WriteCx<'_, Brina>,
+  cx: &mut WriteCx<'_, Sheer>,
 ) -> Result<(), EncodeError>
 where
-  M: Wire<Brina>,
+  M: Wire<Sheer>,
   E: ?Sized,
-  W: ItemWriter<Brina, M, E>,
+  W: ItemWriter<Sheer, M, E>,
   I: Iterator<Item: Borrow<E>> + Clone,
 {
   cx.delimited(out, |out, cx| {
@@ -441,7 +441,7 @@ pub(super) struct Header {
 
 impl Header {
   /// `M` is the marker of what can be null: of an element, or of a map's value.
-  pub(super) fn read<M: Wire<Brina>>(r: &mut Reader<'_>) -> Result<Self, DecodeError> {
+  pub(super) fn read<M: Wire<Sheer>>(r: &mut Reader<'_>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let refused = |kind| DecodeError::new(kind, at);
     let (count, nulls) = if M::NULLABLE {
@@ -486,7 +486,7 @@ pub(super) struct Packed<'de> {
 
 impl<'de> Packed<'de> {
   /// Reads everything in front of the elements, and passes over the whole list.
-  pub(super) fn open<M: Wire<Brina>>(r: &mut Reader<'de>) -> Result<Self, DecodeError> {
+  pub(super) fn open<M: Wire<Sheer>>(r: &mut Reader<'de>) -> Result<Self, DecodeError> {
     let mut values = r.delimited()?;
     let header = Header::read::<M>(&mut values)?;
     let validity = header.bitmap(&mut values)?;
@@ -513,11 +513,11 @@ impl<'de> Packed<'de> {
   pub(super) fn read<M, S, A>(
     self,
     sink: &mut S,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<(), DecodeError>
   where
-    M: Wire<Brina>,
-    S: Elements<'de, Brina, A>,
+    M: Wire<Sheer>,
+    S: Elements<'de, Sheer, A>,
   {
     let Self {
       count,
@@ -538,11 +538,11 @@ impl<'de> Packed<'de> {
 
   /// Checks the slot of each null, and tells `f` where it begins. It passes over the other elements,
   /// and so `M` has a fixed width.
-  pub(super) fn each_null<M: Wire<Brina>>(
+  pub(super) fn each_null<M: Wire<Sheer>>(
     &self,
     mut f: impl FnMut(usize) -> Result<(), DecodeError>,
   ) -> Result<(), DecodeError> {
-    let width = Brina::null_len::<M>();
+    let width = Sheer::null_len::<M>();
     for (byte, bits) in self.validity.unwrap_or(&[]).iter().enumerate() {
       let mut nulls = !bits;
       while nulls != 0 {
@@ -575,9 +575,9 @@ pub(super) fn nothing_left(r: &Reader<'_>) -> Result<(), DecodeError> {
 
 /// Passes over the slot of a null, and says where it begins.
 #[inline]
-pub(super) fn null_slot<M: Wire<Brina>>(values: &mut Reader<'_>) -> Result<usize, DecodeError> {
+pub(super) fn null_slot<M: Wire<Sheer>>(values: &mut Reader<'_>) -> Result<usize, DecodeError> {
   let at = values.offset();
-  let zeros = values.take(Brina::null_len::<M>())?;
+  let zeros = values.take(Sheer::null_len::<M>())?;
   if zeros.iter().any(|byte| *byte != 0) {
     return Err(DecodeError::new(DecodeErrorKind::NonZeroNullSlot, at));
   }

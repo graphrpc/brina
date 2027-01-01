@@ -10,7 +10,7 @@ use buffo::ChunkMut;
 use vitrina::Presence;
 
 use super::{
-  Brina, Context, Out, Reader, WireType,
+  Context, Out, Reader, Sheer, WireType,
   field::{self, Head},
   stream::{self, StreamIds},
 };
@@ -26,21 +26,21 @@ use crate::{
 };
 
 /// A message inside another one is its length, and then its records.
-impl<T: Message> Wire<Brina> for ObjectMarker<T> {
+impl<T: Message> Wire<Sheer> for ObjectMarker<T> {
   const WIRE_TYPE: Option<WireType> = Some(WireType::LengthDelimited);
 }
 
 /// A message in one of its shapes, as an entry point writes it: its records, with no length in front.
 pub trait Body {
   /// How many bytes [`encode_body`](Self::encode_body) writes.
-  fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize;
+  fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize;
 
   /// Writes the records.
   ///
   /// # Errors
   ///
   /// Those of the writer and of the codecs.
-  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError>;
+  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError>;
 }
 
 /// A message that an entry point can read.
@@ -54,7 +54,7 @@ pub trait DecodeBody<'de, A = Global>: Sized {
   /// # Errors
   ///
   /// One for each rule of the format that the input breaks, and one for each limit that it exceeds.
-  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>)
+  fn decode_body(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>)
   -> Result<Self, DecodeError>;
 
   /// Reads the records of one more body of the same message into this one, which is complete by
@@ -77,7 +77,7 @@ pub trait DecodeBody<'de, A = Global>: Sized {
   fn merge_body(
     self,
     r: &mut Reader<'de>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let _ = cx;
     Err(two_bodies(r))
@@ -87,7 +87,7 @@ pub trait DecodeBody<'de, A = Global>: Sized {
 /// A part of a message, as an entry point writes it. `S` is the message's selector.
 pub trait PartialBody<S>: Body {
   /// How many bytes [`partial_encode_body`](Self::partial_encode_body) writes.
-  fn partial_body_len(&self, sel: &S, cx: &mut SizeCx<'_, Brina>) -> usize;
+  fn partial_body_len(&self, sel: &S, cx: &mut SizeCx<'_, Sheer>) -> usize;
 
   /// Writes the records of what `sel` wants. It can be everything, and it can be nothing.
   ///
@@ -98,7 +98,7 @@ pub trait PartialBody<S>: Body {
     &self,
     sel: &S,
     out: &mut Out<'_>,
-    cx: &mut WriteCx<'_, Brina>,
+    cx: &mut WriteCx<'_, Sheer>,
   ) -> Result<(), EncodeError>;
 }
 
@@ -128,12 +128,12 @@ impl<'m, T: ?Sized, S> Projection<'m, T, S> {
 
 impl<T: PartialBody<S> + ?Sized, S> Body for Projection<'_, T, S> {
   #[inline]
-  fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+  fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
     cx.project(|cx| self.message.partial_body_len(self.selector, cx))
   }
 
   #[inline]
-  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     cx.project(|cx| self.message.partial_encode_body(self.selector, out, cx))
   }
 }
@@ -186,8 +186,8 @@ pub trait Pass: sealed::Sealed {
     want: Want<'_, M::Selector>,
   ) -> Result<(), Self::Stop>
   where
-    M: Wire<Brina>,
-    T: PartialEncode<Brina, M> + ?Sized;
+    M: Wire<Sheer>,
+    T: PartialEncode<Sheer, M> + ?Sized;
 
   /// A list or a set that is written as a stream: a record for each element, as `M`.
   ///
@@ -201,8 +201,8 @@ pub trait Pass: sealed::Sealed {
     want: Want<'_, M::Selector>,
   ) -> Result<(), Self::Stop>
   where
-    M: Wire<Brina>,
-    E: PartialEncode<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    E: PartialEncode<Sheer, M> + ?Sized,
     L: EachRef<E> + ?Sized;
 
   /// A map that is written as a stream: a record for each entry, with its key as `KM` and its value as
@@ -218,10 +218,10 @@ pub trait Pass: sealed::Sealed {
     want: Want<'_, VM::Selector>,
   ) -> Result<(), Self::Stop>
   where
-    KM: Wire<Brina>,
-    VM: Wire<Brina>,
-    K: Encode<Brina, KM>,
-    V: PartialEncode<Brina, VM>,
+    KM: Wire<Sheer>,
+    VM: Wire<Sheer>,
+    K: Encode<Sheer, KM>,
+    V: PartialEncode<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized;
 
   /// A three-state field with one value or a packed container, written as `M`, or cleared with
@@ -238,8 +238,8 @@ pub trait Pass: sealed::Sealed {
     want: Want<'_, M::Selector>,
   ) -> Result<(), Self::Stop>
   where
-    M: Wire<Brina>,
-    T: PartialEncode<Brina, M> + ?Sized;
+    M: Wire<Sheer>,
+    T: PartialEncode<Sheer, M> + ?Sized;
 
   /// A three-state list or set that is written as a stream, or cleared with `null`.
   ///
@@ -254,8 +254,8 @@ pub trait Pass: sealed::Sealed {
     want: Want<'_, M::Selector>,
   ) -> Result<(), Self::Stop>
   where
-    M: Wire<Brina>,
-    E: PartialEncode<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    E: PartialEncode<Sheer, M> + ?Sized,
     L: EachRef<E> + ?Sized;
 
   /// A three-state map that is written as a stream, or cleared with `null`.
@@ -271,27 +271,27 @@ pub trait Pass: sealed::Sealed {
     want: Want<'_, VM::Selector>,
   ) -> Result<(), Self::Stop>
   where
-    KM: Wire<Brina>,
-    VM: Wire<Brina>,
-    K: Encode<Brina, KM>,
-    V: PartialEncode<Brina, VM>,
+    KM: Wire<Sheer>,
+    VM: Wire<Sheer>,
+    K: Encode<Sheer, KM>,
+    V: PartialEncode<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized;
 }
 
 impl<T: Whole + WriteFields<<T as Whole>::Selector> + ?Sized> Body for T {
-  fn body_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
+  fn body_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
     let mut pass = Measure { len: 0, cx };
     let Ok(()) = self.write_fields(&<T as Whole>::Selector::ALL, &mut pass);
     pass.len
   }
 
-  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode_body(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     self.write_fields(&<T as Whole>::Selector::ALL, &mut Write { out, cx })
   }
 }
 
 impl<T: Body + WriteFields<S> + ?Sized, S: Selector> PartialBody<S> for T {
-  fn partial_body_len(&self, sel: &S, cx: &mut SizeCx<'_, Brina>) -> usize {
+  fn partial_body_len(&self, sel: &S, cx: &mut SizeCx<'_, Sheer>) -> usize {
     cx.project(|cx| {
       let mut pass = Measure { len: 0, cx };
       let Ok(()) = self.write_fields(sel, &mut pass);
@@ -303,7 +303,7 @@ impl<T: Body + WriteFields<S> + ?Sized, S: Selector> PartialBody<S> for T {
     &self,
     sel: &S,
     out: &mut Out<'_>,
-    cx: &mut WriteCx<'_, Brina>,
+    cx: &mut WriteCx<'_, Sheer>,
   ) -> Result<(), EncodeError> {
     cx.project(|cx| self.write_fields(sel, &mut Write { out, cx }))
   }
@@ -312,13 +312,13 @@ impl<T: Body + WriteFields<S> + ?Sized, S: Selector> PartialBody<S> for T {
 /// The first pass.
 struct Measure<'p, 'c> {
   len: usize,
-  cx: &'p mut SizeCx<'c, Brina>,
+  cx: &'p mut SizeCx<'c, Sheer>,
 }
 
 /// The second pass.
 struct Write<'p, 'b, 'c> {
   out: &'p mut Out<'b>,
-  cx: &'p mut WriteCx<'c, Brina>,
+  cx: &'p mut WriteCx<'c, Sheer>,
 }
 
 impl sealed::Sealed for Measure<'_, '_> {}
@@ -335,8 +335,8 @@ impl Pass for Measure<'_, '_> {
     want: Want<'_, M::Selector>,
   ) -> Result<(), Infallible>
   where
-    M: Wire<Brina>,
-    T: PartialEncode<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    T: PartialEncode<Sheer, M> + ?Sized,
   {
     let len = field::len_through::<M, T>(head, value, want, self.cx);
     self.len = self.len.saturating_add(len);
@@ -351,8 +351,8 @@ impl Pass for Measure<'_, '_> {
     want: Want<'_, M::Selector>,
   ) -> Result<(), Infallible>
   where
-    M: Wire<Brina>,
-    E: PartialEncode<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    E: PartialEncode<Sheer, M> + ?Sized,
     L: EachRef<E> + ?Sized,
   {
     let len = stream::list_len_through::<M, E, L>(ids, list, want, self.cx);
@@ -368,10 +368,10 @@ impl Pass for Measure<'_, '_> {
     want: Want<'_, VM::Selector>,
   ) -> Result<(), Infallible>
   where
-    KM: Wire<Brina>,
-    VM: Wire<Brina>,
-    K: Encode<Brina, KM>,
-    V: PartialEncode<Brina, VM>,
+    KM: Wire<Sheer>,
+    VM: Wire<Sheer>,
+    K: Encode<Sheer, KM>,
+    V: PartialEncode<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized,
   {
     let len = stream::map_len_through::<KM, VM, K, V, C>(ids, map, want, self.cx);
@@ -388,8 +388,8 @@ impl Pass for Measure<'_, '_> {
     want: Want<'_, M::Selector>,
   ) -> Result<(), Infallible>
   where
-    M: Wire<Brina>,
-    T: PartialEncode<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    T: PartialEncode<Sheer, M> + ?Sized,
   {
     let len = field::len_presence_through::<M, T>(head, null, value, want, self.cx);
     self.len = self.len.saturating_add(len);
@@ -405,8 +405,8 @@ impl Pass for Measure<'_, '_> {
     want: Want<'_, M::Selector>,
   ) -> Result<(), Infallible>
   where
-    M: Wire<Brina>,
-    E: PartialEncode<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    E: PartialEncode<Sheer, M> + ?Sized,
     L: EachRef<E> + ?Sized,
   {
     let len = stream::presence_list_len_through::<M, E, L>(ids, null, list, want, self.cx);
@@ -423,10 +423,10 @@ impl Pass for Measure<'_, '_> {
     want: Want<'_, VM::Selector>,
   ) -> Result<(), Infallible>
   where
-    KM: Wire<Brina>,
-    VM: Wire<Brina>,
-    K: Encode<Brina, KM>,
-    V: PartialEncode<Brina, VM>,
+    KM: Wire<Sheer>,
+    VM: Wire<Sheer>,
+    K: Encode<Sheer, KM>,
+    V: PartialEncode<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized,
   {
     let len = stream::presence_map_len_through::<KM, VM, K, V, C>(ids, null, map, want, self.cx);
@@ -446,8 +446,8 @@ impl Pass for Write<'_, '_, '_> {
     want: Want<'_, M::Selector>,
   ) -> Result<(), EncodeError>
   where
-    M: Wire<Brina>,
-    T: PartialEncode<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    T: PartialEncode<Sheer, M> + ?Sized,
   {
     field::put_through::<M, T>(head, value, want, self.out, self.cx)
   }
@@ -460,8 +460,8 @@ impl Pass for Write<'_, '_, '_> {
     want: Want<'_, M::Selector>,
   ) -> Result<(), EncodeError>
   where
-    M: Wire<Brina>,
-    E: PartialEncode<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    E: PartialEncode<Sheer, M> + ?Sized,
     L: EachRef<E> + ?Sized,
   {
     stream::write_list_through::<M, E, L>(ids, list, want, self.out, self.cx)
@@ -475,10 +475,10 @@ impl Pass for Write<'_, '_, '_> {
     want: Want<'_, VM::Selector>,
   ) -> Result<(), EncodeError>
   where
-    KM: Wire<Brina>,
-    VM: Wire<Brina>,
-    K: Encode<Brina, KM>,
-    V: PartialEncode<Brina, VM>,
+    KM: Wire<Sheer>,
+    VM: Wire<Sheer>,
+    K: Encode<Sheer, KM>,
+    V: PartialEncode<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized,
   {
     stream::write_map_through::<KM, VM, K, V, C>(ids, map, want, self.out, self.cx)
@@ -493,8 +493,8 @@ impl Pass for Write<'_, '_, '_> {
     want: Want<'_, M::Selector>,
   ) -> Result<(), EncodeError>
   where
-    M: Wire<Brina>,
-    T: PartialEncode<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    T: PartialEncode<Sheer, M> + ?Sized,
   {
     field::put_presence_through::<M, T>(head, null, value, want, self.out, self.cx)
   }
@@ -508,8 +508,8 @@ impl Pass for Write<'_, '_, '_> {
     want: Want<'_, M::Selector>,
   ) -> Result<(), EncodeError>
   where
-    M: Wire<Brina>,
-    E: PartialEncode<Brina, M> + ?Sized,
+    M: Wire<Sheer>,
+    E: PartialEncode<Sheer, M> + ?Sized,
     L: EachRef<E> + ?Sized,
   {
     stream::write_presence_list_through::<M, E, L>(ids, null, list, want, self.out, self.cx)
@@ -524,10 +524,10 @@ impl Pass for Write<'_, '_, '_> {
     want: Want<'_, VM::Selector>,
   ) -> Result<(), EncodeError>
   where
-    KM: Wire<Brina>,
-    VM: Wire<Brina>,
-    K: Encode<Brina, KM>,
-    V: PartialEncode<Brina, VM>,
+    KM: Wire<Sheer>,
+    VM: Wire<Sheer>,
+    K: Encode<Sheer, KM>,
+    V: PartialEncode<Sheer, VM>,
     C: EachEntry<K, V> + ?Sized,
   {
     stream::write_presence_map_through::<KM, VM, K, V, C>(ids, null, map, want, self.out, self.cx)
@@ -550,7 +550,7 @@ pub trait PartialDecodeBody<'de, S, A = Global>: Sized {
   fn partial_decode_body(
     r: &mut Reader<'de>,
     sel: &S,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError>;
 
   /// As [`DecodeBody::merge_body`], through the selector that this part was read through.
@@ -569,7 +569,7 @@ pub trait PartialDecodeBody<'de, S, A = Global>: Sized {
     self,
     r: &mut Reader<'de>,
     sel: &S,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     let _ = (sel, cx);
     Err(two_bodies(r))
@@ -585,23 +585,23 @@ fn two_bodies(r: &Reader<'_>) -> DecodeError {
 /// Writes what follows from the body codecs of a message under brina.
 ///
 /// ```ignore
-/// brina_proto::brina_codec! {
+/// brina_proto::sheer_codec! {
 ///   message [] User;
 ///   shapes [] 'a User = PartialUser, UserRef<'a>, PartialUserRef<'a>;
 /// }
-/// brina_proto::brina_codec! {
-///   message [T: EncodeParam<Scope, Brina>] Page<T>;
-///   shapes [T: Param<Scope, Brina>] 'a Page<T> = PartialPage<T>, PageRef<'a, T>, PartialPageRef<'a, T>;
+/// brina_proto::sheer_codec! {
+///   message [T: EncodeParam<Scope, Sheer>] Page<T>;
+///   shapes [T: Param<Scope, Sheer>] 'a Page<T> = PartialPage<T>, PageRef<'a, T>, PartialPageRef<'a, T>;
 /// }
-/// brina_proto::brina_codec! {
+/// brina_proto::sheer_codec! {
 ///   message ['a, 'b] Event<'a, 'b>;
 ///   read ['de: 'a + 'b, 'a, 'b] 'de Event<'a, 'b> as Event<'a, 'b>;
 /// }
-/// brina_proto::brina_codec! {
+/// brina_proto::sheer_codec! {
 ///   message [A: Allocator] Trade<A>;
 ///   shapes [A: Allocator + Clone] in A: 'a Trade<A> = PartialTrade<A>, TradeRef<'a, A>, PartialTradeRef<'a, A>;
 /// }
-/// brina_proto::brina_codec! {
+/// brina_proto::sheer_codec! {
 ///   message [] Price;
 ///   shapes [] for [A: Allocator + Clone] in A: 'a Price = PartialPrice, PriceRef<'a>, PartialPriceRef<'a>;
 /// }
@@ -635,40 +635,40 @@ fn two_bodies(r: &Reader<'_>) -> DecodeError {
 /// The derive calls it, and the two are released in one step. So it can change in any release.
 #[doc(hidden)]
 #[macro_export]
-macro_rules! brina_codec {
+macro_rules! sheer_codec {
   () => {};
   (numbered $($rest:tt)*) => { $crate::numbered_codec! { @line $($rest)* } };
   (message [$($generics:tt)*] $message:ty; $($rest:tt)*) => {
     // A struct that borrows names its lifetimes, and each stands here once.
     #[allow(single_use_lifetimes)]
-    impl<$($generics)*> $crate::shape::Encodable<$crate::brina::Brina> for $message {
+    impl<$($generics)*> $crate::shape::Encodable<$crate::sheer::Sheer> for $message {
       type Value = $crate::marker::ObjectMarker<Self>;
       type Single = $crate::marker::ObjectMarker<Self>;
       type Element = $crate::marker::ObjectMarker<Self>;
-      const STREAM_ELEMENT: ::core::option::Option<$crate::brina::WireType> =
+      const STREAM_ELEMENT: ::core::option::Option<$crate::sheer::WireType> =
         ::core::option::Option::None;
     }
 
-    $crate::brina_codec! { write [$($generics)*] $message as $message; $($rest)* }
+    $crate::sheer_codec! { write [$($generics)*] $message as $message; $($rest)* }
   };
   (message [$($generics:tt)*] $message:ty as [$($sel:tt)*] $marker:ty; $($rest:tt)*) => {
     #[allow(single_use_lifetimes)]
-    impl<$($generics)*> $crate::shape::Encodable<$crate::brina::Brina> for $message {
+    impl<$($generics)*> $crate::shape::Encodable<$crate::sheer::Sheer> for $message {
       type Value = $crate::marker::ObjectMarker<Self>;
       type Single = $crate::marker::ObjectMarker<Self>;
       type Element = $crate::marker::ObjectMarker<Self>;
-      const STREAM_ELEMENT: ::core::option::Option<$crate::brina::WireType> =
+      const STREAM_ELEMENT: ::core::option::Option<$crate::sheer::WireType> =
         ::core::option::Option::None;
     }
 
-    $crate::brina_codec! { write [$($generics)* $($sel)*] $message as $marker; $($rest)* }
+    $crate::sheer_codec! { write [$($generics)* $($sel)*] $message as $marker; $($rest)* }
   };
   (
     shapes [$($generics:tt)*] $a:lifetime
       $message:ty = $part:ty, $lent:ty, $lent_part:ty $(where [$($where:tt)*])?;
     $($rest:tt)*
   ) => {
-    $crate::brina_codec! {
+    $crate::sheer_codec! {
       shapes [$($generics)*] in $crate::alloc::Global: $a $message = $part, $lent, $lent_part $(where [$($where)*])?;
       $($rest)*
     }
@@ -679,7 +679,7 @@ macro_rules! brina_codec {
       as [$($sel:tt)*] $marker:ty $(where [$($where:tt)*])?;
     $($rest:tt)*
   ) => {
-    $crate::brina_codec! {
+    $crate::sheer_codec! {
       shapes [$($generics)*] in $crate::alloc::Global: $a $message = $part, $lent, $lent_part
         as [$($sel)*] $marker $(where [$($where)*])?;
       $($rest)*
@@ -690,7 +690,7 @@ macro_rules! brina_codec {
       $message:ty = $part:ty, $lent:ty, $lent_part:ty $(where [$($where:tt)*])?;
     $($rest:tt)*
   ) => {
-    $crate::brina_codec! {
+    $crate::sheer_codec! {
       @join_where [] [$($($where)*)?] [$($($($reader_where)*)?)?] => {
         @shapes_expanded [$($generics)*] [$($($reader)*)?] in $alloc: $a
           $message = $part, $lent, $lent_part
@@ -706,7 +706,7 @@ macro_rules! brina_codec {
       as [$($sel:tt)*] $marker:ty $(where [$($where:tt)*])?;
     $($rest:tt)*
   ) => {
-    $crate::brina_codec! {
+    $crate::sheer_codec! {
       @join_where [] [$($($where)*)?] [$($($($reader_where)*)?)?] => {
         @shapes_expanded [$($generics)*] [$($($reader)*)?] in $alloc: $a
           $message = $part, $lent, $lent_part
@@ -720,31 +720,31 @@ macro_rules! brina_codec {
     @join_where [] [$($a:tt)*] [] => { $($head:tt)* };
     $($rest:tt)*
   ) => {
-    $crate::brina_codec! { $($head)* where [$($a)*]; $($rest)* }
+    $crate::sheer_codec! { $($head)* where [$($a)*]; $($rest)* }
   };
   (
     @join_where [] [] [$($b:tt)+] => { $($head:tt)* };
     $($rest:tt)*
   ) => {
-    $crate::brina_codec! { $($head)* where [$($b)+]; $($rest)* }
+    $crate::sheer_codec! { $($head)* where [$($b)+]; $($rest)* }
   };
   (
     @join_where [$($acc:tt)*] [,] [$($b:tt)+] => { $($head:tt)* };
     $($rest:tt)*
   ) => {
-    $crate::brina_codec! { $($head)* where [$($acc)*, $($b)+]; $($rest)* }
+    $crate::sheer_codec! { $($head)* where [$($acc)*, $($b)+]; $($rest)* }
   };
   (
     @join_where [$($acc:tt)*] [$last:tt] [$($b:tt)+] => { $($head:tt)* };
     $($rest:tt)*
   ) => {
-    $crate::brina_codec! { $($head)* where [$($acc)* $last, $($b)+]; $($rest)* }
+    $crate::sheer_codec! { $($head)* where [$($acc)* $last, $($b)+]; $($rest)* }
   };
   (
     @join_where [$($acc:tt)*] [$t0:tt $t1:tt $t2:tt $t3:tt $t4:tt $t5:tt $t6:tt $t7:tt $($more:tt)+] [$($b:tt)+] => { $($head:tt)* };
     $($rest:tt)*
   ) => {
-    $crate::brina_codec! {
+    $crate::sheer_codec! {
       @join_where [$($acc)* $t0 $t1 $t2 $t3 $t4 $t5 $t6 $t7] [$($more)+] [$($b)+] => { $($head)* };
       $($rest)*
     }
@@ -753,7 +753,7 @@ macro_rules! brina_codec {
     @join_where [$($acc:tt)*] [$first:tt $($more:tt)+] [$($b:tt)+] => { $($head:tt)* };
     $($rest:tt)*
   ) => {
-    $crate::brina_codec! {
+    $crate::sheer_codec! {
       @join_where [$($acc)* $first] [$($more)+] [$($b)+] => { $($head)* };
       $($rest)*
     }
@@ -766,7 +766,7 @@ macro_rules! brina_codec {
       where [$($read_where:tt)*];
     $($rest:tt)*
   ) => {
-    $crate::brina_codec! {
+    $crate::sheer_codec! {
       @shape_impl [$($generics)*] [$($reader)*] in $alloc: $a $message = $part, $lent, $lent_part where [$($read_where)*];
       @read_impl [$a, $($generics)*] [$($reader)*] in $alloc: $a $message as $message where [$($read_where)*];
       write [$($generics)* $($sel)*] $part as $marker where [$($shared)*];
@@ -782,7 +782,7 @@ macro_rules! brina_codec {
       $message:ty = $part:ty, $lent:ty, $lent_part:ty $(where [$($where:tt)*])?;
     $($rest:tt)*
   ) => {
-    $crate::brina_codec! {
+    $crate::sheer_codec! {
       shape [$($generics)*] in $crate::alloc::Global: $a $message = $part, $lent, $lent_part $(where [$($where)*])?;
       $($rest)*
     }
@@ -792,7 +792,7 @@ macro_rules! brina_codec {
       $message:ty = $part:ty, $lent:ty, $lent_part:ty $(where [$($where:tt)*])?;
     $($rest:tt)*
   ) => {
-    $crate::brina_codec! {
+    $crate::sheer_codec! {
       @join_where [] [$($($where)*)?] [$($($($reader_where)*)?)?] => {
         @shape_impl [$($generics)*] [$($($reader)*)?] in $alloc: $a $message = $part, $lent, $lent_part
       };
@@ -809,7 +809,7 @@ macro_rules! brina_codec {
         $message = $part, $lent, $lent_part where [$($where)*];
     }
 
-    $crate::brina_codec! { $($rest)* }
+    $crate::sheer_codec! { $($rest)* }
   };
   // A loan of the whole message can stand where the message does. A part of it, owned or borrowed, has
   // no `Selectable`, and so it cannot.
@@ -823,65 +823,65 @@ macro_rules! brina_codec {
       type Null = $crate::shape::Never;
     }
 
-    $crate::brina_codec! { $($rest)* }
+    $crate::sheer_codec! { $($rest)* }
   };
   (write [$($generics:tt)*] $shape:ty as $message:ty $(where [$($where:tt)*])?; $($rest:tt)*) => {
     // `shapes` gives the lifetime of the input to each of these, and an impl can name it once alone.
     #[allow(single_use_lifetimes)]
     impl<$($generics)*>
-      $crate::codec::Encode<$crate::brina::Brina, $crate::marker::ObjectMarker<$message>> for $shape
+      $crate::codec::Encode<$crate::sheer::Sheer, $crate::marker::ObjectMarker<$message>> for $shape
     $(where $($where)*)?
     {
       fn encoded_len(
         &self,
-        __brina_cx: &mut $crate::context::SizeCx<'_, $crate::brina::Brina>,
+        __brina_cx: &mut $crate::context::SizeCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::primitive::usize {
-        __brina_cx.delimited(|__brina_cx| $crate::brina::Body::body_len(self, __brina_cx))
+        __brina_cx.delimited(|__brina_cx| $crate::sheer::Body::body_len(self, __brina_cx))
       }
 
       fn encode(
         &self,
-        out: &mut $crate::brina::Out<'_>,
-        __brina_cx: &mut $crate::context::WriteCx<'_, $crate::brina::Brina>,
+        out: &mut $crate::sheer::Out<'_>,
+        __brina_cx: &mut $crate::context::WriteCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::result::Result<(), $crate::error::EncodeError> {
         __brina_cx.delimited(out, |out, __brina_cx| {
-          $crate::brina::Body::encode_body(self, out, __brina_cx)
+          $crate::sheer::Body::encode_body(self, out, __brina_cx)
         })
       }
     }
 
     #[allow(single_use_lifetimes)]
     impl<$($generics)*>
-      $crate::codec::PartialEncode<$crate::brina::Brina, $crate::marker::ObjectMarker<$message>>
+      $crate::codec::PartialEncode<$crate::sheer::Sheer, $crate::marker::ObjectMarker<$message>>
       for $shape
     $(where $($where)*)?
     {
       fn partial_encoded_len(
         &self,
         __brina_sel: &<$message as $crate::shape::Selectable>::Selector,
-        __brina_cx: &mut $crate::context::SizeCx<'_, $crate::brina::Brina>,
+        __brina_cx: &mut $crate::context::SizeCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::primitive::usize {
         __brina_cx.delimited(|__brina_cx| {
-          $crate::brina::PartialBody::partial_body_len(self, __brina_sel, __brina_cx)
+          $crate::sheer::PartialBody::partial_body_len(self, __brina_sel, __brina_cx)
         })
       }
 
       fn partial_encode(
         &self,
         __brina_sel: &<$message as $crate::shape::Selectable>::Selector,
-        out: &mut $crate::brina::Out<'_>,
-        __brina_cx: &mut $crate::context::WriteCx<'_, $crate::brina::Brina>,
+        out: &mut $crate::sheer::Out<'_>,
+        __brina_cx: &mut $crate::context::WriteCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::result::Result<(), $crate::error::EncodeError> {
         __brina_cx.delimited(out, |out, __brina_cx| {
-          $crate::brina::PartialBody::partial_encode_body(self, __brina_sel, out, __brina_cx)
+          $crate::sheer::PartialBody::partial_encode_body(self, __brina_sel, out, __brina_cx)
         })
       }
     }
 
-    $crate::brina_codec! { $($rest)* }
+    $crate::sheer_codec! { $($rest)* }
   };
   (read [$($generics:tt)*] $de:lifetime $shape:ty as $message:ty $(where [$($where:tt)*])?; $($rest:tt)*) => {
-    $crate::brina_codec! {
+    $crate::sheer_codec! {
       read [$($generics)*] in $crate::alloc::Global: $de $shape as $message $(where [$($where)*])?;
       $($rest)*
     }
@@ -891,7 +891,7 @@ macro_rules! brina_codec {
       $shape:ty as $message:ty $(where [$($where:tt)*])?;
     $($rest:tt)*
   ) => {
-    $crate::brina_codec! {
+    $crate::sheer_codec! {
       @join_where [] [$($($where)*)?] [$($($($reader_where)*)?)?] => {
         @read_impl [$($generics)*] [$($($reader)*)?] in $alloc: $de $shape as $message
       };
@@ -907,7 +907,7 @@ macro_rules! brina_codec {
     impl<$($generics)* $($reader)*>
       $crate::codec::Decode<
         $de,
-        $crate::brina::Brina,
+        $crate::sheer::Sheer,
         $crate::marker::ObjectMarker<$message>,
         $alloc,
       > for $shape
@@ -915,32 +915,32 @@ macro_rules! brina_codec {
       $($where)*
     {
       const SINGLE_BODY: ::core::primitive::bool =
-        <Self as $crate::brina::DecodeBody<$de, $alloc>>::SINGLE_BODY;
+        <Self as $crate::sheer::DecodeBody<$de, $alloc>>::SINGLE_BODY;
 
       fn decode(
-        __brina_r: &mut $crate::brina::Reader<$de>,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
+        __brina_r: &mut $crate::sheer::Reader<$de>,
+        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
         __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| {
-          <Self as $crate::brina::DecodeBody<$de, $alloc>>::decode_body(__brina_r, __brina_cx)
+          <Self as $crate::sheer::DecodeBody<$de, $alloc>>::decode_body(__brina_r, __brina_cx)
         })
       }
 
       fn merge(
         self,
-        __brina_r: &mut $crate::brina::Reader<$de>,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
+        __brina_r: &mut $crate::sheer::Reader<$de>,
+        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
         __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| {
-          <Self as $crate::brina::DecodeBody<$de, $alloc>>::merge_body(self, __brina_r, __brina_cx)
+          <Self as $crate::sheer::DecodeBody<$de, $alloc>>::merge_body(self, __brina_r, __brina_cx)
         })
       }
     }
 
-    $crate::brina_codec! { $($rest)* }
+    $crate::sheer_codec! { $($rest)* }
   };
   (read_part [$($generics:tt)*] $de:lifetime $shape:ty as $message:ty $(where [$($where:tt)*])?; $($rest:tt)*) => {
-    $crate::brina_codec! {
+    $crate::sheer_codec! {
       read_part [$($generics)*] in $crate::alloc::Global: $de $shape as $message $(where [$($where)*])?;
       $($rest)*
     }
@@ -950,7 +950,7 @@ macro_rules! brina_codec {
       $shape:ty as $message:ty $(where [$($where:tt)*])?;
     $($rest:tt)*
   ) => {
-    $crate::brina_codec! {
+    $crate::sheer_codec! {
       @join_where [] [$($($where)*)?] [$($($($reader_where)*)?)?] => {
         @read_part_impl [$($generics)*] [$($($reader)*)?] in $alloc: $de $shape as $message
       };
@@ -966,44 +966,44 @@ macro_rules! brina_codec {
     impl<$($generics)* $($reader)*>
       $crate::codec::PartialDecode<
         $de,
-        $crate::brina::Brina,
+        $crate::sheer::Sheer,
         $crate::marker::ObjectMarker<$message>,
         $alloc,
       > for $shape
     where
       $($where)*
     {
-      const SINGLE_BODY: ::core::primitive::bool = <Self as $crate::brina::PartialDecodeBody<
+      const SINGLE_BODY: ::core::primitive::bool = <Self as $crate::sheer::PartialDecodeBody<
         $de,
         <$message as $crate::shape::Selectable>::Selector,
         $alloc,
       >>::SINGLE_BODY;
 
       fn partial_decode(
-        __brina_r: &mut $crate::brina::Reader<$de>,
+        __brina_r: &mut $crate::sheer::Reader<$de>,
         __brina_sel: &<$message as $crate::shape::Selectable>::Selector,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
+        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
         __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| {
-          $crate::brina::PartialDecodeBody::partial_decode_body(__brina_r, __brina_sel, __brina_cx)
+          $crate::sheer::PartialDecodeBody::partial_decode_body(__brina_r, __brina_sel, __brina_cx)
         })
       }
 
       fn partial_merge(
         self,
-        __brina_r: &mut $crate::brina::Reader<$de>,
+        __brina_r: &mut $crate::sheer::Reader<$de>,
         __brina_sel: &<$message as $crate::shape::Selectable>::Selector,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
+        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
         __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| {
-          $crate::brina::PartialDecodeBody::partial_merge_body(
+          $crate::sheer::PartialDecodeBody::partial_merge_body(
             self, __brina_r, __brina_sel, __brina_cx,
           )
         })
       }
     }
 
-    $crate::brina_codec! { $($rest)* }
+    $crate::sheer_codec! { $($rest)* }
   };
 }
 
@@ -1014,19 +1014,19 @@ macro_rules! brina_codec {
 macro_rules! __brina_shape_lists {
   ($alloc:ty, $a:lifetime, $lent:ty, $lent_part:ty) => {
     type ListRef<$a>
-      = $crate::brina::__private::Vec<$lent, $alloc>
+      = $crate::sheer::__private::Vec<$lent, $alloc>
     where
       Self: $a;
     type NullListRef<$a>
-      = $crate::brina::__private::Vec<::core::option::Option<$lent>, $alloc>
+      = $crate::sheer::__private::Vec<::core::option::Option<$lent>, $alloc>
     where
       Self: $a;
     type PartialListRef<$a>
-      = $crate::brina::__private::Vec<$lent_part, $alloc>
+      = $crate::sheer::__private::Vec<$lent_part, $alloc>
     where
       Self: $a;
     type NullPartialListRef<$a>
-      = $crate::brina::__private::Vec<::core::option::Option<$lent_part>, $alloc>
+      = $crate::sheer::__private::Vec<::core::option::Option<$lent_part>, $alloc>
     where
       Self: $a;
   };
@@ -1038,22 +1038,22 @@ macro_rules! __brina_shape_lists {
 macro_rules! __brina_shape_lists {
   ($alloc:ty, $a:lifetime, $lent:ty, $lent_part:ty) => {
     type ListRef<$a>
-      = <Self as $crate::shape::NonNullLists<$a, $crate::brina::Brina, $alloc>>::ListRef
+      = <Self as $crate::shape::NonNullLists<$a, $crate::sheer::Sheer, $alloc>>::ListRef
     where
-      Self: $a + $crate::shape::NonNullLists<$a, $crate::brina::Brina, $alloc>;
+      Self: $a + $crate::shape::NonNullLists<$a, $crate::sheer::Sheer, $alloc>;
     type NullListRef<$a>
-      = <Self as $crate::shape::NullableLists<$a, $crate::brina::Brina, $alloc>>::NullListRef
+      = <Self as $crate::shape::NullableLists<$a, $crate::sheer::Sheer, $alloc>>::NullListRef
     where
-      Self: $a + $crate::shape::NullableLists<$a, $crate::brina::Brina, $alloc>,
+      Self: $a + $crate::shape::NullableLists<$a, $crate::sheer::Sheer, $alloc>,
       Self::Element: $crate::marker::NonNullMarker;
     type PartialListRef<$a>
-      = <Self as $crate::shape::NonNullLists<$a, $crate::brina::Brina, $alloc>>::PartialListRef
+      = <Self as $crate::shape::NonNullLists<$a, $crate::sheer::Sheer, $alloc>>::PartialListRef
     where
-      Self: $a + $crate::shape::NonNullLists<$a, $crate::brina::Brina, $alloc>;
+      Self: $a + $crate::shape::NonNullLists<$a, $crate::sheer::Sheer, $alloc>;
     type NullPartialListRef<$a>
-      = <Self as $crate::shape::NullableLists<$a, $crate::brina::Brina, $alloc>>::NullPartialListRef
+      = <Self as $crate::shape::NullableLists<$a, $crate::sheer::Sheer, $alloc>>::NullPartialListRef
     where
-      Self: $a + $crate::shape::NullableLists<$a, $crate::brina::Brina, $alloc>,
+      Self: $a + $crate::shape::NullableLists<$a, $crate::sheer::Sheer, $alloc>,
       Self::Element: $crate::marker::NonNullMarker;
   };
 }
@@ -1067,7 +1067,7 @@ macro_rules! __brina_shape_impl {
     [$($generics:tt)*] [$($reader:tt)*] in $alloc:ty: $a:lifetime
       $message:ty = $part:ty, $lent:ty, $lent_part:ty where [$($where:tt)*];
   ) => {
-    impl<$($generics)* $($reader)*> $crate::shape::Shape<$crate::brina::Brina, $alloc>
+    impl<$($generics)* $($reader)*> $crate::shape::Shape<$crate::sheer::Sheer, $alloc>
       for $message
     where
       $($where)*
@@ -1088,37 +1088,37 @@ macro_rules! __brina_shape_impl {
 
       #[inline]
       fn decode_ref<$a>(
-        __brina_r: &mut $crate::brina::Reader<$a>,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
+        __brina_r: &mut $crate::sheer::Reader<$a>,
+        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<$lent, $crate::error::DecodeError>
       where
         Self: $a,
       {
-        __brina_cx.nested(__brina_r, <$lent as $crate::brina::DecodeBody<$a, $alloc>>::decode_body)
+        __brina_cx.nested(__brina_r, <$lent as $crate::sheer::DecodeBody<$a, $alloc>>::decode_body)
       }
 
       #[inline]
       fn decode_ref_element<$a>(
-        __brina_r: &mut $crate::brina::Reader<$a>,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
+        __brina_r: &mut $crate::sheer::Reader<$a>,
+        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<$lent, $crate::error::DecodeError>
       where
         Self: $a,
       {
-        __brina_cx.nested(__brina_r, <$lent as $crate::brina::DecodeBody<$a, $alloc>>::decode_body)
+        __brina_cx.nested(__brina_r, <$lent as $crate::sheer::DecodeBody<$a, $alloc>>::decode_body)
       }
 
       #[inline]
       fn decode_partial_ref<$a>(
-        __brina_r: &mut $crate::brina::Reader<$a>,
+        __brina_r: &mut $crate::sheer::Reader<$a>,
         __brina_sel: &<Self as $crate::shape::Selectable>::Selector,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
+        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<$lent_part, $crate::error::DecodeError>
       where
         Self: $a,
       {
         __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| {
-          <$lent_part as $crate::brina::PartialDecodeBody<$a, _, $alloc>>::partial_decode_body(
+          <$lent_part as $crate::sheer::PartialDecodeBody<$a, _, $alloc>>::partial_decode_body(
             __brina_r, __brina_sel, __brina_cx,
           )
         })
@@ -1126,15 +1126,15 @@ macro_rules! __brina_shape_impl {
 
       #[inline]
       fn decode_partial_ref_single<$a>(
-        __brina_r: &mut $crate::brina::Reader<$a>,
+        __brina_r: &mut $crate::sheer::Reader<$a>,
         __brina_sel: &<Self as $crate::shape::Selectable>::Selector,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
+        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<$lent_part, $crate::error::DecodeError>
       where
         Self: $a,
       {
         __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| {
-          <$lent_part as $crate::brina::PartialDecodeBody<$a, _, $alloc>>::partial_decode_body(
+          <$lent_part as $crate::sheer::PartialDecodeBody<$a, _, $alloc>>::partial_decode_body(
             __brina_r, __brina_sel, __brina_cx,
           )
         })
@@ -1142,15 +1142,15 @@ macro_rules! __brina_shape_impl {
 
       #[inline]
       fn decode_partial_ref_element<$a>(
-        __brina_r: &mut $crate::brina::Reader<$a>,
+        __brina_r: &mut $crate::sheer::Reader<$a>,
         __brina_sel: &<Self as $crate::shape::Selectable>::Selector,
-        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, $alloc>,
+        __brina_cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, $alloc>,
       ) -> ::core::result::Result<$lent_part, $crate::error::DecodeError>
       where
         Self: $a,
       {
         __brina_cx.nested(__brina_r, |__brina_r, __brina_cx| {
-          <$lent_part as $crate::brina::PartialDecodeBody<$a, _, $alloc>>::partial_decode_body(
+          <$lent_part as $crate::sheer::PartialDecodeBody<$a, _, $alloc>>::partial_decode_body(
             __brina_r, __brina_sel, __brina_cx,
           )
         })
@@ -1159,7 +1159,7 @@ macro_rules! __brina_shape_impl {
   };
 }
 
-impl<A> DecodeCx<'_, Brina, A> {
+impl<A> DecodeCx<'_, Sheer, A> {
   /// Reads a message that stands inside another one: its length, and then `body` over as many bytes,
   /// deeper by the levels that a `T` [counts](crate::limits::Limits::with_depth). They are given back
   /// when `body` returns.
@@ -1185,8 +1185,8 @@ impl<A> DecodeCx<'_, Brina, A> {
 #[inline]
 fn measure<'c, T: Body + ?Sized>(
   message: &T,
-  mut sizes: SizeCx<'c, Brina>,
-) -> (usize, SizeCx<'c, Brina>) {
+  mut sizes: SizeCx<'c, Sheer>,
+) -> (usize, SizeCx<'c, Sheer>) {
   let len = message.body_len(&mut sizes);
   (len, sizes)
 }
@@ -1219,7 +1219,7 @@ pub(super) fn exactly(
 fn second_pass<T: Body + ?Sized>(
   message: &T,
   len: usize,
-  sizes: SizeCx<'_, Brina>,
+  sizes: SizeCx<'_, Sheer>,
   out: &mut Out<'_>,
 ) -> Result<(), EncodeError> {
   let mut cx = WriteCx::after(sizes)?;
@@ -1237,7 +1237,7 @@ pub fn encoded_len<T: Body + ?Sized>(message: &T, context: &Context) -> usize {
 fn encode_with<'b, T: Body + ?Sized>(
   message: &T,
   out: &'b mut [MaybeUninit<u8>],
-  sizes: SizeCx<'_, Brina>,
+  sizes: SizeCx<'_, Sheer>,
 ) -> Result<&'b mut [u8], EncodeError> {
   let (len, sizes) = measure(message, sizes);
   let room = out.len();
@@ -1279,7 +1279,7 @@ pub fn encode_in<'b, T: Body + ?Sized>(
 fn encode_to_with<T: Body + ?Sized, B: ChunkMut + ?Sized>(
   message: &T,
   out: &mut B,
-  sizes: SizeCx<'_, Brina>,
+  sizes: SizeCx<'_, Sheer>,
 ) -> Result<usize, EncodeError> {
   let (len, sizes) = measure(message, sizes);
   let buffer = out.buffer_mut();
@@ -1323,7 +1323,7 @@ pub fn encode_to_in<T: Body + ?Sized, B: ChunkMut + ?Sized>(
 fn append_with<T: Body + ?Sized, B: Tail + ?Sized>(
   message: &T,
   buf: &mut B,
-  sizes: SizeCx<'_, Brina>,
+  sizes: SizeCx<'_, Sheer>,
 ) -> Result<(), EncodeError> {
   let (len, sizes) = measure(message, sizes);
   Out::append(buf, len, |out| second_pass(message, len, sizes, out))
