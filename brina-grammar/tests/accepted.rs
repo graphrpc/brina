@@ -3,11 +3,93 @@
 mod common;
 
 use brina_grammar::{
-  AllocatorWord, FieldModel, ItemKind, ItemModel, Named, Places, Repr, Value, generated_names,
-  inline_capacity, name_clash,
+  AllocatorWord, FieldModel, ItemKind, ItemModel, Named, Places, Repr, ShapeWord, Value,
+  generated_names, inline_capacity, name_clash,
 };
 use common::{field, first_field, kept, model};
 use quote::ToTokens;
+
+#[test]
+fn field_codecs_and_equivalent_type_words() {
+  let src = "#[brina(field_codecs, equivalent = api::User)] struct S { #[brina(tag = 1)] id: u32 }";
+  let ItemModel::Message(message) = model(src) else {
+    panic!("message");
+  };
+  let flag = message.options().field_codecs().expect("field codecs");
+  assert_eq!(flag.start().column, src.find("field_codecs").unwrap());
+  let target = message.options().equivalent().expect("equivalent target");
+  assert_eq!(target.value().to_token_stream().to_string(), "api :: User");
+  assert_eq!(target.span().start().column, src.find("api::User").unwrap());
+
+  let ItemModel::Message(message) =
+    model("#[brina(equivalent = User)] struct S { #[brina(tag = 1)] id: u32 }")
+  else {
+    panic!("message");
+  };
+  assert!(
+    message
+      .options()
+      .equivalent()
+      .unwrap()
+      .value()
+      .is_ident("User")
+  );
+  assert!(message.options().field_codecs().is_none());
+
+  let src = "#[brina(equivalent = api::Target<fn(A, B) -> C, Pair<X, Y>>)] struct S { #[brina(tag = 1)] id: u32 }";
+  let ItemModel::Message(message) = model(src) else {
+    panic!("message");
+  };
+  let expected: syn::Path = syn::parse_str("api::Target<fn(A, B) -> C, Pair<X, Y>>").unwrap();
+  assert_eq!(message.options().equivalent().unwrap().value(), &expected);
+
+  let src = "#[brina(flavors(brina, json))] struct S { #[brina(tag = 1, json(equivalent = User))] id: u32 }";
+  let ItemModel::Message(message) = model(src) else {
+    panic!("message");
+  };
+  let FieldModel::Kept(field) = message.fields()[0].model() else {
+    panic!("field");
+  };
+  assert!(matches!(field.json()[0].value(), Value::Word(value) if value.value() == "User"));
+}
+
+#[test]
+fn shape_selection_and_unknown_policy_words() {
+  let src =
+    "#[brina(shapes(owned, borrowed), deny_unknown_fields)] struct S { #[brina(tag = 1)] id: u32 }";
+  let ItemModel::Message(message) = model(src) else {
+    panic!("message");
+  };
+  let shapes = message.options().shapes().expect("shape selection");
+  assert_eq!(shapes.span().start().column, src.find("shapes").unwrap());
+  assert_eq!(
+    shapes
+      .value()
+      .iter()
+      .map(|shape| *shape.value())
+      .collect::<Vec<_>>(),
+    [ShapeWord::Owned, ShapeWord::Borrowed]
+  );
+  assert_eq!(
+    shapes.value()[1].span().start().column,
+    src.find("borrowed").unwrap()
+  );
+  assert_eq!(
+    message
+      .options()
+      .deny_unknown_fields()
+      .unwrap()
+      .start()
+      .column,
+    src.find("deny_unknown_fields").unwrap()
+  );
+
+  let ItemModel::Message(message) = model("struct S { #[brina(tag = 1)] id: u32 }") else {
+    panic!("message");
+  };
+  assert!(message.options().shapes().is_none());
+  assert!(message.options().deny_unknown_fields().is_none());
+}
 
 #[test]
 fn each_accepted_field() {
