@@ -6,7 +6,11 @@ extern crate std;
 use std::format;
 
 use super::*;
-use crate::{context::Common, limits::Limits};
+use crate::{
+  context::Common,
+  limits::{Budget, Limits},
+  selector::Merge,
+};
 
 const HEAP: bool = cfg!(feature = "std") || cfg!(feature = "alloc");
 
@@ -234,8 +238,12 @@ fn a_field_with_nothing_known_inside() {
   let mut two = NineSelector::NONE;
   two.set_inner(TWO).unwrap();
   let (mut one, mut other) = (read.clone(), two.clone());
-  one.merge(two.clone());
-  other.merge(read.clone());
+  one
+    .merge(two.clone(), &mut Budget::new(Limits::DEFAULT))
+    .unwrap();
+  other
+    .merge(read.clone(), &mut Budget::new(Limits::DEFAULT))
+    .unwrap();
   assert_eq!((&one, &other), (&two, &two));
 
   // Its flip wants each field inside by its name.
@@ -448,7 +456,9 @@ fn nothing_is_lost() {
     let (mut together, rest) = read::<LaterSelector>(write(&sel, &mut memory)).unwrap();
     assert!(rest.is_none(), "{input:02x?}");
     let (report, _) = read::<LaterSelector>(unknown.as_bytes()).unwrap();
-    together.merge(report);
+    together
+      .merge(report, &mut Budget::new(Limits::DEFAULT))
+      .unwrap();
     assert_eq!(together, later, "{input:02x?}");
   });
   assert!(both_read > 1_000);
@@ -500,7 +510,9 @@ fn what_a_failed_read_leaves() {
     if let Some((_, _, sel)) = left(input) {
       refused += 1;
       let mut wanted = PairSelector::NONE;
-      wanted.merge(sel.clone());
+      wanted
+        .merge(sel.clone(), &mut Budget::new(Limits::DEFAULT))
+        .unwrap();
       assert_eq!(wanted, sel, "{input:02x?}");
     }
   });
@@ -598,5 +610,36 @@ fn entry_points() {
     append(&sel, &mut buffer).unwrap();
     assert_eq!(buffer, [7, 0x45, 0x02, 0x04]);
     assert_eq!(to_vec(&sel).unwrap(), [0x45, 0x02, 0x04]);
+  }
+}
+
+/// Every failure in the head of a message selector clears what it wanted before.
+#[test]
+fn failed_message_head_clears_selector() {
+  let context = Context::default();
+  let cases: &[(&[u8], DecodeErrorKind, usize)] = &[
+    (&[], DecodeErrorKind::UnexpectedEnd, 0),
+    (&[0x80], DecodeErrorKind::UnexpectedEnd, 0),
+    (&[0x80, 0x00], DecodeErrorKind::OverlongVarint, 0),
+    (&[0x05], DecodeErrorKind::UnexpectedEnd, 1),
+    (&[0x05, 0x00], DecodeErrorKind::InvalidSelector, 1),
+    (
+      &[0x07, 0x05, 0x00, 0x02],
+      DecodeErrorKind::InvalidSelector,
+      0,
+    ),
+  ];
+  for &(bytes, kind, offset) in cases {
+    let mut sel = NineSelector::ALL;
+    let mut unknown = UnknownPart::new_in(crate::alloc::global());
+    let mut reader = Reader::new(bytes);
+    let mut cx = DecodeCx::new_in(&context, crate::alloc::global());
+    let error = sel.read(&mut reader, &mut unknown, &mut cx).unwrap_err();
+    assert_eq!(
+      (error.kind(), error.offset()),
+      (kind, offset),
+      "input {bytes:02x?}"
+    );
+    assert!(sel.is_none(), "input {bytes:02x?} left selector non-empty");
   }
 }

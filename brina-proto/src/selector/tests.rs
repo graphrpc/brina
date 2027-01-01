@@ -122,17 +122,34 @@ fn every_road_keeps_one_value() {
   let (mut one, mut other) = (first.clone(), OuterSelector::NONE);
   one.set_inner(X).unwrap();
   other.set_inner(Y).unwrap();
-  one.merge(other.clone());
+  one
+    .merge(
+      other.clone(),
+      &mut Budget::new(crate::limits::Limits::DEFAULT),
+    )
+    .unwrap();
   let mut merged = first.clone();
   merged
     .set_inner(InnerSelector::of(&[InnerIndex::Y, InnerIndex::X]))
     .unwrap();
   one_value(&one, &merged);
-  one.merge(OuterSelector::of(&[OuterIndex::Inner]));
+  one
+    .merge(
+      OuterSelector::of(&[OuterIndex::Inner]),
+      &mut Budget::new(crate::limits::Limits::DEFAULT),
+    )
+    .unwrap();
   one_value(&one, &both);
-  one.merge(other);
+  one
+    .merge(other, &mut Budget::new(crate::limits::Limits::DEFAULT))
+    .unwrap();
   one_value(&one, &both);
-  one.merge(OuterSelector::ALL);
+  one
+    .merge(
+      OuterSelector::ALL,
+      &mut Budget::new(crate::limits::Limits::DEFAULT),
+    )
+    .unwrap();
   one_value(&one, &OuterSelector::ALL);
 }
 
@@ -251,7 +268,12 @@ fn a_message_without_fields() {
   assert!(sel.is_none() && !sel.is_all());
   sel.flip();
   one_value(&sel, &EmptySelector::NONE);
-  sel.merge(EmptySelector::ALL);
+  sel
+    .merge(
+      EmptySelector::ALL,
+      &mut Budget::new(crate::limits::Limits::DEFAULT),
+    )
+    .unwrap();
   one_value(&sel, &EmptySelector::ALL);
   assert_ne!(EmptySelector::of(&[]), EmptySelector::ALL);
   sel.flip();
@@ -287,7 +309,9 @@ fn in_place() {
   other.set_bid(exponent.clone()).unwrap();
   other.set_ask(mantissa.clone()).unwrap();
   assert!(!leg.is_subset_of(&other));
-  leg.merge(other);
+  leg
+    .merge(other, &mut Budget::new(crate::limits::Limits::DEFAULT))
+    .unwrap();
   assert!(leg.is_subset_of(&LegSelector::ALL));
   assert!(!LegSelector::ALL.is_subset_of(&leg));
   assert_eq!(leg.want_ask(), Want::Part(&mantissa));
@@ -363,7 +387,12 @@ mod recursive {
     kid.set_kids(value.clone()).unwrap();
     let mut tree = TreeSelector::NONE;
     tree.set_kids(kid.clone()).unwrap();
-    tree.merge(kid.clone());
+    tree
+      .merge(
+        kid.clone(),
+        &mut Budget::new(crate::limits::Limits::DEFAULT),
+      )
+      .unwrap();
     assert_eq!(format!("{tree:?}"), "{kids: {value, kids: {value}}}");
     assert!(kid.is_subset_of(&tree) && !tree.is_subset_of(&kid));
     tree.flip();
