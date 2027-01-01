@@ -11,7 +11,7 @@ use crate::{
   layer::{Layer, TypeShape},
   places::{Carrier, Number, Numbered, Places, check},
   refusal::{Opened, Place, Refusal, RefusalKind, Takes, TypeWordFault},
-  rust::{Lending, mentions_param, primitive_name},
+  rust::{Lending, mentions_param},
 };
 
 /// What `allocator` on a type says about where the type takes its memory.
@@ -124,8 +124,10 @@ pub struct TypeOptions<S> {
   pub(crate) kind: ItemKind,
   pub(crate) name: String,
   pub(crate) flavors: Flavors,
+  flavors_at: Option<S>,
   /// Whether `flavors` was refused. Both flavors then count as on.
   pub(crate) flavors_refused: bool,
+  interface_at: Option<S>,
   lazy: Option<S>,
   unknown_inline: Option<Spanned<u32, S>>,
   crate_path: Option<syn::Path>,
@@ -143,6 +145,7 @@ pub struct TypeOptions<S> {
   non_exhaustive: Option<S>,
   allocator: Option<Spanned<AllocatorWord, S>>,
   needs: Vec<Spanned<syn::Path, S>>,
+  needs_at: Option<S>,
 }
 
 impl<S> TypeOptions<S> {
@@ -183,6 +186,16 @@ impl<S> TypeOptions<S> {
   /// The flavors of the type.
   pub const fn flavors(&self) -> Flavors {
     self.flavors
+  }
+
+  /// Where `flavors(..)` stands, if written.
+  pub const fn flavors_span(&self) -> Option<&S> {
+    self.flavors_at.as_ref()
+  }
+
+  /// Where `interface` stands, if written.
+  pub const fn interface_span(&self) -> Option<&S> {
+    self.interface_at.as_ref()
   }
 
   /// Where `lazy` stands.
@@ -241,6 +254,11 @@ impl<S> TypeOptions<S> {
   pub fn needs(&self) -> &[Spanned<syn::Path, S>] {
     &self.needs
   }
+
+  /// Where `needs(..)` stands, if written.
+  pub const fn needs_span(&self) -> Option<&S> {
+    self.needs_at.as_ref()
+  }
 }
 
 /// An item as its words describe it.
@@ -269,6 +287,7 @@ struct Borrowing {
 pub struct Field {
   name: Ident,
   model: FieldModel,
+  type_facts: Option<brina_codegen::TypeFacts>,
 }
 
 impl Field {
@@ -280,6 +299,10 @@ impl Field {
   /// What its words say.
   pub const fn model(&self) -> &FieldModel {
     &self.model
+  }
+
+  pub(crate) fn type_facts(&self) -> Option<&brina_codegen::TypeFacts> {
+    self.type_facts.as_ref()
   }
 }
 
@@ -483,6 +506,7 @@ impl UnionModel {
 /// A derive's input, taken apart.
 pub(crate) struct Item {
   pub(crate) name: Ident,
+  pub(crate) generics: syn::Generics,
   /// The lifetime parameters, as they are declared.
   pub(crate) lifetimes: Vec<syn::Lifetime>,
   pub(crate) params: Vec<String>,
@@ -501,6 +525,7 @@ pub(crate) enum Body {
 pub(crate) struct FieldItem {
   pub(crate) name: Ident,
   pub(crate) words: Vec<Entry<Span>>,
+  pub(crate) refused_tag: bool,
   pub(crate) shape: TypeShape,
   pub(crate) ty: syn::Type,
 }
@@ -508,6 +533,7 @@ pub(crate) struct FieldItem {
 pub(crate) struct VariantItem {
   pub(crate) name: Ident,
   pub(crate) words: Vec<Entry<Span>>,
+  pub(crate) refused_number: bool,
   /// How many things the variant holds.
   pub(crate) holds: usize,
   /// Whether the one thing it holds has a name.
@@ -520,11 +546,7 @@ pub(crate) struct VariantItem {
 
 /// An identifier without `r#`.
 pub(crate) fn plain(ident: &Ident) -> String {
-  let name = ident.to_string();
-  match name.strip_prefix("r#") {
-    Some(name) => name.to_owned(),
-    None => name,
-  }
+  brina_codegen::bare_ident(ident)
 }
 
 struct Refusals<'r, S>(&'r mut Vec<Refusal<S>>);
@@ -1050,7 +1072,9 @@ fn read_type<'e, S: Clone>(
       kind: cx.kind,
       name: cx.name.value().clone(),
       flavors,
+      flavors_at: words.flavors.map(|entry| entry.word().span().clone()),
       flavors_refused,
+      interface_at: words.interface.map(|entry| entry.word().span().clone()),
       lazy,
       unknown_inline,
       crate_path,
@@ -1067,6 +1091,7 @@ fn read_type<'e, S: Clone>(
       non_exhaustive,
       allocator: None,
       needs: Vec::new(),
+      needs_at: words.needs.map(|entry| entry.word().span().clone()),
     },
     implementors: words.implementors,
     allocator: words.allocator,
@@ -1080,7 +1105,11 @@ fn declared_param(path: &syn::Path, params: &[String]) -> Option<Ident> {
     return None;
   }
   let only = path.segments.first()?;
-  (only.arguments.is_none() && params.contains(&plain(&only.ident))).then(|| only.ident.clone())
+  (only.arguments.is_none()
+    && params
+      .iter()
+      .any(|param| brina_codegen::same_name(&only.ident, param)))
+  .then(|| only.ident.clone())
 }
 
 fn read_allocator(
@@ -1142,10 +1171,12 @@ fn read_needs(
     let mut segments = path.value().segments.iter();
     if path.value().leading_colon.is_none()
       && let Some(first) = segments.next()
-      && params.contains(&plain(&first.ident))
+      && params
+        .iter()
+        .any(|param| brina_codegen::same_name(&first.ident, param))
       && segments
         .next()
-        .is_none_or(|next| plain(&next.ident) == "NonNull")
+        .is_none_or(|next| brina_codegen::same_name(&next.ident, "NonNull"))
       && segments.next().is_none()
     {
       out.add(RefusalKind::ParameterNeed(plain(&first.ident)), path.span());
@@ -1173,10 +1204,12 @@ fn implementors(
     let mut segments = path.value().segments.iter();
     if path.value().leading_colon.is_none()
       && let Some(first) = segments.next()
-      && params.contains(&plain(&first.ident))
+      && params
+        .iter()
+        .any(|param| brina_codegen::same_name(&first.ident, param))
       && segments
         .next()
-        .is_none_or(|next| plain(&next.ident) == "NonNull")
+        .is_none_or(|next| brina_codegen::same_name(&next.ident, "NonNull"))
     {
       let kind = RefusalKind::ParameterMember(plain(&first.ident), true);
       out.add(kind, path.span());
@@ -1189,7 +1222,9 @@ fn fields(
   items: Vec<FieldItem>,
   flavors: Flavors,
   lending: &mut Lending<'_>,
+  generics: &syn::Generics,
   borrows: bool,
+  equivalent: bool,
   refusals: &mut Vec<Refusal<Span>>,
 ) -> (Vec<Field>, Vec<Numbered<Span>>) {
   let mut numbered = Vec::with_capacity(items.len());
@@ -1197,11 +1232,15 @@ fn fields(
   for item in items {
     let name = plain(&item.name);
     let span = item.name.span();
+    if brina_codegen::is_reserved_name(&name) {
+      refusals.push(Refusal::new(RefusalKind::ReservedName(name.clone()), span));
+    }
     let skipped = item.words.iter().any(|word| word.word().value() == "skip");
     if skipped && let Some(at) = field::skip(&item.words, flavors, refusals) {
       fields.push(Field {
         name: item.name,
         model: FieldModel::Skipped(SkippedField::new(at)),
+        type_facts: None,
       });
       continue;
     }
@@ -1210,14 +1249,33 @@ fn fields(
       cx = cx.in_borrowing_type(lending.name().to_owned());
     }
     let model = field::read(&item.words, &cx, refusals);
-    if let Some(found) = lending.look(&item.ty, Some(model.layer()), model.borrow().is_some()) {
+    let mut field_options =
+      brina_codegen::FieldOptions::default().layer(crate::plan::lower_layer(model.layer()));
+    if model.presence().is_some() {
+      field_options = field_options.presence();
+    }
+    if model.borrow().is_some() {
+      field_options = field_options.borrow();
+    }
+    let facts = brina_codegen::inspect_type(&item.ty, &field_options, generics);
+    if let Some(found) = lending.record(&facts) {
       let kind = RefusalKind::BorrowsWithoutLifetime(lending.name().to_owned());
       refusals.push(Refusal::new(kind, found));
+    } else if equivalent && let Some(found) = facts.unreadable_reference() {
+      refusals.push(Refusal::new(
+        RefusalKind::EquivalentUnreadableReference,
+        found,
+      ));
     }
-    numbered.push(Numbered::new(name, span).with_words(&item.words));
+    let mut number = Numbered::new(name, span).with_words(&item.words);
+    if item.refused_tag {
+      number = number.with_refused();
+    }
+    numbered.push(number);
     fields.push(Field {
       name: item.name,
       model: FieldModel::Kept(model),
+      type_facts: Some(facts),
     });
   }
   (fields, numbered)
@@ -1333,19 +1391,13 @@ fn variant_number(entry: &Entry<Span>, out: &mut Refusals<'_, Span>) -> Number<S
 }
 
 /// The primitive integer that `ty` is, as it is written.
-fn primitive_integer(ty: &syn::Type) -> Option<String> {
-  const INTEGERS: &[&str] = &[
-    "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize",
-  ];
-  match ty {
-    syn::Type::Paren(inner) => primitive_integer(&inner.elem),
-    syn::Type::Group(inner) => primitive_integer(&inner.elem),
-    syn::Type::Path(path) if path.qself.is_none() => {
-      let name = primitive_name(&path.path)?;
-      INTEGERS.contains(&name.as_str()).then_some(name)
-    }
-    _ => None,
-  }
+fn primitive_integer(ty: &syn::Type) -> Option<&'static str> {
+  brina_codegen::inspect_type(
+    ty,
+    &brina_codegen::FieldOptions::default(),
+    &syn::Generics::default(),
+  )
+  .primitive_integer()
 }
 
 fn variants(
@@ -1369,6 +1421,13 @@ fn variants(
   let mut numbered = Vec::new();
   let mut unknown = None;
   for variant in items {
+    let variant_name = plain(&variant.name);
+    if brina_codegen::is_reserved_name(&variant_name) {
+      out.add(
+        RefusalKind::ReservedName(variant_name),
+        &variant.name.span(),
+      );
+    }
     let words = variant_words(variant, place, out);
     if let Some(entry) = words.unknown {
       out.bare(entry);
@@ -1398,9 +1457,11 @@ fn variants(
       unknown = unknown.or_else(|| Some(variant.name.clone()));
       continue;
     }
-    let number = words
-      .number
-      .map_or(Number::Missing, |entry| variant_number(entry, out));
+    let number = match words.number {
+      Some(entry) => variant_number(entry, out),
+      None if variant.refused_number => Number::Refused,
+      None => Number::Missing,
+    };
     let given = match &number {
       Number::Given(number) => Some(number.clone()),
       _ => None,
@@ -1464,6 +1525,9 @@ pub(crate) fn read(mut item: Item, refusals: &mut Vec<Refusal<Span>>) -> ItemMod
     _ => ItemKind::Message,
   };
   let name = plain(&item.name);
+  if brina_codegen::is_reserved_name(&name) {
+    out.add(RefusalKind::ReservedName(name.clone()), &item.name.span());
+  }
   let cx = TypeCx::rust(
     kind,
     Spanned::new(name.clone(), item.name.span()),
@@ -1512,7 +1576,14 @@ pub(crate) fn read(mut item: Item, refusals: &mut Vec<Refusal<Span>>) -> ItemMod
             // lend it.
             let bytes =
               (unknown && index == 1).then(|| Layer::bytes(syn::spanned::Spanned::span(ty)));
-            if let Some(span) = lending.look(ty, bytes.as_ref(), false) {
+            let field_options = match bytes.as_ref() {
+              Some(layer) => {
+                brina_codegen::FieldOptions::default().layer(crate::plan::lower_layer(layer))
+              }
+              None => brina_codegen::FieldOptions::default(),
+            };
+            let facts = brina_codegen::inspect_type(ty, &field_options, &item.generics);
+            if let Some(span) = lending.record(&facts) {
               out.add(RefusalKind::BorrowsWithoutLifetime(name.clone()), &span);
             }
           }
@@ -1553,7 +1624,15 @@ pub(crate) fn read(mut item: Item, refusals: &mut Vec<Refusal<Span>>) -> ItemMod
             }
           }
           let borrows = !item.lifetimes.is_empty();
-          fields(items, flavors, &mut lending, borrows, out.0)
+          fields(
+            items,
+            flavors,
+            &mut lending,
+            &item.generics,
+            borrows,
+            options.equivalent().is_some(),
+            out.0,
+          )
         }
         _ => {
           out.add(RefusalKind::NoNamedFields, &item.name.span());
@@ -1569,6 +1648,11 @@ pub(crate) fn read(mut item: Item, refusals: &mut Vec<Refusal<Span>>) -> ItemMod
           places,
         })
       } else {
+        if let Some(span) = options.deny_unknown_fields()
+          && lending.unreadable().is_some()
+        {
+          out.add(RefusalKind::DenyUnknownFieldsWithoutReader, span);
+        }
         ItemModel::Message(MessageModel {
           borrowing: borrowing(lending, &item),
           options,

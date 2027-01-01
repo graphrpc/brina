@@ -51,6 +51,7 @@ pub enum WireWord {
 #[derive(Debug, Clone)]
 pub struct Layer<S> {
   inside: Inside<S>,
+  span: Option<S>,
   options: Options<S>,
 }
 
@@ -59,6 +60,7 @@ impl<S> Layer<S> {
   pub(crate) const fn bytes(span: S) -> Self {
     Self {
       inside: Inside::Leaf(Spanned::new(LeafWord::Bytes, span)),
+      span: None,
       options: Options::none(),
     }
   }
@@ -66,6 +68,12 @@ impl<S> Layer<S> {
   /// What the words say the layer is.
   pub const fn inside(&self) -> &Inside<S> {
     &self.inside
+  }
+
+  /// The span of a container layer word (`nullable`, `list`, `set`, or `map`), when one was
+  /// written.
+  pub const fn span(&self) -> Option<&S> {
+    self.span.as_ref()
   }
 
   /// What the words say of it.
@@ -672,7 +680,9 @@ impl<S: Clone> Reader<'_, S> {
     }
 
     let mut options = Options::none();
+    let mut span = None;
     let inside = if let Some((word, entry)) = layer {
+      span = Some(entry.word().span().clone());
       // Each of these describes what the layer holds, and is written inside it.
       let beside = leaf
         .map(|(_, entry)| entry)
@@ -686,6 +696,7 @@ impl<S: Clone> Reader<'_, S> {
       if let Some(packed) = sorted.packed {
         let mut whole = Layer {
           inside,
+          span: None,
           options: Options::none(),
         };
         if self.push_packed(&mut whole, packed) {
@@ -729,7 +740,11 @@ impl<S: Clone> Reader<'_, S> {
       }
       Inside::Open
     };
-    Layer { inside, options }
+    Layer {
+      inside,
+      span,
+      options,
+    }
   }
 
   pub(crate) fn describes_inside(&mut self, entry: &Entry<S>, layer: LayerWord) {

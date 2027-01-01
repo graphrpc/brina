@@ -45,32 +45,11 @@ impl<'m> Named<'m> {
   }
 }
 
-/// The names of a message or a union that borrows, each as what stands before and after the item's
-/// own. It has no partial, borrowed or lazy form.
-const BORROWING: &[(&str, &str)] = &[("", ""), ("", "Selector"), ("", "Index"), ("", "Encoder")];
-
-/// The names of a message or a union that owns.
-const FAMILY: &[(&str, &str)] = &[
-  ("", ""),
-  ("Partial", ""),
-  ("", "Ref"),
-  ("Partial", "Ref"),
-  ("Lazy", "Ref"),
-  ("LazyPartial", "Ref"),
-  ("", "JsonRef"),
-  ("Partial", "JsonRef"),
-  ("Lazy", "JsonRef"),
-  ("LazyPartial", "JsonRef"),
-  ("", "Selector"),
-  ("", "Index"),
-  ("", "Encoder"),
-];
-
 fn family(base: &str, borrows: bool) -> impl Iterator<Item = String> {
-  let names = if borrows { BORROWING } else { FAMILY };
-  names
+  let base = base.to_owned();
+  brina_codegen::generated_forms(borrows)
     .iter()
-    .map(move |(before, after)| format!("{before}{base}{after}"))
+    .map(move |form| form.format(&base))
 }
 
 /// Every name that brina generates for an item, its own included, under each flavor it knows.
