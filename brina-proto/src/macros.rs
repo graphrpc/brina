@@ -32,7 +32,10 @@ macro_rules! message_parts {
 
       #[inline]
       fn try_from(part: $part) -> ::core::result::Result<Self, Self::Error> {
-        part.complete()
+        <$whole as $crate::shape::Complete>::complete(
+          part,
+          &mut ::core::default::Default::default(),
+        )
       }
     }
 
@@ -116,7 +119,7 @@ macro_rules! message_parts {
 
       #[inline]
       fn try_from(part: $def_part) -> ::core::result::Result<Self, Self::Error> {
-        part.complete()
+        $crate::narrow::complete_part_in(part, <$default as ::core::default::Default>::default())
       }
     }
 

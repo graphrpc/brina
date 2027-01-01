@@ -1,11 +1,17 @@
+#[cfg(any(feature = "std", feature = "alloc"))]
+use std::vec::Vec;
+
+#[cfg(not(any(feature = "std", feature = "alloc")))]
+use crate::shape::{NonNullLists, NullableLists};
 use crate::{
+  alloc::Allocator,
   codec::{Decode, Encode, PartialDecode, PartialEncode},
   context::{DecodeCx, SizeCx, WriteCx},
   error::{CompleteError, DecodeError, EncodeError, KeepError},
   flavor::Flavor,
   limits::Budget,
   marker::{NonNullMarker, NullMarker, Wire},
-  shape::{Complete, Encodable, IntoOwnedShape, Keep, Maybe, Never, OwnedShape, Selectable},
+  shape::{Complete, Encodable, IntoOwnedShape, Keep, Maybe, Never, OwnedShape, Selectable, Shape},
 };
 
 /// Only where `T` has no null: the format has one, so `Some(None)` would come back as `None`.
@@ -193,124 +199,155 @@ impl<F: Flavor, T, A, R: IntoOwnedShape<F, T, A>> IntoOwnedShape<F, Option<T>, A
   }
 }
 
-#[cfg(any(feature = "std", feature = "alloc"))]
-mod shapes {
-  use std::vec::Vec;
-
-  use super::*;
-  use crate::{alloc::Allocator, shape::Shape};
-
-  impl<F, T, A> Shape<F, A> for Option<T>
+impl<F, T, A> Shape<F, A> for Option<T>
+where
+  F: Flavor,
+  T: Shape<F, A> + Selectable<Null = Never>,
+  <T as Encodable<F>>::Single: NonNullMarker,
+  <T as Encodable<F>>::Element: NonNullMarker,
+  A: Allocator + Clone,
+{
+  type Ref<'a>
+    = Option<T::Ref<'a>>
   where
-    F: Flavor,
-    T: Shape<F, A> + Selectable<Null = Never>,
-    <T as Encodable<F>>::Single: NonNullMarker,
-    <T as Encodable<F>>::Element: NonNullMarker,
-    A: Allocator + Clone,
+    Self: 'a;
+  type PartialRef<'a>
+    = Option<T::PartialRef<'a>>
+  where
+    Self: 'a;
+  type PartialRefValue<'a>
+    = T::PartialRefValue<'a>
+  where
+    Self: 'a;
+  #[cfg(any(feature = "std", feature = "alloc"))]
+  type ListRef<'a>
+    = T::NullListRef<'a>
+  where
+    Self: 'a;
+  #[cfg(not(any(feature = "std", feature = "alloc")))]
+  type ListRef<'a>
+    = <Self as NonNullLists<'a, F, A>>::ListRef
+  where
+    Self: 'a + NonNullLists<'a, F, A>;
+  // Unreachable: `Self::Element` is `NullMarker<_>`, which never implements `NonNullMarker`.
+  #[cfg(any(feature = "std", feature = "alloc"))]
+  type NullListRef<'a>
+    = Vec<Option<Option<T::Ref<'a>>>, A>
+  where
+    Self: 'a,
+    Self::Element: NonNullMarker;
+  #[cfg(not(any(feature = "std", feature = "alloc")))]
+  type NullListRef<'a>
+    = <Self as NullableLists<'a, F, A>>::NullListRef
+  where
+    Self: 'a + NullableLists<'a, F, A>,
+    Self::Element: NonNullMarker;
+  #[cfg(any(feature = "std", feature = "alloc"))]
+  type PartialListRef<'a>
+    = T::NullPartialListRef<'a>
+  where
+    Self: 'a;
+  #[cfg(not(any(feature = "std", feature = "alloc")))]
+  type PartialListRef<'a>
+    = <Self as NonNullLists<'a, F, A>>::PartialListRef
+  where
+    Self: 'a + NonNullLists<'a, F, A>;
+  #[cfg(any(feature = "std", feature = "alloc"))]
+  type NullPartialListRef<'a>
+    = Vec<Option<Option<T::PartialRef<'a>>>, A>
+  where
+    Self: 'a,
+    Self::Element: NonNullMarker;
+  #[cfg(not(any(feature = "std", feature = "alloc")))]
+  type NullPartialListRef<'a>
+    = <Self as NullableLists<'a, F, A>>::NullPartialListRef
+  where
+    Self: 'a + NullableLists<'a, F, A>,
+    Self::Element: NonNullMarker;
+
+  fn null_ref<'a>(
+    _: usize,
+    _: &mut DecodeCx<'_, F, A>,
+  ) -> Result<Option<Self::Ref<'a>>, DecodeError>
+  where
+    Self: 'a,
   {
-    type Ref<'a>
-      = Option<T::Ref<'a>>
-    where
-      Self: 'a;
-    type PartialRef<'a>
-      = Option<T::PartialRef<'a>>
-    where
-      Self: 'a;
-    type PartialRefValue<'a>
-      = T::PartialRefValue<'a>
-    where
-      Self: 'a;
-    type ListRef<'a>
-      = T::NullListRef<'a>
-    where
-      Self: 'a;
-    // Unreachable: `Self::Element` is `NullMarker<_>`, which never implements `NonNullMarker`.
-    type NullListRef<'a>
-      = Vec<Option<Option<T::Ref<'a>>>, A>
-    where
-      Self: 'a,
-      Self::Element: NonNullMarker;
-    type PartialListRef<'a>
-      = T::NullPartialListRef<'a>
-    where
-      Self: 'a;
-    type NullPartialListRef<'a>
-      = Vec<Option<Option<T::PartialRef<'a>>>, A>
-    where
-      Self: 'a,
-      Self::Element: NonNullMarker;
-
-    fn null_ref<'a>(
-      _: usize,
-      _: &mut DecodeCx<'_, F, A>,
-    ) -> Result<Option<Self::Ref<'a>>, DecodeError>
-    where
-      Self: 'a,
-    {
-      Ok(Some(None))
-    }
-
-    fn null_partial_ref<'a>(
-      _: usize,
-      _: &mut DecodeCx<'_, F, A>,
-    ) -> Result<Option<Self::PartialRef<'a>>, DecodeError>
-    where
-      Self: 'a,
-    {
-      Ok(Some(None))
-    }
-
-    fn decode_ref<'a>(
-      r: &mut F::Reader<'a>,
-      cx: &mut DecodeCx<'_, F, A>,
-    ) -> Result<Self::Ref<'a>, DecodeError>
-    where
-      Self: 'a,
-    {
-      T::decode_ref(r, cx).map(Some)
-    }
-
-    fn decode_ref_element<'a>(
-      r: &mut F::Reader<'a>,
-      cx: &mut DecodeCx<'_, F, A>,
-    ) -> Result<Self::Ref<'a>, DecodeError>
-    where
-      Self: 'a,
-    {
-      T::decode_ref_element(r, cx).map(Some)
-    }
-
-    fn decode_partial_ref<'a>(
-      r: &mut F::Reader<'a>,
-      sel: &T::Selector,
-      cx: &mut DecodeCx<'_, F, A>,
-    ) -> Result<Self::PartialRefValue<'a>, DecodeError>
-    where
-      Self: 'a,
-    {
-      T::decode_partial_ref(r, sel, cx)
-    }
-
-    fn decode_partial_ref_single<'a>(
-      r: &mut F::Reader<'a>,
-      sel: &T::Selector,
-      cx: &mut DecodeCx<'_, F, A>,
-    ) -> Result<Self::PartialRef<'a>, DecodeError>
-    where
-      Self: 'a,
-    {
-      T::decode_partial_ref_single(r, sel, cx).map(Some)
-    }
-
-    fn decode_partial_ref_element<'a>(
-      r: &mut F::Reader<'a>,
-      sel: &T::Selector,
-      cx: &mut DecodeCx<'_, F, A>,
-    ) -> Result<Self::PartialRef<'a>, DecodeError>
-    where
-      Self: 'a,
-    {
-      T::decode_partial_ref_element(r, sel, cx).map(Some)
-    }
+    Ok(Some(None))
   }
+
+  fn null_partial_ref<'a>(
+    _: usize,
+    _: &mut DecodeCx<'_, F, A>,
+  ) -> Result<Option<Self::PartialRef<'a>>, DecodeError>
+  where
+    Self: 'a,
+  {
+    Ok(Some(None))
+  }
+
+  fn decode_ref<'a>(
+    r: &mut F::Reader<'a>,
+    cx: &mut DecodeCx<'_, F, A>,
+  ) -> Result<Self::Ref<'a>, DecodeError>
+  where
+    Self: 'a,
+  {
+    T::decode_ref(r, cx).map(Some)
+  }
+
+  fn decode_ref_element<'a>(
+    r: &mut F::Reader<'a>,
+    cx: &mut DecodeCx<'_, F, A>,
+  ) -> Result<Self::Ref<'a>, DecodeError>
+  where
+    Self: 'a,
+  {
+    T::decode_ref_element(r, cx).map(Some)
+  }
+
+  fn decode_partial_ref<'a>(
+    r: &mut F::Reader<'a>,
+    sel: &T::Selector,
+    cx: &mut DecodeCx<'_, F, A>,
+  ) -> Result<Self::PartialRefValue<'a>, DecodeError>
+  where
+    Self: 'a,
+  {
+    T::decode_partial_ref(r, sel, cx)
+  }
+
+  fn decode_partial_ref_single<'a>(
+    r: &mut F::Reader<'a>,
+    sel: &T::Selector,
+    cx: &mut DecodeCx<'_, F, A>,
+  ) -> Result<Self::PartialRef<'a>, DecodeError>
+  where
+    Self: 'a,
+  {
+    T::decode_partial_ref_single(r, sel, cx).map(Some)
+  }
+
+  fn decode_partial_ref_element<'a>(
+    r: &mut F::Reader<'a>,
+    sel: &T::Selector,
+    cx: &mut DecodeCx<'_, F, A>,
+  ) -> Result<Self::PartialRef<'a>, DecodeError>
+  where
+    Self: 'a,
+  {
+    T::decode_partial_ref_element(r, sel, cx).map(Some)
+  }
+}
+
+#[cfg(not(any(feature = "std", feature = "alloc")))]
+impl<'a, F, T, A> NonNullLists<'a, F, A> for Option<T>
+where
+  F: Flavor,
+  T: NullableLists<'a, F, A> + Selectable<Null = Never>,
+  <T as Encodable<F>>::Single: NonNullMarker,
+  <T as Encodable<F>>::Element: NonNullMarker,
+  A: Allocator + Clone,
+{
+  type ListRef = <T as NullableLists<'a, F, A>>::NullListRef;
+  type PartialListRef = <T as NullableLists<'a, F, A>>::NullPartialListRef;
 }

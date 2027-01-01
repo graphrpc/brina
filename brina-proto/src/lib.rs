@@ -41,6 +41,12 @@ extern crate alloc as std;
 #[cfg(feature = "std")]
 extern crate std;
 
+/// Internal re-exports used by generated code.
+#[doc(hidden)]
+pub mod __private {
+  pub use vitrina;
+}
+
 pub mod alloc;
 pub mod brina;
 pub mod codec;
