@@ -320,6 +320,8 @@ impl<'de, A: Allocator> PartialDecodeBody<'de, PriceSelector, A> for PartialPric
 }
 
 impl<'a, A: Allocator + Clone> DecodeBody<'a, A> for PriceRef<'a> {
+  const SINGLE_BODY: bool = true;
+
   fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut mantissa = None;
@@ -342,6 +344,8 @@ impl<'a, A: Allocator + Clone> DecodeBody<'a, A> for PriceRef<'a> {
 }
 
 impl<'a, A: Allocator + Clone> PartialDecodeBody<'a, PriceSelector, A> for PartialPriceRef<'a> {
+  const SINGLE_BODY: bool = true;
+
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &PriceSelector,
@@ -379,6 +383,8 @@ brina_proto::brina_codec! {
   read_part ['a,] for [A: Allocator] in A: 'a PartialPrice as Price;
   write ['a] PriceRef<'a> as Price;
   write ['a] PartialPriceRef<'a> as Price;
+  read ['a,] for [A: Allocator + Clone] in A: 'a PriceRef<'a> as Price;
+  read_part ['a,] for [A: Allocator + Clone] in A: 'a PartialPriceRef<'a> as Price;
 }
 
 impl Price {
