@@ -182,4 +182,110 @@ mod tests {
       b"\x08\xac\x02\x12\x03Ada\x1a\x03bee\x20\x01"
     );
   }
+
+  #[compio::test]
+  async fn compio_selected_response_and_partial_loop() {
+    use brina_family::user::PartialUserField;
+    let drops = Rc::new(Cell::new(0));
+    let database = Rc::new(LocalDatabase {
+      error: "down".into(),
+      drops: drops.clone(),
+    });
+    let context = Context::default();
+    let wanted = UserSelector::of(&[UserIndex::Id, UserIndex::Name, UserIndex::Nick]);
+    let selected = wanted
+      .retain_name(local_load(&database, true, 1, false))
+      .retain_nick(local_load(&database, false, 1, false))
+      .retain_admin(local_load(&database, true, 1, false))
+      .join()
+      .await
+      .unwrap();
+    let bytes = User::partial_encoder(Vec::new(), &selected, &context)
+      .fetch_id(local_load(&database, 7_u32, 1, false))
+      .fetch_name(local_load(&database, Rc::<str>::from("Ada"), 1, false))
+      .fetch_nick(local_load(
+        &database,
+        Some(Rc::<str>::from("bee")),
+        1,
+        false,
+      ))
+      .join()
+      .await
+      .unwrap()
+      .finish()
+      .unwrap();
+    assert_eq!(bytes, b"\x08\x07\x12\x03Ada");
+    let mut reader = User::partial_decoder(&bytes, &selected, &context);
+    let (mut id, mut name) = (None, None);
+    while let Some(field) = reader.next().unwrap() {
+      match field {
+        PartialUserField::Id(h) => id = Some(h.decode::<u32>().unwrap()),
+        PartialUserField::Name(h) => {
+          compio::time::sleep(Duration::from_millis(1)).await;
+          name = Some(h.decode::<&str>().unwrap());
+        }
+        _ => panic!("unexpected selected field"),
+      }
+    }
+    compio::time::sleep(Duration::from_millis(1)).await;
+    assert_eq!((id, name), (Some(7), Some("Ada")));
+    assert_eq!(name.unwrap().as_ptr(), bytes[4..].as_ptr());
+    assert_eq!(drops.get(), 4);
+  }
+
+  async fn borrowed_condition<'a>(
+    database: &'a str,
+    answer: bool,
+  ) -> Result<bool, BorrowedError<'a>> {
+    tokio::task::yield_now().await;
+    if database.is_empty() {
+      Err(BorrowedError(database))
+    } else {
+      Ok(answer)
+    }
+  }
+
+  #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+  async fn tokio_selected_response_and_partial_loop() {
+    use brina_family::user::PartialUserField;
+    let task = tokio::spawn(async move {
+      let context = Context::default();
+      let database = String::from("db");
+      let name = String::from("Ada");
+      let wanted = UserSelector::of(&[UserIndex::Id, UserIndex::Name, UserIndex::Nick]);
+      let selected = wanted
+        .retain_name(borrowed_condition(&database, true))
+        .retain_nick(borrowed_condition(&database, false))
+        .join()
+        .await
+        .unwrap();
+      let bytes = User::partial_encoder(Vec::new(), &selected, &context)
+        .encode_id(7_u32)
+        .unwrap()
+        .fetch_name(borrowed_load(&name))
+        .fetch_nick(borrowed_optional(&name))
+        .join()
+        .await
+        .unwrap()
+        .finish()
+        .unwrap();
+      assert_eq!(bytes, b"\x08\x07\x12\x03Ada");
+      let mut reader = User::partial_decoder(&bytes, &selected, &context);
+      let (mut id, mut name) = (None, None);
+      while let Some(field) = reader.next().unwrap() {
+        match field {
+          PartialUserField::Id(h) => id = Some(h.decode::<u32>().unwrap()),
+          PartialUserField::Name(h) => {
+            tokio::task::yield_now().await;
+            name = Some(h.decode::<&str>().unwrap());
+          }
+          _ => panic!("unexpected selected field"),
+        }
+      }
+      tokio::task::yield_now().await;
+      assert_eq!((id, name), (Some(7), Some("Ada")));
+      assert_eq!(name.unwrap().as_ptr(), bytes[4..].as_ptr());
+    });
+    task.await.unwrap();
+  }
 }
