@@ -395,6 +395,8 @@ impl<'de, A: Allocator + Clone> PartialDecodeBody<'de, FillSelector, A> for Part
 }
 
 impl<'a, A: Allocator + Clone + 'a> DecodeBody<'a, A> for FillRef<'a, A> {
+  const SINGLE_BODY: bool = true;
+
   fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
     let at = r.offset();
     let mut price = None;
@@ -422,6 +424,8 @@ impl<'a, A: Allocator + Clone + 'a> DecodeBody<'a, A> for FillRef<'a, A> {
 impl<'a, A: Allocator + Clone + 'a> PartialDecodeBody<'a, FillSelector, A>
   for PartialFillRef<'a, A>
 {
+  const SINGLE_BODY: bool = true;
+
   fn partial_decode_body(
     r: &mut Reader<'a>,
     sel: &FillSelector,

@@ -164,6 +164,8 @@ macro_rules! numeric_message {
       }
     }
     impl<'a, A: Allocator + Clone> DecodeBody<'a, A> for $lent<'a> {
+      const SINGLE_BODY: bool = true;
+
       fn decode_body(r: &mut Reader<'a>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
         let at = r.offset();
         $(let mut $field = None;)+
@@ -174,6 +176,8 @@ macro_rules! numeric_message {
       }
     }
     impl<'a, A: Allocator + Clone> PartialDecodeBody<'a, $selector, A> for $lent_partial<'a> {
+      const SINGLE_BODY: bool = true;
+
       fn partial_decode_body(r: &mut Reader<'a>, sel: &$selector, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
         let mut result = Self { $($field: None,)+ __meta: Meta::new() };
         read_selected_fields::<1, _, _>(r, cx, |key| $name::field_of(key), |field| sel.contains(field), |field, record| match field {
