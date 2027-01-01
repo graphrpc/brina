@@ -3,11 +3,13 @@
 //! A field, or a member of a union, has a place: the rank of its number among all the numbers that
 //! the type has or once had. So a number that is gone is still counted.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+
+use brina_codegen::{NumberFault, NumberTable, is_valid_member_number, is_valid_tag};
 
 use crate::{
   entry::{Entry, Spanned},
-  field::{Front, MAX_TAG, read_tag},
+  field::{Front, read_tag},
   item::{ItemKind, Repr, TypeOptions},
   refusal::{Refusal, RefusalKind},
 };
@@ -25,9 +27,9 @@ impl Carrier {
   /// The refusal of a number that is out of range.
   pub(crate) const fn out_of_range(self, number: i128) -> Option<RefusalKind> {
     match self {
-      Self::Fields if number < 1 || number > MAX_TAG as i128 => Some(RefusalKind::TagRange),
+      Self::Fields if !is_valid_tag(number) => Some(RefusalKind::TagRange),
       Self::Members if number < 1 => Some(RefusalKind::MemberNumberZero),
-      Self::Members if number > u32::MAX as i128 => Some(RefusalKind::MemberNumberRange),
+      Self::Members if !is_valid_member_number(number) => Some(RefusalKind::MemberNumberRange),
       _ => None,
     }
   }
@@ -115,6 +117,14 @@ impl<S: Clone> Numbered<S> {
   /// With what a derive has read of a variant's number.
   pub(crate) fn with_read(mut self, number: Number<S>) -> Self {
     self.number = number;
+    self
+  }
+
+  /// Marks the number as already refused where it was written, if no number was read.
+  pub(crate) fn with_refused(mut self) -> Self {
+    if matches!(self.number, Number::Missing) {
+      self.number = Number::Refused;
+    }
     self
   }
 }
@@ -210,53 +220,61 @@ pub(crate) fn check<S: Clone>(
     .collect();
   // `None` where `repr` was refused: the range is then left alone.
   let repr = options.repr_of_numbers();
-  let gone: BTreeSet<i64> = options
-    .reserved
-    .iter()
-    .map(|number| i64::from(*number.value()))
-    .collect();
+  if let Some(carrier) = carrier {
+    let mut table = match carrier {
+      Carrier::Fields => NumberTable::tags(),
+      Carrier::Members => NumberTable::members(),
+    };
+    for number in &options.reserved {
+      let _ = table.reserve(i128::from(*number.value()));
+    }
+    for &(name, number) in &given {
+      let value = i128::from(*number.value());
+      if let Err(fault) = table.assign(value, name) {
+        let kind = match fault {
+          NumberFault::OutOfRange(bad) => carrier
+            .out_of_range(bad)
+            .expect("out-of-range fault has a carrier refusal"),
+          NumberFault::Reserved(bad) => RefusalKind::Reserved(bad, carrier),
+          NumberFault::Taken { number, owner } => match carrier {
+            Carrier::Fields => RefusalKind::TagTaken(number, owner),
+            Carrier::Members => RefusalKind::NumberTaken(i64::from(number), owner),
+          },
+          NumberFault::DuplicateReserved(_) => unreachable!("assign never returns duplicate"),
+        };
+        refuse(kind, number.span());
+      }
+    }
+    if !items.is_empty() && first.is_none() {
+      return None;
+    }
+    return Some(Places {
+      numbers: table.into_numbers(),
+    });
+  }
+
   let mut taken: BTreeMap<i64, &str> = BTreeMap::new();
   for &(name, number) in &given {
     let value = *number.value();
-    let wrong = match carrier {
-      Some(carrier) => carrier.out_of_range(value.into()),
-      None => repr
-        .filter(|repr| !repr.range().contains(&value))
-        .map(|repr| RefusalKind::EnumNumberRange {
+    if let Some(repr) = repr
+      && !repr.range().contains(&value)
+    {
+      refuse(
+        RefusalKind::EnumNumberRange {
           name: options.name.clone(),
           repr,
           holders: Repr::holding(given.iter().map(|(_, number)| *number.value())),
-        }),
-    };
-    if let Some(kind) = wrong {
-      refuse(kind, number.span());
-    } else if let Some(carrier) = carrier
-      && gone.contains(&value)
-      && let Ok(value) = u32::try_from(value)
-    {
-      refuse(RefusalKind::Reserved(value, carrier), number.span());
+        },
+        number.span(),
+      );
     } else if let Some(&owner) = taken.get(&value) {
-      let owner = owner.to_owned();
-      let kind = match (carrier, u32::try_from(value)) {
-        (Some(Carrier::Fields), Ok(tag)) => RefusalKind::TagTaken(tag, owner),
-        _ => RefusalKind::NumberTaken(value, owner),
-      };
-      refuse(kind, number.span());
+      refuse(
+        RefusalKind::NumberTaken(value, owner.to_owned()),
+        number.span(),
+      );
     } else {
       taken.insert(value, name);
     }
   }
-
-  carrier?;
-  if !items.is_empty() && first.is_none() {
-    return None;
-  }
-  let mut all = gone;
-  all.extend(taken.into_keys());
-  Some(Places {
-    numbers: all
-      .into_iter()
-      .filter_map(|number| u32::try_from(number).ok())
-      .collect(),
-  })
+  None
 }

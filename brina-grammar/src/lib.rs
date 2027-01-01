@@ -8,7 +8,9 @@
 //! or together with a name that brina knows, such as `Vec<T>`. Whether an option fits the real type
 //! is for the compiler to say.
 //!
-//! - [`parse`] reads a derive's input.
+//! - [`parse`] reads a derive's input into a checked [`brina_codegen::Plan`], and
+//!   [`parse_with_spans`] also retains token spans for deferred emission diagnostics.
+//! - [`words`] reads a derive's input into its raw attribute word model [`ItemModel`].
 //! - A schema compiler has its own items. For each type it calls [`type_words`], then [`field()`]
 //!   for each field and for each argument of one. Then it calls [`numbers`] for all the fields
 //!   together, and once more for the arguments of each field that has some.
@@ -32,6 +34,7 @@ mod item;
 mod layer;
 mod names;
 mod places;
+mod plan;
 mod refusal;
 mod rust;
 
@@ -44,5 +47,6 @@ pub use item::{
 pub use layer::{Inside, KeyValue, Layer, LeafWord, Options, TypeShape, WireWord};
 pub use names::{Clash, Named, generated_names, name_clash};
 pub use places::{Numbered, Places, numbers};
+pub use plan::{Spans, parse, parse_with_spans};
 pub use refusal::Refusal;
-pub use rust::parse;
+pub use rust::words;
