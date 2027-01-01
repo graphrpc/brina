@@ -61,6 +61,78 @@ fn row_04_a_word_twice() {
 }
 
 #[test]
+fn new_type_words_refuse_wrong_values_duplicates_and_placement() {
+  check(
+    "#[brina(«field_codecs» = true)] struct S { #[brina(tag = 1)] id: u32 }",
+    &["`field_codecs` takes no value"],
+  );
+  check(
+    "#[brina(field_codecs)] #[brina(«field_codecs»)] struct S { #[brina(tag = 1)] id: u32 }",
+    &["`field_codecs` stands twice"],
+  );
+  check(
+    "#[brina(«equivalent» = 7)] struct S { #[brina(tag = 1)] id: u32 }",
+    &["`equivalent` takes a path: `equivalent = some::path`"],
+  );
+  check(
+    "#[brina(equivalent = User)] #[brina(«equivalent» = Other)] struct S { #[brina(tag = 1)] id: u32 }",
+    &["`equivalent` stands twice"],
+  );
+  check(
+    "#[brina(equivalent «=»)] struct S { #[brina(tag = 1)] id: u32 }",
+    &["expected a value: a number, a string, a word or a path"],
+  );
+  check(
+    "#[brina(«field_codecs»)] enum E { #[brina(number = 1)] A }",
+    &["`field_codecs` belongs to a message"],
+  );
+  check(
+    "#[brina(«equivalent» = User)] enum U { #[brina(number = 1)] A(Alpha) }",
+    &["`equivalent` belongs to a message"],
+  );
+  check(
+    "struct S { #[brina(tag = 1, «field_codecs»)] id: u32 }",
+    &[&format!("unknown word `field_codecs`. {RUST_WORDS}")],
+  );
+  check(
+    "struct S<#[«brina»(field_codecs)] T> { #[brina(tag = 1)] id: T }",
+    &["`#[brina(..)]` stands on a type, a field or a variant"],
+  );
+}
+
+#[test]
+fn shape_and_unknown_policy_words_refuse_bad_syntax() {
+  check(
+    "#[brina(«shapes»())] struct S { #[brina(tag = 1)] id: u32 }",
+    &["`shapes` takes words in parentheses: `shapes(..)`"],
+  );
+  check(
+    "#[brina(shapes(owned, «owned»))] struct S { #[brina(tag = 1)] id: u32 }",
+    &["`owned` stands twice"],
+  );
+  check(
+    "#[brina(shapes(owned, «extra»))] struct S { #[brina(tag = 1)] id: u32 }",
+    &["unknown word `extra`. Shapes are `owned`, `borrowed`, `partial` and `partial_borrowed`"],
+  );
+  check(
+    "#[brina(«deny_unknown_fields» = true)] struct S { #[brina(tag = 1)] id: u32 }",
+    &["`deny_unknown_fields` takes no value"],
+  );
+  check(
+    "#[brina(shapes(owned))] #[brina(«shapes»(owned))] struct S { #[brina(tag = 1)] id: u32 }",
+    &["`shapes` stands twice"],
+  );
+  check(
+    "#[brina(«shapes»(owned))] enum E { #[brina(number = 1)] A }",
+    &["`shapes` belongs to a message"],
+  );
+  check(
+    "#[brina(«deny_unknown_fields»)] enum E { #[brina(number = 1)] A }",
+    &["`deny_unknown_fields` belongs to a message"],
+  );
+}
+
+#[test]
 fn row_05_no_tag() {
   let text = "the field `a` has no tag, and the binary flavor needs one: `tag = N`";
   check("struct S { #[brina(bytes)] «a»: Vec<u8> }", &[text]);
@@ -973,8 +1045,9 @@ fn row_01_the_words_of_a_type() {
   check(
     "#[brina(«bogus»)] struct S {}",
     &[
-      "unknown word `bogus`. A type takes: `flavors`, `lazy`, `unknown_inline`, `crate`, `id`, \
-       `repr`, `reserved`, `keep_source`, `interface`, `implementors`, `allocator` and `needs`",
+      "unknown word `bogus`. A type takes: `flavors`, `lazy`, `unknown_inline`, `crate`, `field_codecs`, \
+       `equivalent`, `shapes`, `deny_unknown_fields`, `id`, `repr`, `reserved`, `keep_source`, \
+       `interface`, `implementors`, `allocator` and `needs`",
     ],
   );
   let entries = [word("lazy", 7, Value::Bare)];
