@@ -121,7 +121,7 @@ jobs:
         env:
           CARGO_TERM_COLOR: never
         run: |
-          cargo test -p brina-proto --doc refusals -- --show-output | sed 's/\x1b\[[0-9;]*m//g' | tee "$RUNNER_TEMP/said"
+          cargo test -p swan-proto --doc refusals -- --show-output | sed 's/\x1b\[[0-9;]*m//g' | tee "$RUNNER_TEMP/said"
           while read -r words; do
             grep -qF -- "$words" "$RUNNER_TEMP/said" || { echo "::error::the compiler does not say: $words"; exit 1; }
           done <<'END'
@@ -171,10 +171,10 @@ jobs:
             ${{ runner.os }}-nostd-${{ matrix.target }}-
       - name: Install Rust
         run: rustup update stable --no-self-update && rustup default stable && rustup target add ${{ matrix.target }}
-      - name: cargo build -p brina-proto --no-default-features
-        run: cargo build -p brina-proto --target ${{ matrix.target }} --no-default-features
-      - name: cargo build -p brina-proto --no-default-features --features alloc
-        run: cargo build -p brina-proto --target ${{ matrix.target }} --no-default-features --features alloc
+      - name: cargo build -p swan-proto --no-default-features
+        run: cargo build -p swan-proto --target ${{ matrix.target }} --no-default-features
+      - name: cargo build -p swan-proto --no-default-features --features alloc
+        run: cargo build -p swan-proto --target ${{ matrix.target }} --no-default-features --features alloc
       - name: cargo build --manifest-path no-std-witness/Cargo.toml --lib
         run: cargo build --manifest-path no-std-witness/Cargo.toml --lib --target ${{ matrix.target }}
 
@@ -202,8 +202,8 @@ jobs:
             ${{ runner.os }}-cross-${{ matrix.target }}-
       - name: Install Rust
         run: rustup update stable --no-self-update && rustup default stable && rustup target add ${{ matrix.target }}
-      - name: cargo build -p brina-proto --all-features
-        run: cargo build -p brina-proto --all-features --target ${{ matrix.target }}
+      - name: cargo build -p swan-proto --all-features
+        run: cargo build -p swan-proto --all-features --target ${{ matrix.target }}
 
   # A length in the format has 32 bits, and here a `usize` is no wider. `cross` builds for this target
   # and runs nothing.
@@ -226,10 +226,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y gcc-multilib
       - name: Install Rust
         run: rustup update stable --no-self-update && rustup default stable && rustup target add i686-unknown-linux-gnu
-      - name: cargo test -p brina-proto
-        run: cargo test -p brina-proto --target i686-unknown-linux-gnu
-      - name: cargo test -p brina-family
-        run: cargo test -p brina-family --target i686-unknown-linux-gnu
+      - name: cargo test -p swan-proto
+        run: cargo test -p swan-proto --target i686-unknown-linux-gnu
+      - name: cargo test -p swan-family
+        run: cargo test -p swan-family --target i686-unknown-linux-gnu
 
   # The reader, the codecs and whole messages against the reference decoders, which are scripts. Seed 1 is the same for
   # everybody. The number of the run brings new bodies and values each time, so when such a step alone
@@ -253,55 +253,55 @@ jobs:
       - name: Install Rust
         run: rustup update stable --no-self-update && rustup default stable
       - name: The reference checks itself
-        run: python3 -I brina-proto/tests/reference/wire_examples.py
+        run: python3 -I swan-proto/tests/reference/wire_examples.py
       - name: The reference for the values checks itself
-        run: python3 -I brina-proto/tests/reference/values.py
+        run: python3 -I swan-proto/tests/reference/values.py
       - name: The reference for the messages checks itself
-        run: python3 -I brina-proto/tests/reference/messages.py
+        run: python3 -I swan-proto/tests/reference/messages.py
       - name: The reference for the selectors checks itself
-        run: python3 -I brina-proto/tests/reference/selection.py
+        run: python3 -I swan-proto/tests/reference/selection.py
       - name: The reference for the family checks itself
-        run: python3 -I brina-proto/tests/reference/family.py
+        run: python3 -I swan-proto/tests/reference/family.py
       - name: Compare, with seed 1
         env:
-          BRINA_SEED: 1
-        run: cargo test -p brina-proto --test reference -- --ignored
+          SWAN_SEED: 1
+        run: cargo test -p swan-proto --test reference -- --ignored
       - name: Compare, with the number of this run
         env:
-          BRINA_SEED: ${{ github.run_number }}
-        run: cargo test -p brina-proto --test reference -- --ignored
+          SWAN_SEED: ${{ github.run_number }}
+        run: cargo test -p swan-proto --test reference -- --ignored
       - name: Compare whole messages, with seed 1
         env:
-          BRINA_SEED: 1
-        run: cargo test -p brina-family --test message -- --ignored
+          SWAN_SEED: 1
+        run: cargo test -p swan-family --test message -- --ignored
       - name: Compare whole messages, with the number of this run
         env:
-          BRINA_SEED: ${{ github.run_number }}
-        run: cargo test -p brina-family --test message -- --ignored
+          SWAN_SEED: ${{ github.run_number }}
+        run: cargo test -p swan-family --test message -- --ignored
       - name: Compare the selectors, with seed 1
         env:
-          BRINA_SEED: 1
-        run: cargo test -p brina-proto --test selectors -- --ignored
+          SWAN_SEED: 1
+        run: cargo test -p swan-proto --test selectors -- --ignored
       - name: Compare the selectors, with the number of this run
         env:
-          BRINA_SEED: ${{ github.run_number }}
-        run: cargo test -p brina-proto --test selectors -- --ignored
+          SWAN_SEED: ${{ github.run_number }}
+        run: cargo test -p swan-proto --test selectors -- --ignored
       - name: Compare the family, with seed 1
         env:
-          BRINA_SEED: 1
-        run: cargo test -p brina-family --test random -- --ignored
+          SWAN_SEED: 1
+        run: cargo test -p swan-family --test random -- --ignored
       - name: Compare the family, with the number of this run
         env:
-          BRINA_SEED: ${{ github.run_number }}
-        run: cargo test -p brina-family --test random -- --ignored
+          SWAN_SEED: ${{ github.run_number }}
+        run: cargo test -p swan-family --test random -- --ignored
       - name: Compare the values, with seed 1
         env:
-          BRINA_SEED: 1
-        run: cargo test -p brina-proto --test values -- --ignored
+          SWAN_SEED: 1
+        run: cargo test -p swan-proto --test values -- --ignored
       - name: Compare the values, with the number of this run
         env:
-          BRINA_SEED: ${{ github.run_number }}
-        run: cargo test -p brina-proto --test values -- --ignored
+          SWAN_SEED: ${{ github.run_number }}
+        run: cargo test -p swan-proto --test values -- --ignored
 
   fuzz:
     name: fuzz (${{ matrix.target }})
@@ -402,15 +402,15 @@ jobs:
               exit 1
               ;;
           esac
-      - name: cargo check --lib, each tier of brina-proto, and the family
+      - name: cargo check --lib, each tier of swan-proto, and the family
         run: |
-          cargo "+$MSRV" check -p brina-proto --lib --no-default-features
-          cargo "+$MSRV" check -p brina-proto --lib --no-default-features --features alloc
-          cargo "+$MSRV" check -p brina-proto --lib --no-default-features --features std
-          cargo "+$MSRV" check -p brina-proto --lib --all-features
-          cargo "+$MSRV" check -p brina --lib --no-default-features
-          cargo "+$MSRV" check -p brina --lib --all-features
-          cargo "+$MSRV" check -p brina-family --lib
+          cargo "+$MSRV" check -p swan-proto --lib --no-default-features
+          cargo "+$MSRV" check -p swan-proto --lib --no-default-features --features alloc
+          cargo "+$MSRV" check -p swan-proto --lib --no-default-features --features std
+          cargo "+$MSRV" check -p swan-proto --lib --all-features
+          cargo "+$MSRV" check -p swan --lib --no-default-features
+          cargo "+$MSRV" check -p swan --lib --all-features
+          cargo "+$MSRV" check -p swan-family --lib
 
   doc:
     name: doc
@@ -476,7 +476,7 @@ jobs:
         run: rustup update stable --no-self-update && rustup default stable
       - name: Count
         run: |
-          binary=$(cargo bench -p brina-family --bench counts --no-run --message-format=json \
+          binary=$(cargo bench -p swan-family --bench counts --no-run --message-format=json \
             | jq -r 'select(.reason == "compiler-artifact" and .target.name == "counts") | .executable' | tail -n 1)
           count() {
             valgrind --tool=callgrind --callgrind-out-file=/dev/null "$binary" "$1" "$2" 2>&1 \
