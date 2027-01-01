@@ -1,19 +1,19 @@
 //! Texts.
 
 use crate::{
-  brina::{Brina, Out, Reader, WireType, flavor::delimited_len},
   codec::{Decode, Encode, PartialDecode},
   context::{DecodeCx, SizeCx, WriteCx},
   error::{DecodeError, DecodeErrorKind, EncodeError},
   marker::{Leaf, StringMarker, Wire},
   shape::{Encodable, leaf::leaf_partial_encode},
+  sheer::{Out, Reader, Sheer, WireType, flavor::delimited_len},
 };
 
-impl Wire<Brina> for StringMarker {
+impl Wire<Sheer> for StringMarker {
   const WIRE_TYPE: Option<WireType> = Some(WireType::LengthDelimited);
 }
 
-impl Leaf<Brina> for StringMarker {
+impl Leaf<Sheer> for StringMarker {
   type Ref<'a>
     = &'a str
   where
@@ -22,52 +22,52 @@ impl Leaf<Brina> for StringMarker {
   #[inline]
   fn decode_ref<'a, A>(
     r: &mut Reader<'a>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<&'a str, DecodeError>
   where
     Self: 'a,
   {
-    <&'a str as Decode<'a, Brina, Self, A>>::decode(r, cx)
+    <&'a str as Decode<'a, Sheer, Self, A>>::decode(r, cx)
   }
 }
 
-impl Encode<Brina, StringMarker> for str {
+impl Encode<Sheer, StringMarker> for str {
   #[inline]
-  fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+  fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
     delimited_len(self.len())
   }
 
   #[inline]
-  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     out.varint32(u32::try_from(self.len()).map_err(|_| EncodeError::TooLong)?)?;
     out.put(self.as_bytes())
   }
 }
 
-leaf_partial_encode!(Brina, StringMarker, str);
+leaf_partial_encode!(Sheer, StringMarker, str);
 
-impl Encodable<Brina> for str {
+impl Encodable<Sheer> for str {
   type Value = StringMarker;
   type Single = StringMarker;
   type Element = StringMarker;
   const STREAM_ELEMENT: Option<WireType> = None;
 }
 
-impl<'de: 'a, 'a, A> Decode<'de, Brina, StringMarker, A> for &'a str {
+impl<'de: 'a, 'a, A> Decode<'de, Sheer, StringMarker, A> for &'a str {
   #[inline]
-  fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+  fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
     let text = r.delimited()?;
     core::str::from_utf8(text.rest())
       .map_err(|_| DecodeError::new(DecodeErrorKind::InvalidUtf8, text.offset()))
   }
 }
 
-impl<'de: 'a, 'a, A> PartialDecode<'de, Brina, StringMarker, A> for &'a str {
+impl<'de: 'a, 'a, A> PartialDecode<'de, Sheer, StringMarker, A> for &'a str {
   #[inline]
   fn partial_decode(
     r: &mut Reader<'de>,
     _: &(),
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::decode(r, cx)
   }
@@ -92,25 +92,25 @@ mod owned {
   /// How a type that holds a `str` is written.
   macro_rules! written_text {
     ($($ty:ty),*) => {$(
-      impl Encode<Brina, StringMarker> for $ty {
+      impl Encode<Sheer, StringMarker> for $ty {
         #[inline]
-        fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
-          <str as Encode<Brina, StringMarker>>::encoded_len(self, cx)
+        fn encoded_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
+          <str as Encode<Sheer, StringMarker>>::encoded_len(self, cx)
         }
 
         #[inline]
         fn encode(
           &self,
           out: &mut Out<'_>,
-          cx: &mut WriteCx<'_, Brina>,
+          cx: &mut WriteCx<'_, Sheer>,
         ) -> Result<(), EncodeError> {
-          <str as Encode<Brina, StringMarker>>::encode(self, out, cx)
+          <str as Encode<Sheer, StringMarker>>::encode(self, out, cx)
         }
       }
 
-      leaf_partial_encode!(Brina, StringMarker, $ty);
+      leaf_partial_encode!(Sheer, StringMarker, $ty);
 
-      impl Encodable<Brina> for $ty {
+      impl Encodable<Sheer> for $ty {
         type Value = StringMarker;
         type Single = StringMarker;
         type Element = StringMarker;
@@ -136,10 +136,10 @@ mod owned {
   /// impl, so the second time a lifetime has a name.
   macro_rules! owned_text {
     ($($ty:ty, [$($lifetime:lifetime)?] $named:ty, $beside:ty: |$text:ident| $from:expr;)*) => {$(
-      impl<'de> Decode<'de, Brina, StringMarker> for $ty {
-        fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+      impl<'de> Decode<'de, Sheer, StringMarker> for $ty {
+        fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
           let at = r.offset();
-          let $text = <&'de str as Decode<'de, Brina, StringMarker>>::decode(r, cx)?;
+          let $text = <&'de str as Decode<'de, Sheer, StringMarker>>::decode(r, cx)?;
           let bytes = header_and_items::<$beside, u8>($text.len(), at)?;
           cx.budget().charge_elements(bytes, 1, at)?;
           let copy: Result<Self, TryReserveError> = $from;
@@ -147,10 +147,10 @@ mod owned {
         }
       }
 
-      leaf_partial_decode!([] Brina, StringMarker, $ty, Global);
+      leaf_partial_decode!([] Sheer, StringMarker, $ty, Global);
 
-      impl<$($lifetime)?> IntoOwnedShape<Brina, $named> for &str {
-        fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<$named, DecodeError> {
+      impl<$($lifetime)?> IntoOwnedShape<Sheer, $named> for &str {
+        fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<$named, DecodeError> {
           let $text: &str = self;
           let bytes = header_and_items::<$beside, u8>($text.len(), 0)?;
           cx.charge_copy(bytes, 1)?;
@@ -159,7 +159,7 @@ mod owned {
         }
       }
 
-      impl Shape<Brina> for $ty {
+      impl Shape<Sheer> for $ty {
         type Ref<'a>
           = &'a str
         where
@@ -173,29 +173,29 @@ mod owned {
         where
           Self: 'a;
         vec_lists!(Global);
-        one_form!(Brina, Global);
+        one_form!(Sheer, Global);
 
         #[inline]
         fn decode_ref<'a>(
           r: &mut Reader<'a>,
-          cx: &mut DecodeCx<'_, Brina>,
+          cx: &mut DecodeCx<'_, Sheer>,
         ) -> Result<&'a str, DecodeError>
         where
           Self: 'a,
         {
-          <&'a str as Decode<'a, Brina, StringMarker>>::decode(r, cx)
+          <&'a str as Decode<'a, Sheer, StringMarker>>::decode(r, cx)
         }
 
         #[inline]
         fn decode_partial_ref<'a>(
           r: &mut Reader<'a>,
           _: &(),
-          cx: &mut DecodeCx<'_, Brina>,
+          cx: &mut DecodeCx<'_, Sheer>,
         ) -> Result<&'a str, DecodeError>
         where
           Self: 'a,
         {
-          <&'a str as Decode<'a, Brina, StringMarker>>::decode(r, cx)
+          <&'a str as Decode<'a, Sheer, StringMarker>>::decode(r, cx)
         }
       }
     )*};

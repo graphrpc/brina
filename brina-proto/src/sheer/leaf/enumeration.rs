@@ -5,22 +5,22 @@
 //! here.
 
 use crate::{
-  brina::{Brina, Out, Reader, WireType, flavor::varint_len},
   codec::PartialEncode,
   context::DecodeCx,
   enumeration::{Enum, EnumRepr},
   error::{DecodeError, DecodeErrorKind, EncodeError},
   marker::{EnumMarker, Leaf, Wire},
+  sheer::{Out, Reader, Sheer, WireType, flavor::varint_len},
 };
 
-impl<E: Enum> Wire<Brina> for EnumMarker<E> {
+impl<E: Enum> Wire<Sheer> for EnumMarker<E> {
   const WIRE_TYPE: Option<WireType> = Some(WireType::Varint);
   const ZIGZAG: bool = <E::Repr as EnumRepr>::SIGNED;
 }
 
-impl<E> Leaf<Brina> for EnumMarker<E>
+impl<E> Leaf<Sheer> for EnumMarker<E>
 where
-  E: Enum + PartialEncode<Brina, Self>,
+  E: Enum + PartialEncode<Sheer, Self>,
 {
   type Ref<'a>
     = E
@@ -29,7 +29,7 @@ where
 
   // As the codec of each enum does. No bound can say that it is there under every allocator.
   #[inline]
-  fn decode_ref<'a, A>(r: &mut Reader<'a>, _: &mut DecodeCx<'_, Brina, A>) -> Result<E, DecodeError>
+  fn decode_ref<'a, A>(r: &mut Reader<'a>, _: &mut DecodeCx<'_, Sheer, A>) -> Result<E, DecodeError>
   where
     Self: 'a,
   {
@@ -70,7 +70,7 @@ pub fn enum_decode<E: Enum>(r: &mut Reader<'_>) -> Result<E, DecodeError> {
 }
 
 /// Writes all that the enum `$ty` needs to be a leaf, under the flavor that is named:
-/// `enum_leaf!(Color: Brina)`. `$ty` implements [`Enum`](crate::enumeration::Enum).
+/// `enum_leaf!(Color: Sheer)`. `$ty` implements [`Enum`](crate::enumeration::Enum).
 ///
 /// It gives the enum the shapes of a leaf, [`Number`](crate::numbers::Number) for its lists, and the
 /// codecs under [`EnumMarker<$ty>`](crate::marker::EnumMarker). Its three markers are all that one.
@@ -79,7 +79,7 @@ pub fn enum_decode<E: Enum>(r: &mut Reader<'_>) -> Result<E, DecodeError> {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! enum_leaf {
-  ($ty:ty: Brina) => {
+  ($ty:ty: Sheer) => {
     $crate::__whole_leaf!($ty);
     $crate::__copied_leaf!($ty);
 
@@ -93,46 +93,46 @@ macro_rules! enum_leaf {
       }
     }
 
-    impl $crate::codec::Encode<$crate::brina::Brina, $crate::marker::EnumMarker<$ty>> for $ty {
+    impl $crate::codec::Encode<$crate::sheer::Sheer, $crate::marker::EnumMarker<$ty>> for $ty {
       #[inline]
       fn encoded_len(
         &self,
-        _: &mut $crate::context::SizeCx<'_, $crate::brina::Brina>,
+        _: &mut $crate::context::SizeCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::primitive::usize {
-        $crate::brina::__private::enum_encoded_len(*self)
+        $crate::sheer::__private::enum_encoded_len(*self)
       }
 
       #[inline]
       fn encode(
         &self,
-        out: &mut $crate::brina::Out<'_>,
-        _: &mut $crate::context::WriteCx<'_, $crate::brina::Brina>,
+        out: &mut $crate::sheer::Out<'_>,
+        _: &mut $crate::context::WriteCx<'_, $crate::sheer::Sheer>,
       ) -> ::core::result::Result<(), $crate::error::EncodeError> {
-        $crate::brina::__private::enum_encode(*self, out)
+        $crate::sheer::__private::enum_encode(*self, out)
       }
     }
 
     impl<'__brina_de, __BrinaA>
       $crate::codec::Decode<
         '__brina_de,
-        $crate::brina::Brina,
+        $crate::sheer::Sheer,
         $crate::marker::EnumMarker<$ty>,
         __BrinaA,
       > for $ty
     {
       #[inline]
       fn decode(
-        __brina_r: &mut $crate::brina::Reader<'__brina_de>,
-        _: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, __BrinaA>,
+        __brina_r: &mut $crate::sheer::Reader<'__brina_de>,
+        _: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, __BrinaA>,
       ) -> ::core::result::Result<Self, $crate::error::DecodeError> {
-        $crate::brina::__private::enum_decode(__brina_r)
+        $crate::sheer::__private::enum_decode(__brina_r)
       }
     }
 
-    $crate::__leaf_partial_encode!($crate::brina::Brina, $crate::marker::EnumMarker<$ty>, $ty);
-    $crate::__leaf_partial_decode!($crate::brina::Brina, $crate::marker::EnumMarker<$ty>, $ty);
+    $crate::__leaf_partial_encode!($crate::sheer::Sheer, $crate::marker::EnumMarker<$ty>, $ty);
+    $crate::__leaf_partial_decode!($crate::sheer::Sheer, $crate::marker::EnumMarker<$ty>, $ty);
     $crate::__number_shape!(
-      $crate::brina::Brina,
+      $crate::sheer::Sheer,
       $ty,
       $crate::marker::EnumMarker<$ty>,
       $crate::marker::EnumMarker<$ty>,

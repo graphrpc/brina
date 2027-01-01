@@ -5,7 +5,7 @@
 /// What a borrowed shape holds for the marker of a scalar: the value itself.
 macro_rules! scalar_leaf {
   ($schema:ty, $encoding:ty) => {
-    impl $crate::marker::Leaf<$crate::brina::Brina>
+    impl $crate::marker::Leaf<$crate::sheer::Sheer>
       for $crate::marker::ScalarMarker<$schema, $encoding>
     {
       type Ref<'a>
@@ -15,13 +15,13 @@ macro_rules! scalar_leaf {
 
       #[inline]
       fn decode_ref<'a, A>(
-        r: &mut $crate::brina::Reader<'a>,
-        cx: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, A>,
+        r: &mut $crate::sheer::Reader<'a>,
+        cx: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, A>,
       ) -> Result<$schema, $crate::error::DecodeError>
       where
         Self: 'a,
       {
-        <$schema as $crate::codec::Decode<'a, $crate::brina::Brina, Self, A>>::decode(r, cx)
+        <$schema as $crate::codec::Decode<'a, $crate::sheer::Sheer, Self, A>>::decode(r, cx)
       }
     }
   };
@@ -30,14 +30,14 @@ macro_rules! scalar_leaf {
 /// The scalar `$schema` as a varint.
 macro_rules! varint_wire {
   ($schema:ty, zigzag: $zigzag:literal) => {
-    impl $crate::marker::Wire<$crate::brina::Brina>
-      for $crate::marker::ScalarMarker<$schema, $crate::brina::encoding::Varint>
+    impl $crate::marker::Wire<$crate::sheer::Sheer>
+      for $crate::marker::ScalarMarker<$schema, $crate::sheer::encoding::Varint>
     {
-      const WIRE_TYPE: Option<$crate::brina::WireType> = Some($crate::brina::WireType::Varint);
+      const WIRE_TYPE: Option<$crate::sheer::WireType> = Some($crate::sheer::WireType::Varint);
       const ZIGZAG: bool = $zigzag;
     }
 
-    scalar_leaf!($schema, $crate::brina::encoding::Varint);
+    scalar_leaf!($schema, $crate::sheer::encoding::Varint);
   };
 }
 
@@ -45,10 +45,10 @@ macro_rules! varint_wire {
 /// inside a packed list, and has `None` for `$wire`.
 macro_rules! fixed_wire {
   ($schema:ty, $encoding:ty, $width:literal, $wire:expr) => {
-    impl $crate::marker::Wire<$crate::brina::Brina>
+    impl $crate::marker::Wire<$crate::sheer::Sheer>
       for $crate::marker::ScalarMarker<$schema, $encoding>
     {
-      const WIRE_TYPE: Option<$crate::brina::WireType> = $wire;
+      const WIRE_TYPE: Option<$crate::sheer::WireType> = $wire;
       const FIXED: Option<usize> = Some($width);
     }
 
@@ -62,21 +62,21 @@ macro_rules! varint_codec {
   ($ty:ty as $schema:ty, $varint:ident, |$value:ident| $to:expr, |$number:ident| $from:expr) => {
     impl
       $crate::codec::Encode<
-        $crate::brina::Brina,
-        $crate::marker::ScalarMarker<$schema, $crate::brina::encoding::Varint>,
+        $crate::sheer::Sheer,
+        $crate::marker::ScalarMarker<$schema, $crate::sheer::encoding::Varint>,
       > for $ty
     {
       #[inline]
-      fn encoded_len(&self, _: &mut $crate::context::SizeCx<'_, $crate::brina::Brina>) -> usize {
+      fn encoded_len(&self, _: &mut $crate::context::SizeCx<'_, $crate::sheer::Sheer>) -> usize {
         let $value = *self;
-        $crate::brina::flavor::varint_len($to)
+        $crate::sheer::flavor::varint_len($to)
       }
 
       #[inline]
       fn encode(
         &self,
-        out: &mut $crate::brina::Out<'_>,
-        _: &mut $crate::context::WriteCx<'_, $crate::brina::Brina>,
+        out: &mut $crate::sheer::Out<'_>,
+        _: &mut $crate::context::WriteCx<'_, $crate::sheer::Sheer>,
       ) -> Result<(), $crate::error::EncodeError> {
         let $value = *self;
         out.$varint($to)
@@ -86,15 +86,15 @@ macro_rules! varint_codec {
     impl<'de, A>
       $crate::codec::Decode<
         'de,
-        $crate::brina::Brina,
-        $crate::marker::ScalarMarker<$schema, $crate::brina::encoding::Varint>,
+        $crate::sheer::Sheer,
+        $crate::marker::ScalarMarker<$schema, $crate::sheer::encoding::Varint>,
         A,
       > for $ty
     {
       #[inline]
       fn decode(
-        r: &mut $crate::brina::Reader<'de>,
-        _: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, A>,
+        r: &mut $crate::sheer::Reader<'de>,
+        _: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, A>,
       ) -> Result<Self, $crate::error::DecodeError> {
         let at = r.offset();
         let $number = r.$varint()?;
@@ -104,13 +104,13 @@ macro_rules! varint_codec {
     }
 
     $crate::shape::leaf::leaf_partial_encode!(
-      $crate::brina::Brina,
-      $crate::marker::ScalarMarker<$schema, $crate::brina::encoding::Varint>,
+      $crate::sheer::Sheer,
+      $crate::marker::ScalarMarker<$schema, $crate::sheer::encoding::Varint>,
       $ty
     );
     $crate::shape::leaf::leaf_partial_decode!(
-      $crate::brina::Brina,
-      $crate::marker::ScalarMarker<$schema, $crate::brina::encoding::Varint>,
+      $crate::sheer::Sheer,
+      $crate::marker::ScalarMarker<$schema, $crate::sheer::encoding::Varint>,
       $ty
     );
   };
@@ -125,20 +125,20 @@ macro_rules! fixed_codec {
   ) => {
     impl
       $crate::codec::Encode<
-        $crate::brina::Brina,
+        $crate::sheer::Sheer,
         $crate::marker::ScalarMarker<$schema, $encoding>,
       > for $ty
     {
       #[inline]
-      fn encoded_len(&self, _: &mut $crate::context::SizeCx<'_, $crate::brina::Brina>) -> usize {
+      fn encoded_len(&self, _: &mut $crate::context::SizeCx<'_, $crate::sheer::Sheer>) -> usize {
         $width
       }
 
       #[inline]
       fn encode(
         &self,
-        out: &mut $crate::brina::Out<'_>,
-        _: &mut $crate::context::WriteCx<'_, $crate::brina::Brina>,
+        out: &mut $crate::sheer::Out<'_>,
+        _: &mut $crate::context::WriteCx<'_, $crate::sheer::Sheer>,
       ) -> Result<(), $crate::error::EncodeError> {
         let $value = *self;
         let bytes: [u8; $width] = $to;
@@ -149,15 +149,15 @@ macro_rules! fixed_codec {
     impl<'de, A>
       $crate::codec::Decode<
         'de,
-        $crate::brina::Brina,
+        $crate::sheer::Sheer,
         $crate::marker::ScalarMarker<$schema, $encoding>,
         A,
       > for $ty
     {
       #[inline]
       fn decode(
-        r: &mut $crate::brina::Reader<'de>,
-        _: &mut $crate::context::DecodeCx<'_, $crate::brina::Brina, A>,
+        r: &mut $crate::sheer::Reader<'de>,
+        _: &mut $crate::context::DecodeCx<'_, $crate::sheer::Sheer, A>,
       ) -> Result<Self, $crate::error::DecodeError> {
         let at = r.offset();
         let $bytes: [u8; $width] = r.array()?;
@@ -167,12 +167,12 @@ macro_rules! fixed_codec {
     }
 
     $crate::shape::leaf::leaf_partial_encode!(
-      $crate::brina::Brina,
+      $crate::sheer::Sheer,
       $crate::marker::ScalarMarker<$schema, $encoding>,
       $ty
     );
     $crate::shape::leaf::leaf_partial_decode!(
-      $crate::brina::Brina,
+      $crate::sheer::Sheer,
       $crate::marker::ScalarMarker<$schema, $encoding>,
       $ty
     );

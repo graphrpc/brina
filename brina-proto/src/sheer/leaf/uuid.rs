@@ -6,9 +6,9 @@
 use uuid_1::Uuid;
 
 use crate::{
-  brina::{Brina, WireType, encoding::Fixed128},
   marker::ScalarMarker,
   shape::leaf::number_shape,
+  sheer::{Sheer, WireType, encoding::Fixed128},
 };
 
 fixed_wire!(Uuid, Fixed128, 16, Some(WireType::Fixed128));
@@ -22,7 +22,7 @@ fixed_codec!(
 );
 
 number_shape!(
-  Brina,
+  Sheer,
   Uuid,
   ScalarMarker<Uuid, Fixed128>,
   ScalarMarker<Uuid, Fixed128>,
@@ -33,9 +33,9 @@ number_shape!(
 mod tests {
   use super::*;
   use crate::{
-    brina::{Context, Out, Reader},
     codec::{Decode, Encode},
     context::{DecodeCx, SizeCx, WriteCx},
+    sheer::{Context, Out, Reader},
   };
 
   #[test]
@@ -49,15 +49,15 @@ mod tests {
     let mut buf = [0_u8; 16];
     let mut sizes = SizeCx::new(&context);
     let len =
-      <Uuid as Encode<Brina, ScalarMarker<Uuid, Fixed128>>>::encoded_len(&value, &mut sizes);
+      <Uuid as Encode<Sheer, ScalarMarker<Uuid, Fixed128>>>::encoded_len(&value, &mut sizes);
     assert_eq!(len, 16);
     let mut wcx = WriteCx::after(sizes).unwrap();
     let mut out = Out::new(&mut buf);
-    <Uuid as Encode<Brina, ScalarMarker<Uuid, Fixed128>>>::encode(&value, &mut out, &mut wcx)
+    <Uuid as Encode<Sheer, ScalarMarker<Uuid, Fixed128>>>::encode(&value, &mut out, &mut wcx)
       .unwrap();
     wcx.finish().unwrap();
     assert_eq!(buf, raw);
-    let decoded = <Uuid as Decode<'_, Brina, ScalarMarker<Uuid, Fixed128>>>::decode(
+    let decoded = <Uuid as Decode<'_, Sheer, ScalarMarker<Uuid, Fixed128>>>::decode(
       &mut Reader::new(&buf),
       &mut DecodeCx::new(&context),
     )

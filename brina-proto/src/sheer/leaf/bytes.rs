@@ -1,23 +1,23 @@
 //! Strings of bytes, and the opaque values of 16 and 32 bytes.
 
 use crate::{
-  brina::{
-    Brina, Out, Reader, WireType,
-    encoding::{Fixed128, Fixed256},
-    flavor::delimited_len,
-  },
   codec::{Decode, Encode, PartialDecode, PartialEncode},
   context::{DecodeCx, SizeCx, WriteCx},
   error::{DecodeError, DecodeErrorKind, EncodeError, Rejected},
   marker::{BytesMarker, Leaf, Wire},
   shape::leaf::leaf_partial_encode,
+  sheer::{
+    Out, Reader, Sheer, WireType,
+    encoding::{Fixed128, Fixed256},
+    flavor::delimited_len,
+  },
 };
 
-impl Wire<Brina> for BytesMarker {
+impl Wire<Sheer> for BytesMarker {
   const WIRE_TYPE: Option<WireType> = Some(WireType::LengthDelimited);
 }
 
-impl Leaf<Brina> for BytesMarker {
+impl Leaf<Sheer> for BytesMarker {
   type Ref<'a>
     = &'a [u8]
   where
@@ -26,64 +26,64 @@ impl Leaf<Brina> for BytesMarker {
   #[inline]
   fn decode_ref<'a, A>(
     r: &mut Reader<'a>,
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<&'a [u8], DecodeError>
   where
     Self: 'a,
   {
-    <&'a [u8] as Decode<'a, Brina, Self, A>>::decode(r, cx)
+    <&'a [u8] as Decode<'a, Sheer, Self, A>>::decode(r, cx)
   }
 }
 
-impl Encode<Brina, BytesMarker> for [u8] {
+impl Encode<Sheer, BytesMarker> for [u8] {
   #[inline]
-  fn encoded_len(&self, _: &mut SizeCx<'_, Brina>) -> usize {
+  fn encoded_len(&self, _: &mut SizeCx<'_, Sheer>) -> usize {
     delimited_len(self.len())
   }
 
   #[inline]
-  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
+  fn encode(&self, out: &mut Out<'_>, _: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
     out.varint32(u32::try_from(self.len()).map_err(|_| EncodeError::TooLong)?)?;
     out.put(self)
   }
 }
 
-leaf_partial_encode!(Brina, BytesMarker, [u8]);
+leaf_partial_encode!(Sheer, BytesMarker, [u8]);
 
-impl<'de: 'a, 'a, A> Decode<'de, Brina, BytesMarker, A> for &'a [u8] {
+impl<'de: 'a, 'a, A> Decode<'de, Sheer, BytesMarker, A> for &'a [u8] {
   #[inline]
-  fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+  fn decode(r: &mut Reader<'de>, _: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
     r.delimited().map(|bytes| bytes.rest())
   }
 }
 
-impl<'de: 'a, 'a, A> PartialDecode<'de, Brina, BytesMarker, A> for &'a [u8] {
+impl<'de: 'a, 'a, A> PartialDecode<'de, Sheer, BytesMarker, A> for &'a [u8] {
   #[inline]
   fn partial_decode(
     r: &mut Reader<'de>,
     _: &(),
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
     Self::decode(r, cx)
   }
 }
 
-impl<const N: usize> Encode<Brina, BytesMarker> for [u8; N] {
+impl<const N: usize> Encode<Sheer, BytesMarker> for [u8; N] {
   #[inline]
-  fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
-    <[u8] as Encode<Brina, BytesMarker>>::encoded_len(self, cx)
+  fn encoded_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
+    <[u8] as Encode<Sheer, BytesMarker>>::encoded_len(self, cx)
   }
 
   #[inline]
-  fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
-    <[u8] as Encode<Brina, BytesMarker>>::encode(self, out, cx)
+  fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
+    <[u8] as Encode<Sheer, BytesMarker>>::encode(self, out, cx)
   }
 }
 
-impl<const N: usize> PartialEncode<Brina, BytesMarker> for [u8; N] {
+impl<const N: usize> PartialEncode<Sheer, BytesMarker> for [u8; N] {
   #[inline]
-  fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Brina>) -> usize {
-    <[u8] as Encode<Brina, BytesMarker>>::encoded_len(self, cx)
+  fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Sheer>) -> usize {
+    <[u8] as Encode<Sheer, BytesMarker>>::encoded_len(self, cx)
   }
 
   #[inline]
@@ -91,16 +91,16 @@ impl<const N: usize> PartialEncode<Brina, BytesMarker> for [u8; N] {
     &self,
     _: &(),
     out: &mut Out<'_>,
-    cx: &mut WriteCx<'_, Brina>,
+    cx: &mut WriteCx<'_, Sheer>,
   ) -> Result<(), EncodeError> {
-    <[u8] as Encode<Brina, BytesMarker>>::encode(self, out, cx)
+    <[u8] as Encode<Sheer, BytesMarker>>::encode(self, out, cx)
   }
 }
 
-impl<'de, const N: usize, A> Decode<'de, Brina, BytesMarker, A> for [u8; N] {
-  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+impl<'de, const N: usize, A> Decode<'de, Sheer, BytesMarker, A> for [u8; N] {
+  fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
     let at = r.offset();
-    let bytes = <&'de [u8] as Decode<'de, Brina, BytesMarker, A>>::decode(r, cx)?;
+    let bytes = <&'de [u8] as Decode<'de, Sheer, BytesMarker, A>>::decode(r, cx)?;
     if bytes.len() > N {
       return Err(DecodeError::new(DecodeErrorKind::CapacityExceeded, at));
     }
@@ -113,14 +113,14 @@ impl<'de, const N: usize, A> Decode<'de, Brina, BytesMarker, A> for [u8; N] {
   }
 }
 
-impl<'de, const N: usize, A> PartialDecode<'de, Brina, BytesMarker, A> for [u8; N] {
+impl<'de, const N: usize, A> PartialDecode<'de, Sheer, BytesMarker, A> for [u8; N] {
   #[inline]
   fn partial_decode(
     r: &mut Reader<'de>,
     _: &(),
-    cx: &mut DecodeCx<'_, Brina, A>,
+    cx: &mut DecodeCx<'_, Sheer, A>,
   ) -> Result<Self, DecodeError> {
-    <Self as Decode<'de, Brina, BytesMarker, A>>::decode(r, cx)
+    <Self as Decode<'de, Sheer, BytesMarker, A>>::decode(r, cx)
   }
 }
 
@@ -143,26 +143,26 @@ mod owned {
   /// memory from `$by`. The parameters stand in brackets, for who writes it and for who reads it.
   macro_rules! owned_bytes {
     ($([$($written:tt)*] [$($read:tt)*] $ty:ty, $by:ty: |$bytes:ident| $from:expr;)*) => {$(
-      impl<$($written)*> Encode<Brina, BytesMarker> for $ty {
+      impl<$($written)*> Encode<Sheer, BytesMarker> for $ty {
         #[inline]
-        fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
-          <[u8] as Encode<Brina, BytesMarker>>::encoded_len(self, cx)
+        fn encoded_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
+          <[u8] as Encode<Sheer, BytesMarker>>::encoded_len(self, cx)
         }
 
         #[inline]
         fn encode(
           &self,
           out: &mut Out<'_>,
-          cx: &mut WriteCx<'_, Brina>,
+          cx: &mut WriteCx<'_, Sheer>,
         ) -> Result<(), EncodeError> {
-          <[u8] as Encode<Brina, BytesMarker>>::encode(self, out, cx)
+          <[u8] as Encode<Sheer, BytesMarker>>::encode(self, out, cx)
         }
       }
 
-      impl<$($written)*> PartialEncode<Brina, BytesMarker> for $ty {
+      impl<$($written)*> PartialEncode<Sheer, BytesMarker> for $ty {
         #[inline]
-        fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Brina>) -> usize {
-          <[u8] as Encode<Brina, BytesMarker>>::encoded_len(self, cx)
+        fn partial_encoded_len(&self, _: &(), cx: &mut SizeCx<'_, Sheer>) -> usize {
+          <[u8] as Encode<Sheer, BytesMarker>>::encoded_len(self, cx)
         }
 
         #[inline]
@@ -170,19 +170,19 @@ mod owned {
           &self,
           _: &(),
           out: &mut Out<'_>,
-          cx: &mut WriteCx<'_, Brina>,
+          cx: &mut WriteCx<'_, Sheer>,
         ) -> Result<(), EncodeError> {
-          <[u8] as Encode<Brina, BytesMarker>>::encode(self, out, cx)
+          <[u8] as Encode<Sheer, BytesMarker>>::encode(self, out, cx)
         }
       }
 
-      impl<'de, $($read)*> Decode<'de, Brina, BytesMarker, $by> for $ty {
+      impl<'de, $($read)*> Decode<'de, Sheer, BytesMarker, $by> for $ty {
         fn decode(
           r: &mut Reader<'de>,
-          cx: &mut DecodeCx<'_, Brina, $by>,
+          cx: &mut DecodeCx<'_, Sheer, $by>,
         ) -> Result<Self, DecodeError> {
           let at = r.offset();
-          let bytes = <&'de [u8] as Decode<'de, Brina, BytesMarker, $by>>::decode(r, cx)?;
+          let bytes = <&'de [u8] as Decode<'de, Sheer, BytesMarker, $by>>::decode(r, cx)?;
           let mut $bytes = cx.budget().list();
           cx.budget().make_exact_room(&mut $bytes, bytes.len(), at)?;
           $bytes.extend_from_slice(bytes);
@@ -190,7 +190,7 @@ mod owned {
         }
       }
 
-      leaf_partial_decode!([, $($read)*] Brina, BytesMarker, $ty, $by);
+      leaf_partial_decode!([, $($read)*] Sheer, BytesMarker, $ty, $by);
     )*};
   }
   owned_bytes! {
@@ -199,10 +199,10 @@ mod owned {
   }
 
   // `Box<[u8], A>`, `Rc<[u8]>` and `Arc<[u8]>` are written by the `?Sized` pointer impls over `[u8]`.
-  impl<'de, A: Allocator + Clone> Decode<'de, Brina, BytesMarker, A> for Box<[u8], A> {
-    fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina, A>) -> Result<Self, DecodeError> {
+  impl<'de, A: Allocator + Clone> Decode<'de, Sheer, BytesMarker, A> for Box<[u8], A> {
+    fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer, A>) -> Result<Self, DecodeError> {
       let at = r.offset();
-      let bytes = <&'de [u8] as Decode<'de, Brina, BytesMarker, A>>::decode(r, cx)?;
+      let bytes = <&'de [u8] as Decode<'de, Sheer, BytesMarker, A>>::decode(r, cx)?;
       let mut copy = cx.budget().list();
       cx.budget().make_exact_room(&mut copy, bytes.len(), at)?;
       copy.extend_from_slice(bytes);
@@ -210,14 +210,14 @@ mod owned {
     }
   }
 
-  leaf_partial_decode!([, A: Allocator + Clone] Brina, BytesMarker, Box<[u8], A>, A);
+  leaf_partial_decode!([, A: Allocator + Clone] Sheer, BytesMarker, Box<[u8], A>, A);
 
   macro_rules! shared_bytes {
     ($ptr:ident) => {
-      impl<'de> Decode<'de, Brina, BytesMarker> for $ptr<[u8]> {
-        fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+      impl<'de> Decode<'de, Sheer, BytesMarker> for $ptr<[u8]> {
+        fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
           let at = r.offset();
-          let bytes = <&'de [u8] as Decode<'de, Brina, BytesMarker>>::decode(r, cx)?;
+          let bytes = <&'de [u8] as Decode<'de, Sheer, BytesMarker>>::decode(r, cx)?;
           let cost = slice_counted_bytes::<u8>(bytes.len())
             .ok_or(DecodeError::new(DecodeErrorKind::MemoryLimit, at))?;
           cx.budget().charge_elements(1, cost, at)?;
@@ -225,7 +225,7 @@ mod owned {
         }
       }
 
-      leaf_partial_decode!([] Brina, BytesMarker, $ptr<[u8]>, Global);
+      leaf_partial_decode!([] Sheer, BytesMarker, $ptr<[u8]>, Global);
     };
   }
   shared_bytes!(Rc);

@@ -11,32 +11,32 @@
 use bytes_1::Bytes;
 
 use crate::{
-  brina::{Brina, Out, WireType},
   codec::{EachRef, Encode, PartialEncode, Select, Whole},
   context::{SizeCx, WriteCx},
   error::EncodeError,
   flavor::Flavor,
   marker::{BytesMarker, ListMarker, Wire},
   shape::{Encodable, leaf::leaf_partial_encode},
+  sheer::{Out, Sheer, WireType},
 };
 
 crate::__whole_leaf!(Bytes);
 
-impl Encode<Brina, BytesMarker> for Bytes {
+impl Encode<Sheer, BytesMarker> for Bytes {
   #[inline]
-  fn encoded_len(&self, cx: &mut SizeCx<'_, Brina>) -> usize {
-    <[u8] as Encode<Brina, BytesMarker>>::encoded_len(self, cx)
+  fn encoded_len(&self, cx: &mut SizeCx<'_, Sheer>) -> usize {
+    <[u8] as Encode<Sheer, BytesMarker>>::encoded_len(self, cx)
   }
 
   #[inline]
-  fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Brina>) -> Result<(), EncodeError> {
-    <[u8] as Encode<Brina, BytesMarker>>::encode(self, out, cx)
+  fn encode(&self, out: &mut Out<'_>, cx: &mut WriteCx<'_, Sheer>) -> Result<(), EncodeError> {
+    <[u8] as Encode<Sheer, BytesMarker>>::encode(self, out, cx)
   }
 }
 
-leaf_partial_encode!(Brina, BytesMarker, Bytes);
+leaf_partial_encode!(Sheer, BytesMarker, Bytes);
 
-impl Encodable<Brina> for Bytes {
+impl Encodable<Sheer> for Bytes {
   type Value = BytesMarker;
   type Single = BytesMarker;
   type Element = BytesMarker;
@@ -88,7 +88,6 @@ mod owned {
   use super::*;
   use crate::{
     alloc::Global,
-    brina::Reader,
     codec::{Decode, Grow, PartialDecode},
     context::DecodeCx,
     error::{DecodeError, DecodeErrorKind},
@@ -98,6 +97,7 @@ mod owned {
       leaf::leaf_partial_decode,
       list::{one_form, push, vec_lists},
     },
+    sheer::Reader,
   };
 
   /// Turns `bytes` into a `Bytes` without extra allocation when `len == capacity` (`From<Vec<u8>>`
@@ -145,10 +145,10 @@ mod owned {
     Ok(Bytes::from(joined))
   }
 
-  impl<'de> Decode<'de, Brina, BytesMarker> for Bytes {
-    fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Brina>) -> Result<Self, DecodeError> {
+  impl<'de> Decode<'de, Sheer, BytesMarker> for Bytes {
+    fn decode(r: &mut Reader<'de>, cx: &mut DecodeCx<'_, Sheer>) -> Result<Self, DecodeError> {
       let at = r.offset();
-      let bytes = <&'de [u8] as Decode<'de, Brina, BytesMarker>>::decode(r, cx)?;
+      let bytes = <&'de [u8] as Decode<'de, Sheer, BytesMarker>>::decode(r, cx)?;
       if bytes.is_empty() {
         return Ok(Self::new());
       }
@@ -159,10 +159,10 @@ mod owned {
     }
   }
 
-  leaf_partial_decode!([] Brina, BytesMarker, Bytes, Global);
+  leaf_partial_decode!([] Sheer, BytesMarker, Bytes, Global);
 
-  impl IntoOwnedShape<Brina, Bytes> for &[u8] {
-    fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Brina>) -> Result<Bytes, DecodeError> {
+  impl IntoOwnedShape<Sheer, Bytes> for &[u8] {
+    fn to_owned_shape(&self, cx: &mut DecodeCx<'_, Sheer>) -> Result<Bytes, DecodeError> {
       if self.is_empty() {
         return Ok(Bytes::new());
       }
@@ -173,7 +173,7 @@ mod owned {
     }
   }
 
-  impl Shape<Brina> for Bytes {
+  impl Shape<Sheer> for Bytes {
     type Ref<'a>
       = &'a [u8]
     where
@@ -187,29 +187,29 @@ mod owned {
     where
       Self: 'a;
     vec_lists!(Global);
-    one_form!(Brina, Global);
+    one_form!(Sheer, Global);
 
     #[inline]
     fn decode_ref<'a>(
       r: &mut Reader<'a>,
-      cx: &mut DecodeCx<'_, Brina>,
+      cx: &mut DecodeCx<'_, Sheer>,
     ) -> Result<&'a [u8], DecodeError>
     where
       Self: 'a,
     {
-      <&'a [u8] as Decode<'a, Brina, BytesMarker>>::decode(r, cx)
+      <&'a [u8] as Decode<'a, Sheer, BytesMarker>>::decode(r, cx)
     }
 
     #[inline]
     fn decode_partial_ref<'a>(
       r: &mut Reader<'a>,
       _: &(),
-      cx: &mut DecodeCx<'_, Brina>,
+      cx: &mut DecodeCx<'_, Sheer>,
     ) -> Result<&'a [u8], DecodeError>
     where
       Self: 'a,
     {
-      <&'a [u8] as Decode<'a, Brina, BytesMarker>>::decode(r, cx)
+      <&'a [u8] as Decode<'a, Sheer, BytesMarker>>::decode(r, cx)
     }
   }
 

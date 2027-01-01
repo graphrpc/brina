@@ -1,12 +1,12 @@
 //! Floats, in their own width. Their bits are kept as they are, those of a NaN too.
 
 use crate::{
-  brina::{
-    Brina, WireType,
-    encoding::{Fixed32, Fixed64},
-  },
   marker::ScalarMarker,
   shape::leaf::number_shape,
+  sheer::{
+    Sheer, WireType,
+    encoding::{Fixed32, Fixed64},
+  },
 };
 
 /// The float `$ty`, which has one encoding.
@@ -21,7 +21,7 @@ macro_rules! float {
       |bytes| { Ok($ty::from_le_bytes(bytes)) }
     );
     number_shape!(
-      Brina,
+      Sheer,
       $ty,
       ScalarMarker<$ty, $encoding>,
       ScalarMarker<$ty, $encoding>,
