@@ -12,6 +12,7 @@ libfuzzer-sys = "0.4"
 packvec = { version = "0.2", default-features = false }
 swan-family = { path = "../family" }
 swan-proto = { path = "../swan-proto" }
+vitrina = { version = "0.1.6", default-features = false }
 
 [[bin]]
 name = "skip"
@@ -44,6 +45,20 @@ bench = false
 [[bin]]
 name = "value"
 path = "fuzz_targets/value.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sheer_model"
+path = "fuzz_targets/sheer_model.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sheer_broken"
+path = "fuzz_targets/sheer_broken.rs"
 test = false
 doc = false
 bench = false
