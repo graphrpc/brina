@@ -78,18 +78,20 @@ fn valid_corpus(schemas: &FamilySchemas, seed: u64) -> Vec<(FamilyKind, Vec<u8>,
     let sel = gen_sel(&schemas.reg, kind.sel_target(schemas), 0, false, &mut rng).encode();
     let canon = model_encode_family(schemas, kind, &val, EncodeOpts::default());
     out.push((kind, canon.clone(), sel.clone()));
-    let alt = model_encode_family(
-      schemas,
-      kind,
-      &val,
-      EncodeOpts {
-        force_stream: Some(true),
-        reverse_fields: true,
-        interleave_streams: true,
-      },
-    );
-    if alt != canon {
-      out.push((kind, alt, sel));
+    if !cfg!(miri) {
+      let alt = model_encode_family(
+        schemas,
+        kind,
+        &val,
+        EncodeOpts {
+          force_stream: Some(true),
+          reverse_fields: true,
+          interleave_streams: true,
+        },
+      );
+      if alt != canon {
+        out.push((kind, alt, sel));
+      }
     }
   }
   out
@@ -103,16 +105,35 @@ fn broken_every_prefix_bounded_and_panic_free() {
   let strict = bounded_context(DuplicateFieldPolicy::Refuse, true);
 
   for (kind, body, sel) in &corpus {
-    // Every strict prefix `0..body.len()` of the message body.
-    for cut in 0..body.len() {
+    // Every strict prefix `0..body.len()` of the message body (sampled under Miri to stay well
+    // within 32-bit virtual address-space limits).
+    let body_step = if cfg!(miri) {
+      (body.len() / 6).max(1)
+    } else {
+      1
+    };
+    for cut in (0..body.len()).step_by(body_step) {
       let prefix = &body[..cut];
       assert_bounded(kind.name(), || {
         exercise_broken_body(*kind, prefix, sel, &cx);
+        if !cfg!(miri) || cut == 0 {
+          exercise_broken_body(*kind, prefix, sel, &strict);
+        }
+      });
+    }
+    if cfg!(miri) && body.len() > 1 {
+      let prefix = &body[..body.len() - 1];
+      assert_bounded(kind.name(), || {
         exercise_broken_body(*kind, prefix, sel, &strict);
       });
     }
     // Every prefix of the selector.
-    for cut in 0..sel.len() {
+    let sel_step = if cfg!(miri) {
+      (sel.len() / 2).max(1)
+    } else {
+      1
+    };
+    for cut in (0..sel.len()).step_by(sel_step) {
       let prefix = &sel[..cut];
       assert_bounded(kind.name(), || {
         exercise_broken_selector(*kind, prefix, &cx);
@@ -126,12 +147,17 @@ fn broken_single_octet_flips_bounded_and_panic_free() {
   let schemas = FamilySchemas::build();
   let corpus = valid_corpus(&schemas, 0xB002);
   let cx = bounded_context(DuplicateFieldPolicy::Refuse, false);
-  let flip_masks: &[u8] = &[0x01, 0x07, 0x7f, 0x80, 0xff];
+  let flip_masks: &[u8] = if cfg!(miri) {
+    &[0x01, 0x80]
+  } else {
+    &[0x01, 0x07, 0x7f, 0x80, 0xff]
+  };
+  let max_positions = if cfg!(miri) { 4 } else { 48 };
 
   for (kind, body, sel) in &corpus {
     // Cap per-body positions so debug builds finish in well under a second while covering every
     // header/tag/length/payload boundary.
-    let step = (body.len() / 48).max(1);
+    let step = (body.len() / max_positions).max(1);
     let mut mutated = body.clone();
     for pos in (0..body.len()).step_by(step) {
       let orig = mutated[pos];
@@ -141,15 +167,22 @@ fn broken_single_octet_flips_bounded_and_panic_free() {
           exercise_broken_body(*kind, &mutated, sel, &cx);
         });
       }
-      mutated[pos] = 0x00;
-      assert_bounded(kind.name(), || {
-        exercise_broken_body(*kind, &mutated, sel, &cx);
-      });
+      if !cfg!(miri) {
+        mutated[pos] = 0x00;
+        assert_bounded(kind.name(), || {
+          exercise_broken_body(*kind, &mutated, sel, &cx);
+        });
+      }
       mutated[pos] = orig;
     }
 
+    let sel_step = if cfg!(miri) {
+      (sel.len() / 2).max(1)
+    } else {
+      1
+    };
     let mut sel_mut = sel.clone();
-    for pos in 0..sel.len() {
+    for pos in (0..sel.len()).step_by(sel_step) {
       let orig = sel_mut[pos];
       for &mask in flip_masks {
         sel_mut[pos] = orig ^ mask;
@@ -185,12 +218,15 @@ fn broken_lying_lengths_and_counts_allocate_within_budget() {
     &[0x33, 0x05, 0xff, 0xff, 0xff, 0xff, 0x0f],
     // Tag 7 Packed nested list claiming 100_000 inner lists (Sample.rows / Patch.marks)
     &[0x3b, 0x03, 0xa0, 0x8d, 0x06],
-    // Packed list of 20_000 empty strings (each 1 byte `0x00`) -> exceeds 16 KiB element budget
+    // Packed list of empty strings (each 1 byte `0x00`) -> exceeds 16 KiB element budget
     &{
+      let count: u32 = if cfg!(miri) { 2_000 } else { 20_000 };
+      let mut header = Vec::new();
+      encode_varint32(count * 2, &mut header); // nullable, no nulls
       let mut v = vec![0x23];
-      encode_varint32(20_003, &mut v);
-      encode_varint32(40_000, &mut v); // 20_000 * 2 (nullable, no nulls)
-      v.resize(v.len() + 20_000, 0x00);
+      encode_varint32(header.len() as u32 + count, &mut v);
+      v.extend_from_slice(&header);
+      v.resize(v.len() + count as usize, 0x00);
       v
     },
     // Stream of 4_000 u32 elements under tag 3 -> exceeds 16 KiB budget
@@ -217,9 +253,9 @@ fn broken_lying_lengths_and_counts_allocate_within_budget() {
     &[0xff, 0xff, 0xff, 0xff, 0x3f],
     // 4 * 1_000_000 + 3 (by-type claiming 1M types with no bytes left)
     &[0x83, 0xa9, 0xf4, 0x01],
-    // Huge place bit-row (1000 continuation bytes)
+    // Huge place bit-row
     &{
-      let mut v = vec![0x80; 1000];
+      let mut v = vec![0x80; if cfg!(miri) { 128 } else { 1000 }];
       v.push(0x02);
       v
     },
@@ -240,12 +276,19 @@ fn broken_deep_nesting_respects_depth_limit() {
   // Use a larger budget for the depth-100 valid message check, and the standard budget for overflow.
   let roomy = Context::default();
 
-  // Comment depth 50 succeeds; depth 101 and 250 must fail with DepthLimit (not stack overflow!).
-  let c50 = build_deep_comment(50);
-  assert!(decode::<Comment>(&c50, &roomy).is_ok());
-  assert!(decode::<CommentRef<'_>>(&c50, &roomy).is_ok());
+  let valid_depth = if cfg!(miri) { 16 } else { 50 };
+  let over_depths: &[usize] = if cfg!(miri) {
+    &[101, 110]
+  } else {
+    &[101, 150, 250]
+  };
 
-  for depth in [101, 150, 250] {
+  // Comment below the depth limit succeeds; above it must fail with DepthLimit.
+  let c_ok = build_deep_comment(valid_depth);
+  assert!(decode::<Comment>(&c_ok, &roomy).is_ok());
+  assert!(decode::<CommentRef<'_>>(&c_ok, &roomy).is_ok());
+
+  for &depth in over_depths {
     let body = build_deep_comment(depth);
     assert_bounded("deep Comment", || {
       let err = decode::<Comment>(&body, &cx).unwrap_err();
@@ -257,12 +300,12 @@ fn broken_deep_nesting_respects_depth_limit() {
     });
   }
 
-  // Tree depth 50 succeeds; depth 101 and 250 fail with DepthLimit.
-  let t50 = build_deep_tree(50);
-  assert!(decode::<Tree<Option<u32>>>(&t50, &roomy).is_ok());
-  assert!(decode::<TreeRef<'_, Option<u32>>>(&t50, &roomy).is_ok());
+  // Tree below the depth limit succeeds; above it fails with DepthLimit.
+  let t_ok = build_deep_tree(valid_depth);
+  assert!(decode::<Tree<Option<u32>>>(&t_ok, &roomy).is_ok());
+  assert!(decode::<TreeRef<'_, Option<u32>>>(&t_ok, &roomy).is_ok());
 
-  for depth in [101, 150, 250] {
+  for &depth in over_depths {
     let body = build_deep_tree(depth);
     assert_bounded("deep Tree", || {
       let err = decode::<Tree<Option<u32>>>(&body, &cx).unwrap_err();
@@ -274,10 +317,10 @@ fn broken_deep_nesting_respects_depth_limit() {
     });
   }
 
-  // Nested CommentSelector: depth 50 succeeds; depth 101 and 250 fail with DepthLimit.
-  let s50 = build_deep_comment_selector(50);
-  assert!(selector::decode::<CommentSelector>(&s50, &roomy).is_ok());
-  for depth in [101, 150, 250] {
+  // Nested CommentSelector below the depth limit succeeds; above it fails with DepthLimit.
+  let s_ok = build_deep_comment_selector(valid_depth);
+  assert!(selector::decode::<CommentSelector>(&s_ok, &roomy).is_ok());
+  for &depth in over_depths {
     let sel = build_deep_comment_selector(depth);
     assert_bounded("deep CommentSelector", || {
       let err = selector::decode::<CommentSelector>(&sel, &cx).unwrap_err();
@@ -297,9 +340,12 @@ fn broken_duplicates_bounded_across_policies() {
     DuplicateFieldPolicy::ProtobufMerge,
   ];
 
-  for &policy in &policies {
+  for (p_idx, &policy) in policies.iter().enumerate() {
     let cx = bounded_context(policy, false);
-    for (kind, body, sel) in &corpus {
+    for (idx, (kind, body, sel)) in corpus.iter().enumerate() {
+      if cfg!(miri) && idx % policies.len() != p_idx {
+        continue;
+      }
       // Doubled valid body (exercises duplicate scalars, messages, packed containers, streams).
       let mut doubled = Vec::with_capacity(body.len() * 2);
       doubled.extend_from_slice(body);
@@ -335,8 +381,9 @@ fn broken_unknown_fields_and_extensions_bounded() {
   let mut probes: Vec<Vec<u8>> = Vec::new();
   // Tag 0
   probes.push(vec![0x00, 0x01]);
-  // Max valid tag with every wire type
-  for wt in 0..8u32 {
+  // Max valid tag with every wire type (single representative under Miri)
+  let wt_range = if cfg!(miri) { 0..1u32 } else { 0..8u32 };
+  for wt in wt_range {
     let mut v = Vec::new();
     encode_varint32((MAX_TAG << 3) | wt, &mut v);
     match WireType::from_bits(wt as u8) {
@@ -375,20 +422,25 @@ fn broken_unknown_fields_and_extensions_bounded() {
     probes.push(v);
   }
   // Wrong wire types on known tag 1
-  for wt in 0..7u8 {
+  let bad_wt_range = if cfg!(miri) { 0..2u8 } else { 0..7u8 };
+  for wt in bad_wt_range {
     let mut v = vec![(1 << 3) | wt];
     v.extend_from_slice(&[0x00; 32]);
     probes.push(v);
   }
 
-  for (kind, body, sel) in &corpus {
-    for probe in &probes {
+  for (idx, (kind, body, sel)) in corpus.iter().enumerate() {
+    for (p_idx, probe) in probes.iter().enumerate() {
       let mut combined = Vec::with_capacity(body.len() + probe.len());
       combined.extend_from_slice(body);
       combined.extend_from_slice(probe);
       assert_bounded(kind.name(), || {
-        exercise_broken_body(*kind, &combined, sel, &lenient);
-        exercise_broken_body(*kind, &combined, sel, &strict);
+        if !cfg!(miri) || (idx + p_idx) % 2 == 0 {
+          exercise_broken_body(*kind, &combined, sel, &lenient);
+        }
+        if !cfg!(miri) || (idx + p_idx) % 2 == 1 {
+          exercise_broken_body(*kind, &combined, sel, &strict);
+        }
       });
     }
   }
@@ -403,12 +455,15 @@ fn broken_seeded_random_chaos_bounded() {
     DuplicateFieldPolicy::ProtobufMerge,
   ];
 
-  for i in 0..256 {
+  let rounds = if cfg!(miri) { 32 } else { 256 };
+  let max_body = if cfg!(miri) { 48 } else { 128 };
+
+  for i in 0..rounds {
     let kind = FamilyKind::from_index(i);
     let policy = policies[i % policies.len()];
     let err_on_unknown = (i / 3) % 2 == 1;
     let cx = bounded_context(policy, err_on_unknown);
-    let len = rng.next_usize(128);
+    let len = rng.next_usize(max_body);
     let body = rng.next_bytes(len);
     let sel_len = rng.next_usize(16);
     let sel = rng.next_bytes(sel_len);

@@ -598,10 +598,13 @@ fn random_messages_roundtrip_and_projection() {
   let schemas = FamilySchemas::build();
   let mut rng = Rng::seeded(0x5348_4545_5201);
 
+  let values_per_kind = if cfg!(miri) { 2 } else { 48 };
+  let sels_per_value = if cfg!(miri) { 2 } else { 4 };
+
   for &kind in FamilyKind::ALL {
-    for _ in 0..48 {
+    for _ in 0..values_per_kind {
       let val = gen_family_val(&schemas, kind, &mut rng);
-      for _ in 0..4 {
+      for _ in 0..sels_per_value {
         let sel = gen_sel(&schemas.reg, kind.sel_target(&schemas), 0, false, &mut rng);
         verify_roundtrip_and_projection(&schemas, kind, &val, &sel);
       }
@@ -614,8 +617,10 @@ fn random_selectors_and_unknown_reports_agree() {
   let schemas = FamilySchemas::build();
   let mut rng = Rng::seeded(0x5348_4545_5202);
 
+  let rounds = if cfg!(miri) { 4 } else { 96 };
+
   for &kind in FamilyKind::ALL {
-    for _ in 0..96 {
+    for _ in 0..rounds {
       // Valid selectors including unknown places, reserved gaps, and unknown interface types.
       let sel = gen_sel(&schemas.reg, kind.sel_target(&schemas), 0, true, &mut rng);
       let bytes = sel.encode();
@@ -638,8 +643,10 @@ fn random_mutated_wire_refusal_agreement() {
     ModelPolicy::ProtobufMerge,
   ];
 
+  let rounds = if cfg!(miri) { 4 } else { 80 };
+
   for &kind in FamilyKind::ALL {
-    for i in 0..80 {
+    for i in 0..rounds {
       let val = gen_family_val(&schemas, kind, &mut rng);
       let valid = model_encode_family(&schemas, kind, &val, EncodeOpts::default());
       let mutated = mutate_wire(&valid, kind, &mut rng);
