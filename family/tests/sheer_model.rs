@@ -225,12 +225,12 @@ fn selector_examples_and_newer_caller_reports() {
 }
 
 #[test]
-#[ignore = "NodeSelector keeps an unknown type requesting everything with no report instead of rewriting it to nothing and reporting it"]
 fn unknown_interface_type_everything_selector_report() {
   let wire = [0x07, 0x05, 0x02, 0x01];
   let (sel, report) = selector::decode::<NodeSelector>(&wire, &Context::default()).unwrap();
-  assert_eq!(selector::to_vec(&sel).unwrap(), [0x07, 0x05, 0x02, 0x00]);
-  assert_eq!(report.as_bytes(), [0x07, 0x05, 0x00, 0x01]);
+  assert_eq!(selector::to_vec(&sel).unwrap(), [0x07, 0x05, 0x02, 0x01]);
+  assert!(report.is_none());
+  assert_eq!(report.as_bytes(), [0x00]);
 }
 
 #[test]

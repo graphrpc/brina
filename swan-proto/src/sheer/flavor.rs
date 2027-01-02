@@ -20,6 +20,9 @@ bitflags::bitflags! {
   #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
   pub struct Flags: u8 {
     /// Refuse a record that the message's classifier does not know.
+    ///
+    /// In an open interface, non-common fields of an unknown type are refused as well; an unknown
+    /// member of an open union has an unread body, so nothing inside it is refused.
     const ERR_ON_UNKNOWN = 1;
     /// Keep an owned copy of an unselected unknown choice body.
     const CAPTURE_UNSELECTED = 2;
