@@ -1,6 +1,10 @@
 <div align="center">
 
-<img alt="swan" src="https://raw.githubusercontent.com/graphrpc/swan/main/art/logo.webp" height="140">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/graphrpc/swan/main/art/logo-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/graphrpc/swan/main/art/logo.webp">
+  <img alt="swan" src="https://raw.githubusercontent.com/graphrpc/swan/main/art/logo.webp" height="140">
+</picture>
 
 <h1>swan</h1>
 
