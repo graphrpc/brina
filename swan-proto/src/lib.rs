@@ -27,6 +27,10 @@
 //! short one stands in the handle itself, up to 30 bytes on a 64-bit target. `String`, `Box<str>`,
 //! `Rc<str>`, `Arc<str>` and `Cow<'_, str>` are texts too, and `Vec<u8>` is bytes under the label
 //! `bytes`.
+#![doc(
+  html_logo_url = "https://raw.githubusercontent.com/graphrpc/swan/main/art/logo.webp",
+  html_favicon_url = "https://raw.githubusercontent.com/graphrpc/swan/main/art/logo_72x72.png"
+)]
 #![cfg_attr(not(feature = "std"), no_std)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![cfg_attr(docsrs, allow(unused_attributes))]

@@ -1,4 +1,8 @@
 //! The derive entry point for Swan messages.
+#![doc(
+  html_logo_url = "https://raw.githubusercontent.com/graphrpc/swan/main/art/logo.webp",
+  html_favicon_url = "https://raw.githubusercontent.com/graphrpc/swan/main/art/logo_72x72.png"
+)]
 
 use proc_macro::TokenStream;
 

@@ -1,4 +1,8 @@
 //! Checked message plans and their code generation.
+#![doc(
+  html_logo_url = "https://raw.githubusercontent.com/graphrpc/swan/main/art/logo.webp",
+  html_favicon_url = "https://raw.githubusercontent.com/graphrpc/swan/main/art/logo_72x72.png"
+)]
 #![forbid(unsafe_code)]
 
 use proc_macro2::TokenStream;

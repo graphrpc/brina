@@ -25,6 +25,10 @@
 //! breaking release of this crate, and the enums of the models are closed: a case that a generator
 //! does not know is an error when it is compiled. The text of a refusal may change in any release.
 //! The types of `syn` and `proc-macro2` stand in this interface, and their major versions with them.
+#![doc(
+  html_logo_url = "https://raw.githubusercontent.com/graphrpc/swan/main/art/logo.webp",
+  html_favicon_url = "https://raw.githubusercontent.com/graphrpc/swan/main/art/logo_72x72.png"
+)]
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 

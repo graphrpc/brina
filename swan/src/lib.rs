@@ -6,6 +6,10 @@
 //!
 //! The `sheer` format is a draft: its bytes can change with every version, so do not store them yet, and use
 //! one version at both ends.
+#![doc(
+  html_logo_url = "https://raw.githubusercontent.com/graphrpc/swan/main/art/logo.webp",
+  html_favicon_url = "https://raw.githubusercontent.com/graphrpc/swan/main/art/logo_72x72.png"
+)]
 #![no_std]
 #![deny(missing_docs, unsafe_code)]
 
