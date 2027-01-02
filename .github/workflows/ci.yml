@@ -314,6 +314,8 @@ jobs:
           - selector
           - skip
           - value
+          - sheer_model
+          - sheer_broken
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
